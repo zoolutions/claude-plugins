@@ -159,13 +159,17 @@ then append `, notes addressed at <short sha of that commit>` to the line. That 
 
 ## Phase 7: Commit and PR
 
+**Read `${CLAUDE_PLUGIN_ROOT}/WRITING.md` before writing the body** (and before any reply or comment):
+about 2,000 characters of prose, 5 lines a section, one line per check, deviation and rebuttal.
+
 Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create` with the labels
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
 `Rigor:` and `Validator:` lines. The issue this run
 implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
 for other issues it touches. The body ends with
-`## Deviations & judgment calls`, copied from `implementation-notes.md`'s log, not its estimate
-("None — the plan held." if empty). Then `/flow:effort <PR> --write` (Skill tool; add
+`## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
+estimate), the choice and its because, never the log's wording verbatim ("None — the plan held." if
+empty). Then `/flow:effort <PR> --write` (Skill tool; add
 `--estimate <file>` naming where the estimate is when it is not on the issue: the plan file you ran,
 or `implementation-notes.md` when Phase 3 wrote it): it puts `## Effort & cost` before the deviations,
 and you write its **Where it went** line when a row is outside the estimate. Then delete
@@ -184,7 +188,7 @@ removes it.
 
 ## Phase 9: Close-out
 
-End the final message with:
+End the final message with the following, one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
 
 1. **The decisions, not the diff** — the 3–5 non-obvious choices someone maintaining this must know,
    deviation-log items first.

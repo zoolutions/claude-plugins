@@ -89,7 +89,8 @@ rounds, Files, Would grow if.>
 `/flow:lfg <issue-number>` (or `/flow:lfg docs/plans/<file>.md`).
 ```
 
-Issue: `gh issue create --title … --body-file <file>` (or a single-quoted heredoc). Labels per
+Issue: `gh issue create --title … --body-file <file>` (or a single-quoted heredoc), written by
+`${CLAUDE_PLUGIN_ROOT}/WRITING.md` → Rules (a plan's length is its content). Labels per
 Workflow → PR contract (typically: a plan label, one type, the areas the Context paths map to).
 
 A split plan (Phase 3): create the umbrella, then each step, then attach each as a sub-issue

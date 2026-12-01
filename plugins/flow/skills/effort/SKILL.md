@@ -36,7 +36,8 @@ waits for that check before merging.
 **Where it went.** When any row's deviation is not `within` (or `—`), the caller (the session that did
 the work, never a fresh agent) writes one to three sentences under the end marker, starting
 `**Where it went:**`: what made it bigger or smaller, by name (the deviation log's items, what the
-validation passes and review rounds were about). Re-read it after each refresh and correct it when the
+validation passes and review rounds were about). Short sentences that name causes, not a retelling of
+each pass or round: the deviations section already lists them (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`). Re-read it after each refresh and correct it when the
 numbers changed the story; a later session (a separate `/flow:finish-prs`) only appends what it saw,
 never rewrites it. A PR without an estimate gets the sentences only when something stands out.
 

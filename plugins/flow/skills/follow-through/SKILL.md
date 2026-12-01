@@ -152,7 +152,8 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    the work stops; never redo committed work.
    Start = finish-prs: go to step 3.
 2. As soon as the PR is open, post /flow:lfg's Phase 9 close-out on it (gh pr comment <PR>
-   --body-file <file>): nobody reads this session before the merge.
+   --body-file <file>): nobody reads this session before the merge. It is a status comment:
+   ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
 3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. Every wait ends on its
    own: foreground, Bash timeout at most 600000, re-run; never a background polling loop. It
    exits on every terminal state (merged, closed, the check or review done either way), never on
