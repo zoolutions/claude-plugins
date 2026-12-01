@@ -159,9 +159,12 @@ then append `, notes addressed at <short sha of that commit>` to the line. That 
 
 ## Phase 7: Commit and PR
 
+**Read `${CLAUDE_PLUGIN_ROOT}/WRITING.md` before writing the body** (and before any reply or comment):
+about 2,000 characters of prose, 5 lines a section, one line per check, deviation and rebuttal.
+
 Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create` with the labels
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
-`Rigor:` and `Validator:` lines, written by `${CLAUDE_PLUGIN_ROOT}/WRITING.md`. The issue this run
+`Rigor:` and `Validator:` lines. The issue this run
 implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
 for other issues it touches. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
