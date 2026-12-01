@@ -210,8 +210,9 @@ re-read gate 2 before merging or reporting merge-ready.
 ### 2f. Park
 
 For a blocker outside the repository, a review bot withholding approval with nothing open, or a red
-main: `gh pr comment <PR>` naming the blocker and what removes it — never a list of findings to fix
-later, never options ("merge as is or another round"). Task → `needs-user` with a one-line reason.
+main: `gh pr comment <PR>` naming the blocker and what removes it, within the status-comment budget of
+`${CLAUDE_PLUGIN_ROOT}/WRITING.md` — never a list of findings to fix later, never options ("merge as
+is or another round"). Task → `needs-user` with a one-line reason.
 Leave the PR and its worktree. Next PR.
 
 ## Phase 3: Waiting

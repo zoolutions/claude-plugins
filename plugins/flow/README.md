@@ -21,6 +21,15 @@ claude plugin install flow@zoolutions
 | `/flow:review-pr <pr> [post]` | Bugs and rule breaches, confidence-scored |
 | `/flow:debug-flaky <run \| pr \| test>` | Root-cause an intermittent failure; never a retry or sleep |
 
+## Writing on GitHub
+
+Every PR body, review reply, status comment and issue the skills write follows
+[`WRITING.md`](WRITING.md): each thing said once, behaviour rather than files, one line per check,
+history only when it changed the result, and budgets. A body's prose is about 2,000 characters, a
+reply one or two sentences. The repository's PR contract decides which sections exist, and
+`WRITING.md` decides how long they are. `test/writing_test.rb` keeps every writing skill pointed at
+it.
+
 ## Models
 
 Each skill pins the model its judgment needs: Fable plans (`/flow:plan`) and validates

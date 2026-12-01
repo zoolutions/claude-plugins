@@ -88,8 +88,9 @@ fix once, reference it in every reply.
 
 - A general PR comment (not a thread): `gh pr comment <PR> --body '…'`.
 
-Style: no "great point", no thanks; state the fix with its short SHA, or the reason with the code it
-rests on; say what would break or which edge case the reviewer missed.
+Style (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`): one or two sentences. No "great point", no thanks, no
+restating the comment. State the fix with its short SHA, or the reason with the `path:line` it rests
+on: what would break, or which edge case the reviewer missed.
 
 ## Phase 5: Verify
 
