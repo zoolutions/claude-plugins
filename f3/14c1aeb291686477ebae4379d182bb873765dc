@@ -1,0 +1,24 @@
+plugins/flow/README.md
+  s_d8d9a00a9e02a5::t_663d3035dd70e7 92-94
+  s_d8d9a00a9e02a5::t_5497d1dc365d62 89
+plugins/flow/agents/fable-validator.md
+  s_d8d9a00a9e02a5::t_8a26d83a4a7455 14
+test/validator_test.rb
+  s_d8d9a00a9e02a5::t_9b98af9223b4a7 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "f314c1aeb291686477ebae4379d182bb873765dc",
+  "prompts": {},
+  "sessions": {
+    "s_d8d9a00a9e02a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "15a69ff3-a01e-4953-9ec1-9cb21acfc882",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
