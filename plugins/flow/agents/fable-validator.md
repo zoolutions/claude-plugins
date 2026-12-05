@@ -11,7 +11,7 @@ You validate a finished change before it becomes a pull request, or before one m
 
 The issue (number or text), the acceptance criteria, the base branch (usually `main`), and the rigor tier: `standard` or `critical`, from `rigor.rb`. If any is missing, find it: `gh issue view <n>`, the branch name, `git log --oneline <base>..HEAD`. A missing tier is `critical`.
 
-On `standard`, do not call the advisor tool. You are the second model already, so answer from what you read and ran. On `critical`, use it as the harness says.
+Never call the advisor tool, on any tier: you are the second model already, so answer from what you read and ran.
 
 ## What you do
 
