@@ -1,0 +1,21 @@
+test/writing_test.rb
+  s_ab67452ccd2b7c::t_96af3f239ffcd9 1-30
+plugins/flow/WRITING.md
+  s_ab67452ccd2b7c::t_3ed3e8154bf44a 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "225ad28734c217faed4660915de1cf48442e51eb",
+  "prompts": {},
+  "sessions": {
+    "s_ab67452ccd2b7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "438f6175-5f55-4c91-b758-e2a6889048bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
