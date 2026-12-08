@@ -86,8 +86,8 @@ and `/flow:finish-prs` 2e then spend validation by tier:
 | Tier | `flow:fable-validator` |
 |---|---|
 | light | none: Workflow → Verify and the review bot are the gate |
-| standard | one pass for a clean verdict. A BLOCK is re-validated. Notes are fixed or rebutted and never re-run. Stops after three BLOCKs in a row |
-| critical | the full loop: blockers and code-changing notes are fixed and re-validated. Notes rebutted without a code change end the loop. Stops after three code-changing answers or three BLOCKs in a row, whichever comes first |
+| standard | one pass for a clean verdict. A BLOCK is re-validated. Notes are fixed or rebutted and never re-run. No round limit; stops only after three BLOCKs in a row rebutted without a code change |
+| critical | the full loop: blockers and code-changing notes are fixed and re-validated until it passes. Notes rebutted without a code change end the loop. No round limit; stops only after three BLOCKs in a row rebutted without a code change |
 
 On every tier the validator answers alone: it never calls the advisor (a second read by the same
 model at full price).
