@@ -131,6 +131,15 @@ own notes costs as much and rarely finds anything new, so only critical changes 
 **Running it, standard and critical.**
 - Spawn `flow:fable-validator` with the issue, the acceptance criteria, the base branch and the
   tier.
+- **Snapshot each answer.** The moment an answer arrives, before the first edit it causes, run
+  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. It records the working tree the
+  validator judged, untracked files included, under `refs/flow/validated/<branch>`, and leaves the
+  index and the working tree untouched. A fix made before the snapshot would count as validated.
+- **Every run after the first** reads only the delta: run
+  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main` and give the validator
+  its output verbatim and the previous answer whole. The check prints `Validator mode: full — <why>`
+  instead when the snapshot is missing, history was rewritten, the base was merged in, or the delta
+  touches a rigor-critical path the earlier passes did not see; then the validator reads it all.
 - On either tier, BLOCK → fix every blocker (failing test first) and run it again. A blocker you
   dispute gets a one-line rebuttal in the PR body instead of a fix, and the validator runs again.
 - The loop ends on PASS. It also ends on a PASS WITH NOTES whose notes you rebutted without changing
@@ -144,8 +153,9 @@ own notes costs as much and rarely finds anything new, so only critical changes 
 
 **The PR body** carries:
 - the `Rigor:` line;
-- on standard and critical, `Validator: <verdict> at <short head sha>` and the validator's
-  "Not verified" list.
+- on standard and critical, `Validator: <verdict> at <short head sha> (<mode>)` and the validator's
+  "Not verified" list. `<mode>` is `full` or `delta`, from the last answer's `Mode:` line; it never
+  carries a sha, because `/flow:finish-prs` measures code changes from the line's last sha.
 
 On standard, fixing a PASS WITH NOTES note changes code after the validated sha. Commit the fixes,
 then append `, notes addressed at <short sha of that commit>` to the line. That later sha is the one

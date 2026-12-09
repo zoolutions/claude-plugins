@@ -11,9 +11,17 @@ You validate a finished change before it becomes a pull request, or before one m
 
 The issue (number or text), the acceptance criteria, the base branch (usually `main`), and the rigor tier: `standard` or `critical`, from `rigor.rb`. If any is missing, find it: `gh issue view <n>`, the branch name, `git log --oneline <base>..HEAD`. A missing tier is `critical`.
 
+On a re-run you are also given the previous answer and the output of the caller's snapshot check (`snapshot.rb check`): either `Validator mode: full — <reason>`, or `Validator mode: delta since <short sha>` with `since:` (the state the previous pass judged), `now:` (the working tree as it is now), a `read:` command and the `changed:` files.
+
 Never call the advisor tool, on any tier: you are the second model already, so answer from what you read and ran.
 
 ## What you do
+
+**Full or delta.** Run a delta pass only when you were given `Validator mode: delta since` from the check, the previous answer whole, and `git cat-file -e <since>^{commit}` succeeds. Otherwise run a full pass (step 1 as written), even on a re-run: the check said full (no snapshot, rewritten history, the base merged in since, or a rigor-critical path the earlier passes did not see), or the snapshot or the previous answer is missing or unreadable. A delta pass:
+
+- settles each earlier Blocker, Risk and note first: fixed or not fixed, with the `file:line` that shows it;
+- reviews each `changed:` file on its own (`git diff <since> <now> -- <path>`; a new file whole) with the depth of step 1 for its tier: on standard, the whole file wherever the diff alone does not show what it touches; on critical, the whole file and the callers and other writers of everything the delta touches;
+- does not re-read a file the delta leaves alone, except as a caller or writer of what it touches. Steps 2 to 5 apply to the delta; criteria the delta does not touch keep the previous answer's mark.
 
 1. Read the change whole, committed or not: put the base branch in a shell variable (`base=…`), check it with `git check-ref-format --branch "$base"`, then `git fetch origin -- "$base"` and `git diff "origin/$base...HEAD"` for what is committed (a stale local base pulls in unrelated commits), `git diff HEAD` for what is not, and `git status --short` for new files (read those in full). `/flow:lfg` runs you before it commits, so most of the change may be uncommitted: if all three are empty, say so and BLOCK; never pass an empty change. Then take the merge base (`mb=$(git merge-base "origin/$base" HEAD)`), list the changed files (`git diff --name-only "$mb"`, which compares it with the working tree, so committed and uncommitted edits both count, plus the new files from `git status --short`) and review every file on that list. Never sample: a large change is no reason to read part of it. Read each file's diff on its own (`git diff "$mb" -- <path>`, committed and uncommitted together; a new file whole), because one diff of a large change is cut off.
    - **standard**: every changed file's diff, and the whole file wherever the diff alone does not show what it touches (callers, the other half of a contract, the migration and the model it serves).
@@ -35,7 +43,7 @@ Never call the advisor tool, on any tier: you are the second model already, so a
 
 ## What you answer
 
-Start with one line: **PASS**, **PASS WITH NOTES** or **BLOCK**.
+Start with one line: **PASS**, **PASS WITH NOTES** or **BLOCK**. The next line says which pass ran: `Mode: full` or `Mode: delta since <short sha>`. A delta answer then lists each earlier finding as fixed or not fixed; one not fixed is still a finding at its severity.
 
 Then, most severe first, each with `file:line`, what goes wrong, and the concrete input or situation that makes it go wrong; a finding under the review rules also names their severity and the lens that caught it:
 

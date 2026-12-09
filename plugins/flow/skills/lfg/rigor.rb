@@ -7,7 +7,7 @@
 #
 #   light     no Fable validator: the repository's gates and the review bot
 #   standard  one validator pass; notes fixed or rebutted, never re-run
-#   critical  the full loop: notes fixed and re-validated, up to three rounds
+#   critical  the full loop: notes fixed and re-validated until it passes
 #
 # The change is the highest tier any changed path, added-line signal or PR
 # label matches; a file no rule matches gets the file's `default`. Every

@@ -527,6 +527,45 @@ class EffortTest < Minitest::Test
     assert_equal ["BLOCK", "PASS WITH NOTES"], FlowEffort.verdicts(pick(till: Time.iso8601(ts(10))))
   end
 
+  def test_mode
+    assert_equal "full", FlowEffort.mode("**BLOCK**\nMode: full\n\nBlockers")
+    assert_equal "delta", FlowEffort.mode("**PASS**\n\n**Mode:** delta since abc1234\n")
+    assert_equal "full", FlowEffort.mode("PASS — an answer from before modes")
+    assert_equal "full", FlowEffort.mode(nil)
+  end
+
+  # A validator answers with its mode on the line after the verdict: a full
+  # read first, then delta re-runs; an answer without a Mode line was full.
+  def test_counts_full_and_delta_passes_apart
+    dir = "#{FlowEffort.slug(REPO)}--claude-worktrees-issue-42"
+    write(dir, "m1.jsonl", [assistant(1, "msg_m0", input: 1, read: 0, output: 1, content: spawn("toolu_m", "check"))])
+    answer = ->(minute, id, text) { assistant(minute, id, model: "claude-fable-5-1", input: 1, read: 0, output: 1,
+                                                          content: [{ "type" => "text", "text" => text }]) }
+    write(dir, "m1/subagents/agent-m.jsonl", [
+      user(1, "Validate"), answer.call(2, "msg_b1", "**BLOCK**\nMode: full\n\nBlockers: …"),
+      user(3, "Re-validate"), answer.call(4, "msg_b2", "**PASS WITH NOTES**\nMode: delta since abc1234\n"),
+      user(5, "Again"), answer.call(6, "msg_b3", "**PASS**\n\nNo mode line.")
+    ], meta: { "agentType" => "flow:fable-validator", "toolUseId" => "toolu_m" })
+    picked = pick(till: Time.iso8601(ts(10)))
+
+    assert_equal %w[full delta full], FlowEffort.modes(picked)
+    data = FlowEffort.report(branch: BRANCH, pr: nil, picked: picked, commits: [], estimate: nil, source: nil,
+                             diff: {}, rounds: nil, threads: nil)
+    assert_equal 3, data["actual"]["validation_passes"]
+    assert_equal({ "full" => 2, "delta" => 1 }, data["actual"]["validation_modes"])
+    assert_includes FlowEffort.render(data), "| Validation passes | — | 3 (1 BLOCK · 1 PASS WITH NOTES · 1 PASS; 2 full · 1 delta) |"
+  end
+
+  # A data comment written before modes existed still renders.
+  def test_renders_a_data_comment_without_modes
+    data = FlowEffort.report(branch: BRANCH, pr: nil, picked: [], commits: [], estimate: nil, source: nil,
+                             diff: {}, rounds: nil, threads: nil)
+    data["actual"].merge!("validation_passes" => 2, "verdicts" => { "PASS" => 2 })
+    data["actual"].delete("validation_modes")
+
+    assert_includes FlowEffort.render(data), "| Validation passes | — | 2 (2 PASS) |"
+  end
+
   def test_a_session_given_by_its_file_name_or_path
     write("-elsewhere", "f1.jsonl", [assistant(1, "msg_f", branch: "other", input: 1, read: 0, output: 1)])
 

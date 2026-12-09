@@ -176,7 +176,14 @@ issue, the acceptance criteria from the PR body and the tier, as follows:
 | **standard** | When code changed, at most once per `/flow:finish-prs` invocation; a re-run after a BLOCK is not counted (below). | BLOCK → fix every blocker (failing test first) and back to 2c. PASS WITH NOTES → fix or rebut each note; after fixing, append `, notes addressed at <short sha>` to the `Validator:` line. **No re-run.** |
 | **critical** | Whenever code changed. | BLOCK or PASS WITH NOTES → fix every blocker and note (failing test first for code) and back to 2c. A factually wrong note gets a one-line rebuttal in the PR body. |
 
-After each run, write the new `Validator: <verdict> at <short sha>` line into the PR body.
+After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` line into the PR body,
+`<mode>` from the answer's `Mode:` line.
+
+**Delta re-runs, as in `/flow:lfg` 6.5.** After each answer, before the first edit it causes, run
+`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. Every later run in this invocation gets
+the output of `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main` and the
+previous answer whole. The first run of an invocation is full: it has no previous answer, and a merge
+of main since the snapshot makes the check print full anyway.
 
 A re-run after a BLOCK is always due, on standard too, including after a BLOCK you rebutted
 without a code change. The once-per-invocation limit counts only

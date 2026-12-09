@@ -1,0 +1,351 @@
+# frozen_string_literal: true
+
+# ruby test/snapshot_test.rb — the validated-state snapshot that lets a
+# validator re-run read only the delta, against throw-away git repositories.
+# Stdlib only, like the script.
+require "minitest/autorun"
+require "fileutils"
+require "open3"
+require "tmpdir"
+require_relative "../plugins/flow/skills/lfg/snapshot"
+
+class SnapshotTest < Minitest::Test
+  RIGOR = <<~YAML
+    version: 1
+    default: standard
+    critical:
+      paths: ["app/payments/**"]
+    light:
+      paths: ["docs/**"]
+  YAML
+
+  AGENTS = <<~MD
+    # Project
+
+    ## Workflow
+
+    - **Rigor:** `.github/review-rigor.yml`
+  MD
+
+  def setup
+    @dir = Dir.mktmpdir("snapshot")
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
+    write("app/total.rb", "def total(xs) = xs.sum\n")
+    write("app/payments/charge.rb", "class Charge; end\n")
+    write("docs/guide.md", "guide\n")
+    write(".gitignore", "tmp/\n")
+    commit("base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-q", "-c", "work")
+  end
+
+  def teardown
+    FileUtils.rm_rf(@dir)
+  end
+
+  def git(*args)
+    out, status = Open3.capture2e("git", "-C", @dir, *args)
+    raise "git #{args.join(' ')}: #{out}" unless status.success?
+
+    out
+  end
+
+  def write(path, text)
+    full = File.join(@dir, path)
+    FileUtils.mkdir_p(File.dirname(full))
+    File.write(full, text)
+  end
+
+  def commit(message)
+    git("add", "-A")
+    git("commit", "-q", "-m", message)
+  end
+
+  def configure_rigor
+    write(".github/review-rigor.yml", RIGOR)
+    write("AGENTS.md", AGENTS)
+    git("switch", "-q", "main")
+    commit("configure")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-q", "work")
+    git("merge", "-q", "--ff-only", "main")
+  end
+
+  def record
+    FlowSnapshot.record(root: @dir)
+  end
+
+  def check
+    FlowSnapshot.check(root: @dir, base: "origin/main")
+  end
+
+  def index_bytes
+    File.binread(git("rev-parse", "--path-format=absolute", "--git-path", "index").strip)
+  end
+
+  def tree_files(sha)
+    git("ls-tree", "-r", "--name-only", sha).split("\n")
+  end
+
+  # --- record ---------------------------------------------------------------
+
+  def test_record_captures_tracked_staged_and_untracked_work_without_touching_git_state
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    write("app/staged.rb", "staged\n")
+    git("add", "app/staged.rb")
+    write("app/staged.rb", "staged, then edited\n")
+    write("app/new.rb", "untracked\n")
+    write("tmp/cache", "ignored\n")
+    status = git("status", "--porcelain=v2", "--untracked-files=all")
+    index = index_bytes
+
+    sha = record
+
+    assert_equal status, git("status", "--porcelain=v2", "--untracked-files=all")
+    assert_equal index, index_bytes
+    assert_equal sha, git("rev-parse", "refs/flow/validated/work").strip
+    assert_equal git("rev-parse", "HEAD").strip, git("rev-parse", "#{sha}^1").strip
+    assert_equal "def total(xs) = xs.sum + 1\n", git("show", "#{sha}:app/total.rb")
+    assert_equal "staged, then edited\n", git("show", "#{sha}:app/staged.rb")
+    assert_equal "untracked\n", git("show", "#{sha}:app/new.rb")
+    refute_includes tree_files(sha), "tmp/cache"
+  end
+
+  def test_the_snapshot_survives_gc
+    write("app/new.rb", "untracked\n")
+    sha = record
+    git("gc", "-q", "--prune=now")
+
+    assert_equal sha, git("rev-parse", "refs/flow/validated/work").strip
+    assert_equal "untracked\n", git("show", "refs/flow/validated/work:app/new.rb")
+  end
+
+  def test_record_needs_no_identity_and_never_signs
+    git("config", "--unset", "user.email")
+    git("config", "--unset", "user.name")
+    git("config", "commit.gpgsign", "true")
+    git("config", "gpg.program", "/nonexistent/gpg")
+    write("app/new.rb", "untracked\n")
+
+    assert_match(/\A\h{40}\z/, record)
+  end
+
+  def test_record_again_moves_the_ref
+    first = record
+    write("app/new.rb", "untracked\n")
+    second = record
+
+    refute_equal first, second
+    assert_equal second, git("rev-parse", "refs/flow/validated/work").strip
+  end
+
+  def test_record_on_a_detached_head_raises
+    git("switch", "-q", "--detach")
+    assert_raises(FlowSnapshot::Error) { record }
+  end
+
+  def test_record_works_from_a_subdirectory
+    write("app/new.rb", "untracked\n")
+    sha = FlowSnapshot.record(root: File.join(@dir, "app"))
+
+    assert_includes tree_files(sha), "app/new.rb"
+  end
+
+  # --- check: delta ---------------------------------------------------------
+
+  def test_a_fix_to_a_seen_file_is_a_delta_naming_only_that_file
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    write("app/new.rb", "seeded defect\n")
+    since = record
+    write("app/new.rb", "fixed\n")
+
+    decision = check
+
+    assert_equal "delta", decision.mode
+    assert_equal since, decision.since
+    assert_equal [["M", "app/new.rb"]], decision.changes
+    assert_equal "fixed\n", git("show", "#{decision.now}:app/new.rb")
+  end
+
+  def test_no_change_since_the_snapshot_is_an_empty_delta
+    write("app/new.rb", "seen\n")
+    record
+    decision = check
+
+    assert_equal "delta", decision.mode
+    assert_empty decision.changes
+  end
+
+  def test_a_committed_fix_is_still_a_delta
+    write("app/new.rb", "seeded defect\n")
+    record
+    write("app/new.rb", "fixed\n")
+    commit("fix")
+
+    assert_equal "delta", check.mode
+  end
+
+  def test_the_rendered_delta_names_the_read_command_and_the_files
+    write("app/new.rb", "seen\n")
+    since = record
+    write("app/new.rb", "fixed\n")
+    text = FlowSnapshot.render(check)
+
+    assert_match(/\AValidator mode: delta since #{since[0, 7]}\n/, text)
+    assert_includes text, "since: #{since}\n"
+    assert_match(/^read: git diff #{since} \h{40} -- <path>$/, text)
+    assert_includes text, "M\tapp/new.rb"
+  end
+
+  def test_an_unseen_light_path_stays_delta_with_a_rigor_file
+    configure_rigor
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    record
+    write("docs/guide.md", "changed\n")
+
+    assert_equal "delta", check.mode
+  end
+
+  # --- check: full, failing closed -------------------------------------------
+
+  def test_no_snapshot_is_full
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(/no validated snapshot/, decision.reason)
+  end
+
+  def test_a_deleted_ref_is_full
+    write("app/new.rb", "seen\n")
+    record
+    git("update-ref", "-d", "refs/flow/validated/work")
+
+    assert_equal "full", check.mode
+  end
+
+  def test_a_ref_that_is_not_a_commit_is_full
+    blob = git("hash-object", "-w", "app/total.rb").strip
+    git("update-ref", "refs/flow/validated/work", blob)
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(/not a readable commit/, decision.reason)
+  end
+
+  def test_a_detached_head_is_full
+    git("switch", "-q", "--detach")
+    assert_equal "full", check.mode
+  end
+
+  def test_an_unseen_path_without_a_rigor_file_is_full
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    record
+    write("docs/guide.md", "changed\n")
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(%r{docs/guide\.md}, decision.reason)
+  end
+
+  def test_an_unseen_critical_path_is_full
+    configure_rigor
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    record
+    write("app/payments/charge.rb", "class Charge; def refund; end; end\n")
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(%r{app/payments/charge\.rb}, decision.reason)
+  end
+
+  def test_the_base_merged_in_since_the_snapshot_is_full
+    write("app/new.rb", "seen\n")
+    commit("work")
+    record
+    git("switch", "-q", "main")
+    write("README.md", "main moved\n")
+    commit("main moved")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-q", "work")
+    git("merge", "-q", "--no-edit", "main")
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(/base/, decision.reason)
+  end
+
+  def test_the_base_moving_without_a_merge_stays_delta
+    write("app/new.rb", "seen\n")
+    commit("work")
+    record
+    git("switch", "-q", "main")
+    write("README.md", "main moved\n")
+    commit("main moved")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-q", "work")
+
+    assert_equal "delta", check.mode
+  end
+
+  def test_a_merge_in_progress_is_full
+    write("app/new.rb", "seen\n")
+    commit("work")
+    record
+    git("switch", "-q", "main")
+    write("README.md", "main moved\n")
+    commit("main moved")
+    git("switch", "-q", "work")
+    git("merge", "-q", "--no-commit", "--no-ff", "main")
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(/merge/, decision.reason)
+  end
+
+  def test_rewritten_history_is_full
+    write("app/new.rb", "seen\n")
+    commit("work")
+    record
+    git("commit", "-q", "--amend", "-m", "reworded")
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(/rewritten/, decision.reason)
+  end
+
+  def test_a_missing_base_is_full
+    write("app/new.rb", "seen\n")
+    record
+    decision = FlowSnapshot.check(root: @dir, base: "origin/nope")
+
+    assert_equal "full", decision.mode
+  end
+
+  def test_the_rendered_full_names_the_reason
+    assert_match(/\AValidator mode: full — no validated snapshot/, FlowSnapshot.render(check))
+  end
+
+  # --- the command line -------------------------------------------------------
+
+  def test_cli_record_then_check
+    script = File.expand_path("../plugins/flow/skills/lfg/snapshot.rb", __dir__)
+    write("app/new.rb", "seen\n")
+    out, status = Open3.capture2e("ruby", script, "record", "--root", @dir)
+    assert status.success?, out
+    assert_match(%r{\ARecorded \h{7} as refs/flow/validated/work\n\z}, out)
+
+    write("app/new.rb", "fixed\n")
+    out, status = Open3.capture2e("ruby", script, "check", "--root", @dir, "--base", "origin/main")
+    assert status.success?, out
+    assert_match(/\AValidator mode: delta since/, out)
+  end
+
+  def test_cli_usage_error
+    script = File.expand_path("../plugins/flow/skills/lfg/snapshot.rb", __dir__)
+    _out, status = Open3.capture2e("ruby", script, "bogus")
+    assert_equal 2, status.exitstatus
+  end
+end
