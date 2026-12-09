@@ -1,0 +1,23 @@
+plugins/flow/skills/lfg/snapshot.rb
+  s_bd1bfb34df3080::t_a2964b0d395668 1-220
+test/snapshot_test.rb
+  s_bd1bfb34df3080::t_4772502f71fe6f 1-351
+test/effort_test.rb
+  s_bd1bfb34df3080::t_b23500a71d0328 530-565,567-568
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "b835001700d9a03d23c5b1d2a2deb9a00e41200f",
+  "prompts": {},
+  "sessions": {
+    "s_bd1bfb34df3080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b37c64e-c037-4e17-8beb-8a331a949195",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
