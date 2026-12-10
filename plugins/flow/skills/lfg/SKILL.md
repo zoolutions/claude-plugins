@@ -56,9 +56,9 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
   (Skill tool; `--unattended` when an orchestrator runs this) makes #n the umbrella of one sub-issue
   per PR. Then `git branch -m issue-<first step>-<slug>`; this run takes the first step as `<n>`:
   rewrite the `Started:` stamp's `(#<n>)` to the step's number, keeping the time.
-- Write acceptance criteria as GIVEN / WHEN / THEN. Do not go on until you can.
-- Comprehension gate — one line each: the problem; why it matters; what changes for the user; edge
-  cases nobody mentioned; the code path or data flow. Can't answer one → investigate more.
+- Write acceptance criteria as GIVEN / WHEN / THEN: the validator is given them (Phase 6.5). Plan
+  once you know the code path or data flow the change goes through and the edge cases the issue
+  leaves unsaid.
 - TaskCreate the steps.
 
 ## Phase 2: Explore
@@ -112,8 +112,8 @@ to pass → refactor green → Workflow → Verify on the changed files. `/flow:
 ## Phase 5: Root cause (bug fixes — before Phase 4)
 
 Trace the failing value back to where it was created; `git log -S` / `git blame` for why the code is
-the way it is; map every caller; five whys to the earliest point the error could be prevented, and
-fix there. Every caller or sibling the trace shows broken the same way is fixed here too
+the way it is; map every caller; fix at the earliest point the error could be prevented. Every
+caller or sibling the trace shows broken the same way is fixed here too
 (Phase 4 → Everything found). Never `rescue nil`, a blind `&.`, a presence guard, `find` → `find_by`, or an early return
 that hides the cause.
 
@@ -121,8 +121,8 @@ that hides the cause.
 
 All of Workflow → Verify, and the local gate of `/flow:tdd` → Done: the tests for what changed
 (Workflow → Specs → changed, else each changed file's tests) when CI runs the full suite, else the
-full suite. Then re-read the request: would the requester call it done; is it the root cause; do
-the tests prove it; is every defect found along the way fixed here, none left to a follow-up?
+full suite. **Done** means: every acceptance criterion holds and a test proves it, the fix is at the
+root cause, and no defect found along the way is left to a follow-up.
 
 ## Phase 6.5: Fable validation by rigor
 
