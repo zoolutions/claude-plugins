@@ -74,6 +74,14 @@ class ValidatorTest < Minitest::Test
     end
   end
 
+  # A fix can add a critical signal to a file the last pass saw: the tier in
+  # force is classified again before each check, never carried over.
+  def test_lfg_classifies_again_before_each_check
+    lfg = File.read(File.expand_path("../plugins/flow/skills/lfg/SKILL.md", __dir__))
+
+    assert_match(/before each check, run the tier command again/i, lfg)
+  end
+
   def test_finish_prs_follows_the_same_mode_rules
     finish = File.read(File.expand_path("../plugins/flow/skills/finish-prs/SKILL.md", __dir__))
 

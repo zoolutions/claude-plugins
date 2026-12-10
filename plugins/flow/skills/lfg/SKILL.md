@@ -137,8 +137,9 @@ the delta.
   the working tree the validator judged, untracked files included, under
   `refs/flow/validated/<branch>`, and leaves the index and the working tree untouched. A fix made
   before the snapshot would count as validated.
-- **Every run after the first** reads only the delta: after the last edit, immediately before the
-  spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
+- **Every run after the first** reads only the delta. Before each check, run the tier command again
+  (a fix can add a critical signal): the tier in force is the higher of it and the tier so far, and
+  the validator gets it. After the last edit, immediately before the spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
   and give the validator its output verbatim, the previous answer whole and your rebuttals (a
   disputed finding with no code change can only be withdrawn if the validator sees why). When the
   snapshot cannot stand for what was read (the tier rose, the base was merged in, a rigor-critical
