@@ -80,6 +80,15 @@ class ValidatorTest < Minitest::Test
     lfg = File.read(File.expand_path("../plugins/flow/skills/lfg/SKILL.md", __dir__))
 
     assert_match(/before each check, run the tier command again/i, lfg)
+    assert_match(/the tier in force is the higher of it and the tier so far/, lfg)
+  end
+
+  # A --rigor lowering with --why holds while the computed tier is no higher
+  # than the one it was lowered from, as in finish-prs 2e.
+  def test_a_lowered_tier_stays_lowered_across_re_runs
+    lfg = File.read(File.expand_path("../plugins/flow/skills/lfg/SKILL.md", __dir__))
+
+    assert_match(/A tier lowered with `--why` stays lowered while the command prints no higher than the\s+tier it was lowered from/, lfg)
   end
 
   def test_finish_prs_follows_the_same_mode_rules
