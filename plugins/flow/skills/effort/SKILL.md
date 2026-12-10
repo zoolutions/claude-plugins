@@ -66,7 +66,8 @@ never rewrites it. A PR without an estimate gets the sentences only when somethi
 - **Review rounds.** Distinct heads a reviewer (bot or human) reviewed: the first review, plus one per
   fix it re-reviewed.
 - **Harness problems.** The list items under the PR body's `### Harness problems` (`/flow:lfg`
-  Phase 7), shown in the section's last line; nothing when the body has no such list.
+  Phase 7), shown in the section's last line: `0` for `None.`, nothing when the body has no such
+  list.
 - **Not counted.** Work on another machine or in the cloud (its transcripts are elsewhere), and a price
   in money: tokens per model are the cost, prices change.
 

@@ -23,8 +23,10 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals `origin/main`.
 3. Otherwise `git switch -c issue-<number>-<slug> origin/main` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
-4. **Start the clock.** `printf 'Started: %s\n\n' "$(date -u +%FT%TZ)"` is the first line of
-   `implementation-notes.md` at the repo root (never committed). A resumed run keeps the stamp it finds.
+4. **Start the clock.** `printf 'Started: %s (#%s)\n\n' "$(date -u +%FT%TZ)" <n>` is the first line
+   of `implementation-notes.md` at the repo root (never committed; `(#<n>)` left out without an
+   issue). A resumed run keeps a stamp naming its issue. A file whose stamp names another issue, or
+   none, is a leftover: replace it, problems and all.
 5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
    Workflow → Agents sets `max load <x>× cores`), now and before each heavy step: the full suite
    run locally, a system or browser test run, `flow:fable-validator`. `busy` (load more than that
@@ -35,8 +37,10 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/budget.rb --issue <n> --validator <passes so far> --review <rounds so far>`
    (`--estimate <plan file>` for a plan file). It prints one line, such as
    `Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, or nothing before the stamp.
-   Under the estimate, spend what the task needs. A part marked `(over)`: log a deviation, finish the
-   smallest complete change and start nothing optional. It is a signal, never a stop.
+   Time is wall clock since the stamp, so a long wait counts. Under the estimate, spend what the task
+   needs. A part marked `(over)`: log a deviation, finish the smallest complete change and start
+   nothing optional. Verify, the validator loop and every review thread are never optional. It is a
+   signal, never a stop.
 
 ## Phase 1: Understand
 
@@ -72,7 +76,7 @@ the first edit. Phase 6.5 decides on the real diff.
 **Estimate.** The plan has an `## Estimate`: that is what this PR is measured against. None (a plan
 written before plans had one, an issue without a plan, a description): write one now, before the
 first edit, at the top of
-`implementation-notes.md`, by `../effort/SKILL.md` → The estimate (beside this skill's directory),
+`implementation-notes.md` (under its `Started:` line, which stays first), by `../effort/SKILL.md` → The estimate (beside this skill's directory),
 calibrated as it says. Never revise either after the work starts: the deviation is the measurement.
 
 ## Phase 4: Implement (TDD)
@@ -198,8 +202,8 @@ estimate), the choice and its because, never the log's wording verbatim ("None �
 empty). Under it, `### Harness problems`: the `## Problems` lines as logged (`None.` when empty). Then `/flow:effort <PR> --write` (Skill tool; add
 `--estimate <file>` naming where the estimate is when it is not on the issue: the plan file you ran,
 or `implementation-notes.md` when Phase 3 wrote it): it puts `## Effort & cost` before the deviations,
-and you write its **Where it went** line when a row is outside the estimate. Then delete
-`implementation-notes.md` (never the plan file). A UI change attaches
+and you write its **Where it went** line when a row is outside the estimate. Keep
+`implementation-notes.md` until Phase 9: Phase 8 still uses it. A UI change attaches
 before/after screenshots (`gh pr comment <n> --attach '<file>#<alt>'`) when the PR contract asks for
 them.
 
@@ -210,11 +214,13 @@ CI → every review thread (the review bot's included), waiting on CI and the bo
 merge-ready. Every finding is fixed or answered in its round. `/flow:lfg` never merges: the user does.
 Only an orchestrator's brief (`/flow:follow-through`) runs this phase as
 `/flow:finish-prs <PR> automerge`. A blocker outside the repository ends the phase: name it and what
-removes it.
+removes it. Between rounds, the budget line runs with `--review <rounds so far>`. A problem met after
+the PR opened goes to `## Problems` and to the body's `### Harness problems` (replacing `None.`).
 
 ## Phase 9: Close-out
 
-End the final message with the following, one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
+Then delete `implementation-notes.md` (never the plan file). End the final message with the following,
+one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
 
 1. **The decisions, not the diff** — the 3–5 non-obvious choices someone maintaining this must know,
    deviation-log items first.

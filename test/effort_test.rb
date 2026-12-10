@@ -546,8 +546,32 @@ class EffortTest < Minitest::Test
 
     assert_equal 1, data["actual"]["problems"]
     assert_includes FlowEffort.footer(data), "1 harness problem"
+    data["actual"]["problems"] = FlowEffort.problem_count("### Harness problems\nNone.\n")
+    assert_includes FlowEffort.footer(data), "0 harness problems"
     data["actual"].delete("problems")
     refute_includes FlowEffort.footer(data), "harness problem"
+  end
+
+  # A shell without a UTF-8 locale (cron, a bare container): transcripts and
+  # an estimate file with "—" or "2–4 h" still read.
+  def test_reads_utf8_whatever_the_default_encoding
+    path = write("#{FlowEffort.slug(REPO)}--claude-worktrees-issue-42", "u1.jsonl",
+                 [user(1, "fix the thing — now").merge("cwd" => "/work/acme–2")])
+    Dir.mktmpdir do |dir|
+      plan = File.join(dir, "plan.md")
+      File.write(plan, "## Estimate\n\n| | Estimate |\n|---|---|\n| Active time | 2–4 h |\n")
+      saved = Encoding.default_external
+      verbose, $VERBOSE = $VERBOSE, nil
+      Encoding.default_external = Encoding::US_ASCII
+      begin
+        assert_equal [2.0, 4.0], FlowEffort.estimate_for(file: plan, pr: nil, issue: nil, repo: nil).first[:active_hours]
+        assert_equal 1, FlowEffort::Transcript.new(path, BRANCH).rows.size
+        assert_equal "/work/acme–2", FlowEffort.recorded_cwd(path)
+      ensure
+        Encoding.default_external = saved
+        $VERBOSE = verbose
+      end
+    end
   end
 
   def test_mode

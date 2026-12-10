@@ -3,15 +3,19 @@
 
 # What has this run spent against its estimate? Reads the start time that
 # /flow:lfg Phase 0 writes at the top of implementation-notes.md
-# (`Started: <ISO 8601>`) and the `## Estimate` table (the notes file's, else
-# --estimate FILE, else the issue's through gh), and prints one line:
+# (`Started: <ISO 8601> (#<issue>)`) and the `## Estimate` table (the notes
+# file's, else --estimate FILE, else the issue's through gh: its latest comment
+# whose table parses, else its body), and prints one line:
 #
 #   Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2
 #
 # Each part past the estimate's high end is marked `(over)`. Elapsed is wall
 # clock since the start stamp; the estimate is quoted as written. A missing
-# estimate prints elapsed only; a missing or unreadable start time prints
-# nothing. It is a signal, never a stop: exit 0 always, 2 for a usage error.
+# estimate prints elapsed only; a missing or unreadable start time, or a stamp
+# naming another issue than --issue (a leftover file), prints nothing. Files
+# and gh output are read as UTF-8 whatever the locale. It is a signal, never a
+# stop: exit 0 always (an unexpected error is warned, not raised), 2 for a
+# usage error.
 # Stdlib only, Ruby >= 2.6.
 #
 #   budget.rb [--notes FILE] [--estimate FILE | --issue N [--repo OWNER/NAME]]
@@ -24,31 +28,31 @@ require "time"
 require_relative "../effort/effort"
 
 module FlowBudget
-  START = /^Started:[ \t]*(\S+)[ \t]*$/.freeze
+  START = /^Started:[ \t]*(\S+)(?:[ \t]+\(#(\d+)\))?[ \t]*$/.freeze
   # The rows the line reports, with the word it uses and whether it is time.
   PARTS = [[:active_hours, nil, true], [:validation_passes, "validator", false], [:review_rounds, "review", false]].freeze
 
   module_function
 
-  def started_at(notes_text)
-    stamp = notes_text.to_s[START, 1]
-    stamp && Time.iso8601(stamp)
+  # The start time, or nil when there is none, it does not parse, or it names
+  # another issue than `issue`.
+  def started_at(notes_text, issue = nil)
+    match = notes_text.to_s.match(START)
+    return nil unless match
+    return nil if issue && match[2] && match[2].to_i != issue.to_i
+
+    Time.iso8601(match[1])
   rescue ArgumentError
     nil
   end
 
   # { key => [as written, [low, high]] } for the rows that parse.
   def estimate(text)
-    parts = text.to_s.split(/^##\s+Estimate\s*$/i)
-    return {} if parts.size < 2
+    FlowEffort.estimate_cells(text).each_with_object({}) do |(key, written), found|
+      next unless PARTS.any? { |part| part.first == key }
 
-    parts.last.split(/^##\s/).first.each_line.each_with_object({}) do |row, found|
-      cells = row.strip.sub(/\A\|/, "").sub(/\|\z/, "").split("|").map(&:strip)
-      key = cells.size >= 2 && FlowEffort::ESTIMATE_ROWS[cells[0].downcase.delete("*_`")]
-      next unless key && PARTS.any? { |part| part.first == key }
-
-      range = FlowEffort.range_of(cells[1], hours: key == :active_hours)
-      found[key] = [cells[1], range] if range
+      range = FlowEffort.range_of(written, hours: key == :active_hours)
+      found[key] = [written, range] if range
     end
   end
 
@@ -58,8 +62,8 @@ module FlowBudget
   end
 
   # Elapsed hours, or nil when there is no usable start.
-  def elapsed(notes_text, now)
-    start = started_at(notes_text)
+  def elapsed(notes_text, now, issue = nil)
+    start = started_at(notes_text, issue)
     return nil unless start && start <= now
 
     (now - start) / 3600.0
@@ -69,8 +73,8 @@ module FlowBudget
     { active_hours: hours, validation_passes: validator, review_rounds: review }
   end
 
-  def line(notes_text:, estimate_text: nil, validator: 0, review: 0, now: Time.now)
-    hours = elapsed(notes_text, now)
+  def line(notes_text:, estimate_text: nil, validator: 0, review: 0, issue: nil, now: Time.now)
+    hours = elapsed(notes_text, now, issue)
     return nil unless hours
 
     spent = FlowEffort.hours_text(hours)
@@ -89,27 +93,31 @@ module FlowBudget
     "Budget: #{parts.compact.join(' · ')}"
   end
 
-  def over?(notes_text, estimate_text, validator:, review:, now: Time.now)
-    hours = elapsed(notes_text, now)
-    return false unless hours
-
-    actual = values(hours, validator, review)
-    pick_estimate(notes_text, estimate_text).any? { |key, (_written, (_low, high))| actual[key] > high }
+  # stdout of a command as UTF-8, or nil when it fails.
+  def capture(*cmd)
+    out, _err, status = Open3.capture3(*cmd)
+    status.success? ? out.force_encoding(Encoding::UTF_8).scrub : nil
+  rescue SystemCallError
+    nil
   end
 
-  # The issue's estimate as text: its latest comment with an Estimate table,
-  # else its body. nil when gh cannot read it.
-  def issue_text(issue, repo)
+  # The issue's estimate as text, as /flow:effort finds it: its latest comment
+  # whose Estimate table parses, else its body. nil when gh cannot read it.
+  def issue_text(issue, repo, run: method(:capture))
     args = ["gh", "issue", "view", issue.to_s, "--json", "body,comments"]
     args += ["-R", repo] if repo
-    out, _err, status = Open3.capture3(*args)
-    return nil unless status.success?
+    out = run.call(*args)
+    return nil unless out
 
     data = JSON.parse(out)
-    comment = Array(data["comments"]).map { |c| c["body"].to_s }.select { |b| b =~ /^##\s+Estimate\s*$/i }.last
+    comment = Array(data["comments"]).map { |c| c["body"].to_s }.reject { |b| estimate(b).empty? }.last
     comment || data["body"]
-  rescue JSON::ParserError, SystemCallError
+  rescue JSON::ParserError
     nil
+  end
+
+  def read(path)
+    File.file?(path.to_s) ? File.read(path, encoding: "UTF-8").scrub : nil
   end
 
   def main(argv)
@@ -125,17 +133,21 @@ module FlowBudget
     end.parse!(argv)
     raise OptionParser::InvalidArgument, argv.join(" ") unless argv.empty?
 
-    notes = File.file?(opts[:notes]) ? File.read(opts[:notes]) : nil
+    notes = read(opts[:notes])
     return 0 unless notes
 
-    fallback = File.file?(opts[:estimate].to_s) ? File.read(opts[:estimate]) : nil
+    fallback = read(opts[:estimate])
     fallback ||= issue_text(opts[:issue], opts[:repo]) if opts[:issue] && estimate(notes).empty?
-    text = line(notes_text: notes, estimate_text: fallback, validator: opts[:validator], review: opts[:review])
-    puts text if text
+    text = line(notes_text: notes, estimate_text: fallback, validator: opts[:validator], review: opts[:review],
+                issue: opts[:issue])
+    $stdout.puts text.encode(Encoding::UTF_8) if text
     0
   rescue OptionParser::ParseError => e
     warn "budget.rb: #{e.message}"
     2
+  rescue StandardError => e
+    warn "budget.rb: #{e.class}: #{e.message} (no budget line)"
+    0
   end
 end
 

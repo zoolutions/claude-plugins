@@ -47,9 +47,12 @@ class BudgetTest < Minitest::Test
       "| Active time | 30–90 min |" => ["of 30–90 min", false],
       "| Active time | 30–60 min |" => ["of 30–60 min (over)", true]
     }.each do |row, (expected, over)|
-      assert_includes line(notes(estimate: row)), expected, row
-      assert_equal over, FlowBudget.over?(notes(estimate: row), nil, validator: 0, review: 0, now: NOW), row
+      text = line(notes(estimate: row))
+      assert_includes text, expected, row
+      assert_equal over, text.include?("(over)"), row
     end
+    assert_includes line(notes(estimate: "| Validation passes | 1-2 |"), validator: 2), "validator 2 of 1-2"
+    assert_includes line(notes(estimate: "| Validation passes | ~6 |"), validator: 7), "validator 7 of ~6 (over)"
     assert_equal "Budget: 1.4 h elapsed · validator 3 of 1 to 3",
                  line(notes(estimate: "| Validation passes | 1 to 3 |"), validator: 3)
     assert_includes line(notes(estimate: "| Review rounds | ~2 |"), review: 3), "review 3 of ~2 (over)"
@@ -64,8 +67,6 @@ class BudgetTest < Minitest::Test
 
     assert_equal "Budget: 5.0 h of 2–4 h (over) · validator 3 of 1–2 (over) · review 0 of 1–2",
                  line(text, validator: 3)
-    assert FlowBudget.over?(text, nil, validator: 3, review: 0, now: NOW)
-    refute FlowBudget.over?(notes(estimate: FULL), nil, validator: 1, review: 0, now: NOW)
   end
 
   def test_no_estimate_prints_elapsed_only
@@ -89,6 +90,30 @@ class BudgetTest < Minitest::Test
                  line(notes(estimate: "| Active time | 2–4 h |\n| Review rounds | 1–2 |"), review: 1)
   end
 
+  # A leftover notes file from another issue's run is not this run's clock.
+  def test_a_stamp_naming_another_issue_prints_nothing
+    text = notes(started: "2026-12-10T10:36:00Z (#12)", estimate: FULL)
+
+    assert_nil FlowBudget.line(notes_text: text, issue: 47, now: NOW)
+    assert_match(/\ABudget: 1\.4 h of/, FlowBudget.line(notes_text: text, issue: 12, now: NOW))
+    assert_match(/\ABudget: 1\.4 h of/, FlowBudget.line(notes_text: text, now: NOW))
+    assert_match(/\ABudget: 1\.4 h of/, FlowBudget.line(notes_text: notes(estimate: FULL), issue: 47, now: NOW))
+  end
+
+  # The issue's estimate as /flow:effort finds it: the latest comment whose
+  # table parses, else the body.
+  def test_the_issue_estimate_skips_a_comment_whose_table_does_not_parse
+    body = "## Estimate\n\n| | Estimate |\n|---|---|\n| Active time | 1–2 h |\n"
+    good = "## Estimate\n\n| | Estimate |\n|---|---|\n| Active time | 3–5 h |\n"
+    empty = "## Estimate\n\nTo be decided.\n"
+    gh = ->(comments) { ->(*_args) { JSON.generate("body" => body, "comments" => comments.map { |c| { "body" => c } }) } }
+
+    assert_equal body, FlowBudget.issue_text(47, nil, run: gh.call([empty]))
+    assert_equal good, FlowBudget.issue_text(47, nil, run: gh.call([good, empty]))
+    assert_nil FlowBudget.issue_text(47, nil, run: ->(*_args) { nil })
+    assert_nil FlowBudget.issue_text(47, nil, run: ->(*_args) { "not json" })
+  end
+
   def test_a_missing_start_prints_nothing
     assert_nil line(notes(started: nil, estimate: FULL))
     assert_nil line(nil)
@@ -104,7 +129,7 @@ class BudgetTest < Minitest::Test
   FLOW = File.expand_path("../plugins/flow", __dir__)
 
   def skill(name)
-    File.read(File.join(FLOW, "skills", name, "SKILL.md"))
+    File.read(File.join(FLOW, "skills", name, "SKILL.md"), encoding: "UTF-8")
   end
 
   def test_lfg_stamps_the_start_and_prints_the_budget
@@ -113,6 +138,8 @@ class BudgetTest < Minitest::Test
     assert_includes lfg, "Started: "
     assert_includes lfg, "skills/follow-through/budget.rb"
     assert_match(/never a stop/i, lfg)
+    assert_match(/wall clock/i, lfg)
+    assert_match(/never optional/i, lfg)
   end
 
   def test_lfg_logs_problems_and_copies_them_into_the_pr
@@ -121,6 +148,19 @@ class BudgetTest < Minitest::Test
     assert_includes lfg, "## Problems"
     %w[tool-failed credential hook-denied wait rate-limit].each { |kind| assert_includes lfg, "`#{kind}`" }
     assert_includes lfg, "### Harness problems"
+  end
+
+  # The notes file lives until the close-out, so Phase 8 still prints the
+  # line (with its review rounds) and logs what blocks it after the PR opens.
+  def test_lfg_keeps_the_notes_through_phase_8
+    lfg = skill("lfg")
+    phase8 = lfg[/^## Phase 8.*?(?=^## Phase 9)/m]
+    phase9 = lfg[/^## Phase 9.*/m]
+
+    assert_includes phase8, "--review"
+    assert_includes phase8, "### Harness problems"
+    assert_includes phase9, "delete `implementation-notes.md`"
+    refute_match(/Then delete\s+`implementation-notes\.md`/, lfg[/^## Phase 7.*?(?=^## Phase 8)/m])
   end
 
   def test_follow_through_briefs_the_estimate_and_collects_problems
@@ -146,7 +186,7 @@ class BudgetTest < Minitest::Test
       out, status = Open3.capture2e("ruby", SCRIPT, "--validator", "1", chdir: dir)
 
       assert status.success?, out
-      assert_equal "Budget: 1.5 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2\n", out
+      assert_equal "Budget: 1.5 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2\n", out.dup.force_encoding("UTF-8")
     end
   end
 
@@ -157,7 +197,27 @@ class BudgetTest < Minitest::Test
       out, status = Open3.capture2e("ruby", SCRIPT, "--estimate", "plan.md", chdir: dir)
 
       assert status.success?, out
-      assert_equal "Budget: 10 min of 1–2 h\n", out
+      assert_equal "Budget: 10 min of 1–2 h\n", out.dup.force_encoding("UTF-8")
+    end
+  end
+
+  # The notes hold "2–4 h" and " — ": a run whose shell has no UTF-8 locale
+  # still gets its line, from the notes or from an estimate file.
+  def test_cli_under_a_c_locale
+    Dir.mktmpdir do |dir|
+      started = (Time.now.utc - 5400).iso8601
+      File.write(File.join(dir, "implementation-notes.md"),
+                 notes(started: started, estimate: FULL) + "\n## Problems\n- wait: CI — waited\n")
+      env = { "LC_ALL" => "C", "LANG" => "C", "LC_CTYPE" => "C" }
+      out, status = Open3.capture2e(env, "ruby", SCRIPT, "--validator", "1", chdir: dir)
+      assert status.success?, out
+      assert_equal "Budget: 1.5 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2\n", out.dup.force_encoding("UTF-8")
+
+      File.write(File.join(dir, "implementation-notes.md"), notes(started: started))
+      File.write(File.join(dir, "plan.md"), "## Estimate\n\n| | Estimate |\n|---|---|\n| Active time | 1–2 h |\n")
+      out, status = Open3.capture2e(env, "ruby", SCRIPT, "--estimate", "plan.md", chdir: dir)
+      assert status.success?, out
+      assert_equal "Budget: 1.5 h of 1–2 h\n", out.dup.force_encoding("UTF-8")
     end
   end
 

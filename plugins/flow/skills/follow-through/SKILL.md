@@ -180,8 +180,8 @@ what isolates your worktree (databases, ports, a dev server); respect it.
     "merge_sha": "<sha|null>", "reason": "<one line; empty when merged>",
     "upstream": [{"repo": "<owner/repo>", "issue": <n>, "adoption": <n>}],
     "problems": ["<kind>: <what> — <what you did instead>", ...]}
-   "problems" is the PR body's ### Harness problems list (/flow:lfg Phase 4), empty when none,
-   plus anything that blocked you after the PR opened.
+   "problems" is the PR body's ### Harness problems list (/flow:lfg Phase 7, kept up to date in
+   Phase 8), empty when none.
 ```
 
 Wait for completion notifications; never poll an agent or GitHub.
