@@ -133,15 +133,17 @@ the delta.
 - Spawn `flow:fable-validator` with the issue, the acceptance criteria, the base branch and the
   tier.
 - **Snapshot each answer.** The moment an answer arrives, before the first edit it causes, run
-  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. It records the working tree the
-  validator judged, untracked files included, under `refs/flow/validated/<branch>`, and leaves the
-  index and the working tree untouched. A fix made before the snapshot would count as validated.
+  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. It records
+  the working tree the validator judged, untracked files included, under
+  `refs/flow/validated/<branch>`, and leaves the index and the working tree untouched. A fix made
+  before the snapshot would count as validated.
 - **Every run after the first** reads only the delta: after the last edit, immediately before the
-  spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --labels <the issue's labels, comma-separated>` and give the
-  validator its output verbatim, the previous answer whole and your rebuttals (a disputed finding
-  with no code change can only be withdrawn if the validator sees why). The check prints `Validator mode: full — <why>`
-  instead when the snapshot is missing, history was rewritten, the base was merged in, or the delta
-  touches a rigor-critical path the earlier passes did not see; then the validator reads it all.
+  spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
+  and give the validator its output verbatim, the previous answer whole and your rebuttals (a
+  disputed finding with no code change can only be withdrawn if the validator sees why). When the
+  snapshot cannot stand for what was read (the tier rose, the base was merged in, a rigor-critical
+  path is new, and the other cases the README lists), it prints `Validator mode: full — <why>` and
+  the validator reads it all.
 - On either tier, BLOCK → fix every blocker (failing test first) and run it again. A blocker you
   dispute gets a one-line rebuttal in the PR body instead of a fix, and the validator runs again.
 - The loop ends on PASS. It also ends on a PASS WITH NOTES whose notes you rebutted without changing

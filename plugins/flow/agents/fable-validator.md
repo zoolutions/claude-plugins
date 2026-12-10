@@ -17,7 +17,7 @@ Never call the advisor tool, on any tier: you are the second model already, so a
 
 ## What you do
 
-**Full or delta.** Run a delta pass only when you were given `Validator mode: delta since` from the check, the previous answer whole, and `git cat-file -e <since>^{commit}` succeeds. Otherwise run a full pass (step 1 as written), even on a re-run: the check said full (no snapshot, rewritten history, the base merged in since, or a rigor-critical path the earlier passes did not see), or the snapshot or the previous answer is missing or unreadable. A delta pass:
+**Full or delta.** Run a delta pass only when you were given `Validator mode: delta since` from the check, the previous answer whole, and `git cat-file -e <since>^{commit}` succeeds. Otherwise run a full pass (step 1 as written), even on a re-run: the check said full (its line names why: no snapshot, rewritten history, the base merged in, the tier rose, a rigor-critical path the earlier passes did not see, or another case), or the snapshot or the previous answer is missing or unreadable. A delta pass:
 
 - settles each earlier Blocker, Risk and note first: fixed, not fixed, or withdrawn (a rebuttal that holds, and why), with the `file:line` that shows it;
 - reviews each `changed:` file on its own (`git diff <since> <now> -- <path>`; a new file whole) with the depth of step 1 for its tier: on standard, the whole file wherever the diff alone does not show what it touches; on critical, the whole file and the callers and other writers of everything the delta touches;

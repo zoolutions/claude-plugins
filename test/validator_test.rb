@@ -63,6 +63,17 @@ class ValidatorTest < Minitest::Test
     assert_includes lfg, "skills/lfg/snapshot.rb check"
   end
 
+  # The check decides on the labels and the tier in force; record keeps the
+  # tier it was judged at. Both skills pass them on every call.
+  def test_both_skills_pass_the_tier_and_the_labels
+    %w[lfg finish-prs].each do |skill|
+      text = File.read(File.expand_path("../plugins/flow/skills/#{skill}/SKILL.md", __dir__))
+
+      assert_match(/snapshot\.rb record --tier </, text, skill)
+      assert_match(/snapshot\.rb check --base origin\/main --tier <[^>]+> --labels </, text, skill)
+    end
+  end
+
   def test_finish_prs_follows_the_same_mode_rules
     finish = File.read(File.expand_path("../plugins/flow/skills/finish-prs/SKILL.md", __dir__))
 

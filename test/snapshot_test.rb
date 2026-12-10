@@ -337,6 +337,37 @@ class SnapshotTest < Minitest::Test
     assert_match(%r{docs/guide\.md}, decision.reason)
   end
 
+  # The tier in force can rise between two passes (a critical signal, a
+  # label, a --rigor override, a higher Rigor: line): the rest of the change
+  # was read only at the lower depth, so the next pass is full.
+  def test_a_tier_that_rose_since_the_snapshot_is_full
+    write("app/new.rb", "seen\n")
+    FlowSnapshot.record(root: @dir, tier: "standard")
+    write("app/new.rb", "fixed\n")
+    decision = FlowSnapshot.check(root: @dir, base: "origin/main", tier: "critical")
+
+    assert_equal "full", decision.mode
+    assert_match(/tier rose to critical since the snapshot \(standard\)/, decision.reason)
+  end
+
+  def test_the_same_or_a_lower_tier_stays_delta
+    write("app/new.rb", "seen\n")
+    FlowSnapshot.record(root: @dir, tier: "critical")
+    write("app/new.rb", "fixed\n")
+
+    assert_equal "delta", FlowSnapshot.check(root: @dir, base: "origin/main", tier: "critical").mode
+    assert_equal "delta", FlowSnapshot.check(root: @dir, base: "origin/main", tier: "standard").mode
+  end
+
+  def test_a_snapshot_without_a_tier_is_full_when_a_tier_is_asked
+    write("app/new.rb", "seen\n")
+    record
+    decision = FlowSnapshot.check(root: @dir, base: "origin/main", tier: "standard")
+
+    assert_equal "full", decision.mode
+    assert_match(/no tier/, decision.reason)
+  end
+
   def test_the_base_merged_in_since_the_snapshot_is_full
     write("app/new.rb", "seen\n")
     commit("work")
@@ -420,6 +451,28 @@ class SnapshotTest < Minitest::Test
 
     out, status = Open3.capture2e("ruby", script, "check", "--root", @dir, "--base", "origin/main", "--labels", "a,b")
     assert status.success?, out
+  end
+
+  # The skills call the command line: labels and the tier reach the decision.
+  def test_cli_labels_and_tier_reach_the_check
+    script = File.expand_path("../plugins/flow/skills/lfg/snapshot.rb", __dir__)
+    configure_rigor_with_label
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    _out, status = Open3.capture2e("ruby", script, "record", "--root", @dir, "--tier", "standard")
+    assert status.success?
+    write("docs/guide.md", "changed\n")
+    base = ["ruby", script, "check", "--root", @dir, "--base", "origin/main"]
+
+    assert_match(/\AValidator mode: delta/, Open3.capture2e(*base, "--tier", "standard", "--labels", "").first)
+    assert_match(%r{\AValidator mode: full — docs/guide\.md},
+                 Open3.capture2e(*base, "--tier", "standard", "--labels", "risk:high").first)
+    assert_match(/\AValidator mode: full — the tier rose/, Open3.capture2e(*base, "--tier", "critical").first)
+  end
+
+  def test_cli_rejects_an_unknown_tier
+    script = File.expand_path("../plugins/flow/skills/lfg/snapshot.rb", __dir__)
+    _out, status = Open3.capture2e("ruby", script, "record", "--root", @dir, "--tier", "extreme")
+    assert_equal 2, status.exitstatus
   end
 
   def test_cli_usage_error

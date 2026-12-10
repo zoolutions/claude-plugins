@@ -10,9 +10,14 @@
 # touched. Refs outside refs/heads are shared by every worktree of a clone;
 # the branch name keeps them apart.
 #
-#   snapshot.rb record [--branch <name>] [--root <dir>]
-#   snapshot.rb check  [--branch <name>] [--base <ref>] [--labels a,b] [--root <dir>]
+#   snapshot.rb record [--tier <tier>] [--branch <name>] [--root <dir>]
+#   snapshot.rb check  [--tier <tier>] [--branch <name>] [--base <ref>] [--labels a,b] [--root <dir>]
 #   snapshot.rb prune  [--root <dir>]
+#
+# `record --tier` keeps the rigor tier the validator judged at (a `Flow-Tier:`
+# line in the snapshot's message). `check --tier` gives the tier in force:
+# when it is higher than the snapshot's, or the snapshot has none, the rest
+# of the change was read only at a lower depth, so the next pass is full.
 #
 # `record` first prunes: it deletes the snapshot of every branch that no
 # longer exists locally, which would pin that branch's history and block a
@@ -31,7 +36,8 @@
 # or `Validator mode: full — <reason>`. It fails closed to full when there is
 # no branch or no snapshot, the ref is not a readable commit, the history the
 # snapshot was taken on was rewritten, a merge is in progress, the base was
-# merged in since (the merge base moved), any git command fails, or the delta
+# merged in since (the merge base moved), the tier rose (above), any git
+# command fails, or the delta
 # touches a rigor-critical path the snapshot had not changed (the earlier
 # passes never read it). Critical is what rigor.rb says for the whole change;
 # when rigor.rb falls back (no rigor file), the change touches its own gate
@@ -50,6 +56,7 @@ require_relative "rigor"
 
 module FlowSnapshot
   REF_PREFIX = "refs/flow/validated/"
+  TIER_LINE = /^Flow-Tier: (\S+)$/.freeze
   # A snapshot is bookkeeping, not authorship: no configured identity needed,
   # and never signed (a signing prompt would stall an unattended run).
   IDENTITY = {
@@ -63,11 +70,12 @@ module FlowSnapshot
 
   module_function
 
-  def record(root:, branch: nil)
+  def record(root:, branch: nil, tier: nil)
     top = toplevel(root)
     ref = ref_for(top, branch)
     prune(root: top)
     args = ["commit-tree", "--no-gpg-sign", tree(top), "-m", "flow: validated snapshot (#{ref})"]
+    args += ["-m", "Flow-Tier: #{tier}"] if tier
     head = try(top, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
     args += ["-p", head] if head
     sha = git(top, *args, env: IDENTITY).strip
@@ -85,7 +93,7 @@ module FlowSnapshot
     stale
   end
 
-  def check(root:, branch: nil, base: "origin/main", labels: [])
+  def check(root:, branch: nil, base: "origin/main", labels: [], tier: nil)
     top = toplevel(root)
     ref = ref_for(top, branch)
     return full("no validated snapshot at #{ref}") unless try(top, "rev-parse", "--verify", "--quiet", ref)
@@ -93,7 +101,7 @@ module FlowSnapshot
     since = try(top, "rev-parse", "--verify", "--quiet", "#{ref}^{commit}")
     return full("#{ref} is not a readable commit") unless since
 
-    reason = history_reason(top, since, base)
+    reason = history_reason(top, since, base) || tier_reason(top, since, tier)
     return full(reason) if reason
 
     now = tree(top)
@@ -120,6 +128,16 @@ module FlowSnapshot
     then_base = git(top, "merge-base", base, parent).strip
     now_base = git(top, "merge-base", base, "HEAD").strip
     "the base was merged in since the snapshot" unless then_base == now_base
+  end
+
+  # Why the tier in force asks for more than the snapshot was judged at, or nil.
+  def tier_reason(top, since, tier)
+    return nil unless tier
+
+    judged = git(top, "log", "-1", "--format=%B", since)[TIER_LINE, 1]
+    return "the snapshot records no tier" unless judged && FlowRigor::TIERS.include?(judged)
+
+    "the tier rose to #{tier} since the snapshot (#{judged})" if FlowRigor::TIERS.index(tier) > FlowRigor::TIERS.index(judged)
   end
 
   # The first delta path that rigor.rb calls critical and the snapshot had not
@@ -210,10 +228,11 @@ module FlowSnapshot
   def main(argv)
     options = { root: Dir.pwd, base: "origin/main" }
     parser = OptionParser.new do |opts|
-      opts.banner = "usage: snapshot.rb record|check|prune [--branch <name>] [--base <ref>] [--labels a,b] [--root <dir>]"
+      opts.banner = "usage: snapshot.rb record|check|prune [--tier <tier>] [--branch <name>] [--base <ref>] [--labels a,b] [--root <dir>]"
       opts.on("--branch NAME") { |value| options[:branch] = value }
       opts.on("--base REF") { |value| options[:base] = value }
       opts.on("--root DIR") { |value| options[:root] = value }
+      opts.on("--tier TIER", FlowRigor::TIERS) { |value| options[:tier] = value }
       opts.on("--labels LIST") { |value| options[:labels] = value.split(",").map(&:strip).reject(&:empty?) }
     end
     command, *rest = argv
@@ -222,11 +241,11 @@ module FlowSnapshot
 
     case command
     when "record"
-      sha = record(root: options[:root], branch: options[:branch])
+      sha = record(root: options[:root], branch: options[:branch], tier: options[:tier])
       puts "Recorded #{sha[0, 7]} as #{ref_for(toplevel(options[:root]), options[:branch])}"
     when "check"
       puts render(check(root: options[:root], branch: options[:branch], base: options[:base],
-                        labels: options[:labels] || []))
+                        labels: options[:labels] || [], tier: options[:tier]))
     when "prune"
       prune(root: options[:root]).each { |ref| puts "Deleted #{ref}" }
     else

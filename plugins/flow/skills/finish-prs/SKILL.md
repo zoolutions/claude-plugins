@@ -180,9 +180,11 @@ After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` lin
 `<mode>` from the answer's `Mode:` line.
 
 **Delta re-runs, as in `/flow:lfg` 6.5.** After each answer, before the first edit it causes, run
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. Every later run in this invocation gets
-the output of `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --labels <the PR's labels, comma-separated>`, run after
-the last edit, and the previous answer whole and your rebuttals. The first run of an invocation is full: it has no previous answer, and a merge
+`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. Every later
+run in this invocation gets the output of
+`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the PR's labels, comma-separated; "" for none>`,
+run after the last edit, and the previous answer whole and your rebuttals. A tier that rose since
+the last run makes the check print full. The first run of an invocation is full: it has no previous answer, and a merge
 of main since the snapshot makes the check print full anyway.
 
 A re-run after a BLOCK is always due, on standard too, including after a BLOCK you rebutted
