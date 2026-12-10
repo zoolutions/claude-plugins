@@ -48,6 +48,11 @@ Skills that delegate this way: `/flow:lfg` Phase 2 and `/flow:plan` Phase 1 (bro
 `/flow:review-pr` also scores its findings on `haiku`, but that is judgment, not a read: a cheap,
 independent second opinion that can only drop a finding, never add one.
 
+The skills were last put through a prompt audit (`/claude-api prompt-audit`) on 2026-12-10, against
+the model each one pins: lines that only told the model how to think became goals and completion
+criteria; every line a script or another skill reads back stayed. It is re-run after each model
+release. `test/prompt_audit_test.rb` keeps the removed scaffolds out and the parsed labels in.
+
 ## The `## Workflow` section
 
 Every fact the skills act on comes from the repository's `AGENTS.md`, one line per label. A missing

@@ -149,7 +149,7 @@ what isolates your worktree (databases, ports, a dev server); respect it.
 
 1. Start = lfg: run /flow:lfg <N> (Skill tool). The branch is prepared; its Phase 0 keeps it.
    Start = lfg-resume: the branch has this issue's work (git log origin/main..HEAD, git status). Run
-   /flow:lfg <N> but SKIP Phase 0's branch steps (keep its clock and budget); rebuild the criteria and plan in Phases 1-3, continue Phase 4 where
+   /flow:lfg <N> but skip Phase 0's branch steps (keep its clock and budget); rebuild the criteria and plan in Phases 1-3, continue Phase 4 where
    the work stops; never redo committed work.
    Start = finish-prs: go to step 3.
 2. As soon as the PR is open, post /flow:lfg's Phase 9 close-out on it (gh pr comment <PR>
