@@ -51,8 +51,10 @@ class BudgetTest < Minitest::Test
       assert_includes text, expected, row
       assert_equal over, text.include?("(over)"), row
     end
-    assert_includes line(notes(estimate: "| Validation passes | 1-2 |"), validator: 2), "validator 2 of 1-2"
-    assert_includes line(notes(estimate: "| Validation passes | ~6 |"), validator: 7), "validator 7 of ~6 (over)"
+    assert_equal "Budget: 1.4 h elapsed · validator 2 of 1-2",
+                 line(notes(estimate: "| Validation passes | 1-2 |"), validator: 2)
+    assert_equal "Budget: 1.4 h elapsed · validator 7 of ~6 (over)",
+                 line(notes(estimate: "| Validation passes | ~6 |"), validator: 7)
     assert_equal "Budget: 1.4 h elapsed · validator 3 of 1 to 3",
                  line(notes(estimate: "| Validation passes | 1 to 3 |"), validator: 3)
     assert_includes line(notes(estimate: "| Review rounds | ~2 |"), review: 3), "review 3 of ~2 (over)"
@@ -114,6 +116,13 @@ class BudgetTest < Minitest::Test
     assert_nil FlowBudget.issue_text(47, nil, run: ->(*_args) { "not json" })
   end
 
+  def test_a_notes_file_with_crlf_line_ends
+    text = notes(started: "2026-12-10T10:36:00Z (#47)", estimate: FULL).gsub("\n", "\r\n")
+
+    assert_equal "Budget: 1.4 h of 2–4 h · validator 0 of 1–2 · review 0 of 1–2",
+                 FlowBudget.line(notes_text: text, issue: 47, now: NOW)
+  end
+
   def test_a_missing_start_prints_nothing
     assert_nil line(notes(started: nil, estimate: FULL))
     assert_nil line(nil)
@@ -141,6 +150,19 @@ class BudgetTest < Minitest::Test
     assert_match(/wall clock/i, lfg)
     assert_match(/every review thread and a defect found in the path \(Phase 4\) are never\s+optional/, lfg)
     assert_match(/time\s+parked, which never shrinks its scope/, lfg)
+  end
+
+  # A split renames the run to its first step: the stamp follows, or every
+  # later --issue <step> call would find a foreign stamp and print nothing.
+  def test_a_split_moves_the_stamp_to_the_step
+    assert_match(/rewrite the `Started:` stamp's `\(#<n>\)` to the step's number, keeping the time/, skill("lfg"))
+  end
+
+  def test_a_fresh_branch_replaces_any_notes_file
+    lfg = skill("lfg")
+
+    assert_match(/When step 3 created the branch, any `implementation-notes\.md` already there is a leftover/, lfg)
+    assert_match(/without a stamp gets one prepended/, lfg)
   end
 
   def test_lfg_logs_problems_and_copies_them_into_the_pr
@@ -172,10 +194,19 @@ class BudgetTest < Minitest::Test
     assert_match(/harness problems.*most frequent first/im, text)
     assert_match(/keep\s+implementation-notes\.md until Phase 8 ends/i, text)
     assert_match(/latest comment whose table parses, else the body/, text)
+    assert_includes text, "--json number,title,state,labels,body,comments"
+    assert_match(/`## Problems` from implementation-notes\.md while it exists/, text)
+    assert_match(/Start = finish-prs.*?### Harness problems/m, text)
+    assert_includes text, "\"version\", \"reason\", \"problems\""
+    refute_match(/lfg-resume \(skip Phase 0,/, text)
   end
 
   def test_effort_names_the_problem_count
-    assert_match(/harness problems/i, skill("effort"))
+    effort = skill("effort")
+
+    assert_match(/harness problems/i, effort)
+    assert_match(/items of the five kinds/, effort)
+    refute_match(/edit, at the top of `implementation-notes\.md`\./, effort)
   end
 
   # --- the command line -------------------------------------------------------

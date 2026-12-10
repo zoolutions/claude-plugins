@@ -65,7 +65,8 @@ never rewrites it. A PR without an estimate gets the sentences only when somethi
   was before delta re-runs).
 - **Review rounds.** Distinct heads a reviewer (bot or human) reviewed: the first review, plus one per
   fix it re-reviewed.
-- **Harness problems.** The list items under the PR body's `### Harness problems` (`/flow:lfg`
+- **Harness problems.** The list items of the five kinds (`tool-failed`, `credential`,
+  `hook-denied`, `wait`, `rate-limit`) under the PR body's `### Harness problems` (`/flow:lfg`
   Phase 7), shown in the section's last line: `0` for `None.`, nothing when the body has no such
   list.
 - **Not counted.** Work on another machine or in the cloud (its transcripts are elsewhere), and a price
@@ -74,7 +75,7 @@ never rewrites it. A PR without an estimate gets the sentences only when somethi
 ## The estimate
 
 `/flow:plan` puts this in every plan; `/flow:lfg` makes it when the plan has none, before the first
-edit, at the top of `implementation-notes.md`. `effort.rb` reads these row labels; other rows are notes.
+edit, near the top of `implementation-notes.md` (under its `Started:` line). `effort.rb` reads these row labels; other rows are notes.
 
 ```markdown
 ## Estimate

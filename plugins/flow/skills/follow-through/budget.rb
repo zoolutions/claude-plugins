@@ -28,7 +28,7 @@ require "time"
 require_relative "../effort/effort"
 
 module FlowBudget
-  START = /^Started:[ \t]*(\S+)(?:[ \t]+\(#(\d+)\))?[ \t]*$/.freeze
+  START = /^Started:[ \t]*(\S+)(?:[ \t]+\(#(\d+)\))?[ \t\r]*$/.freeze
   # The rows the line reports, with the word it uses and whether it is time.
   PARTS = [[:active_hours, nil, true], [:validation_passes, "validator", false], [:review_rounds, "review", false]].freeze
 

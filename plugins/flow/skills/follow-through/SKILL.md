@@ -23,7 +23,7 @@ commands they call, and `AGENTS.md` → `## Workflow`. All `gh api` paths use `{
 
 ### 0.1 Classify
 
-`gh issue view <n> --json number,title,state,labels,body` for each argument.
+`gh issue view <n> --json number,title,state,labels,body,comments` for each argument.
 **Umbrella**: labelled `epic`, or task-list items `- [ ] #N` / `- [x] #N`, or sub-issues
 (`gh api 'repos/{owner}/{repo}/issues/<n>/sub_issues' --jq '.[] | "\(.number) \(.repository_url)"'`).
 Its children are those items and sub-issues, classified the same way. **Leaf**: anything else. Only
@@ -64,7 +64,7 @@ First match wins:
 |---|---|---|
 | issue closed | `done` | nothing |
 | an open PR closes it | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
-| worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of `origin/main` or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0, rebuild Phases 1–3, continue Phase 4), then finish |
+| worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of `origin/main` or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0's branch steps, rebuild Phases 1–3, continue Phase 4), then finish |
 | none | `todo` | the full run |
 
 Open PRs closing an issue (GitHub's own reading of `Closes #N`, so `#54` never matches `#544`):
@@ -156,7 +156,9 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    --body-file <file>): nobody reads this session before the merge. Only the comment: keep
    implementation-notes.md until Phase 8 ends. It is a status comment:
    ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
-3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. Every wait ends on its
+3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. With Start = finish-prs
+   there is no notes file: a problem met here goes into the PR body's ### Harness problems (add
+   that subsection under the deviations when the body has none). Every wait ends on its
    own: foreground, Bash timeout at most 600000, re-run; never a background polling loop. It
    exits on every terminal state (merged, closed, the check or review done either way), never on
    one exact value that can become unreachable (a head SHA). A poll is a counted loop, as its
@@ -181,8 +183,9 @@ what isolates your worktree (databases, ports, a dev server); respect it.
     "merge_sha": "<sha|null>", "reason": "<one line; empty when merged>",
     "upstream": [{"repo": "<owner/repo>", "issue": <n>, "adoption": <n>}],
     "problems": ["<kind>: <what> — <what you did instead>", ...]}
-   "problems" is the PR body's ### Harness problems list (/flow:lfg Phase 7, kept up to date in
-   Phase 8), empty when none.
+   "problems": the `## Problems` from implementation-notes.md while it exists (so a run that parks
+   before its PR still reports what stopped it), else the PR body's ### Harness problems list
+   (/flow:lfg Phase 7, kept up to date in Phase 8); empty when none.
 ```
 
 Wait for completion notifications; never poll an agent or GitHub.
@@ -217,7 +220,7 @@ read `<absolute library path>/AGENTS.md`, never this repository's; run its
 that path is fixed in the same PR, never filed as a follow-up, so the release ships the whole fix;
 once merged, cut a patch release with the library's Workflow → Release (`/ruby-gem:release patch` for
 a gem); final message one JSON object `{"repo", "issue", "pr", "state": "released"|"needs-user",
-"version", "reason"}`. Never spawn two for the same issue.
+"version", "reason", "problems"}`, `problems` as in 1.2. Never spawn two for the same issue.
 
 When it reports `released` (verify: the version tag exists, `gh release view v<version> -R <repo>` or
 the registry), the **adoption issue** joins this run as a `todo` leaf in the next wave (bump the

@@ -25,8 +25,10 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    Works in a worktree too, where `git checkout main` fails.
 4. **Start the clock.** `printf 'Started: %s (#%s)\n\n' "$(date -u +%FT%TZ)" <n>` is the first line
    of `implementation-notes.md` at the repo root (never committed; `(#<n>)` left out without an
-   issue). A resumed run keeps a stamp naming its issue. A file whose stamp names another issue, or
-   none, is a leftover: replace it, problems and all.
+   issue). When step 3 created the branch, any `implementation-notes.md` already there is a leftover
+   of another attempt: replace it, problems and all. On a branch that already had this issue's work
+   (step 2, or a resume), keep the file: one without a stamp gets one prepended, and a stamp naming
+   another issue is rewritten to this one, keeping its time.
 5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
    Workflow → Agents sets `max load <x>× cores`), now and before each heavy step: the full suite
    run locally, a system or browser test run, `flow:fable-validator`. `busy` (load more than that
@@ -52,7 +54,8 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
   stop and name `/flow:follow-through <n>`, or `/flow:lfg` on its first open child. A plan whose
   steps would land as several PRs (phases, "one PR per step") is split first: `/flow:plan split <n>`
   (Skill tool; `--unattended` when an orchestrator runs this) makes #n the umbrella of one sub-issue
-  per PR. Then `git branch -m issue-<first step>-<slug>`; this run takes the first step as `<n>`.
+  per PR. Then `git branch -m issue-<first step>-<slug>`; this run takes the first step as `<n>`:
+  rewrite the `Started:` stamp's `(#<n>)` to the step's number, keeping the time.
 - Write acceptance criteria as GIVEN / WHEN / THEN. Do not go on until you can.
 - Comprehension gate — one line each: the problem; why it matters; what changes for the user; edge
   cases nobody mentioned; the code path or data flow. Can't answer one → investigate more.
