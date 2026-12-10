@@ -26,8 +26,9 @@ an upstream draft under `docs/plans/`); never reproduce a secret; dedupe first
 
 ## Phase 1 — Investigate
 
-Delegate mechanical sweeps (Explore agents, `model: haiku`; `model: sonnet` to read and summarise a
-subsystem), in parallel. Read the load-bearing files yourself. Read whatever AGENTS.md points at for
+When a sweep is wide and mechanical (every caller of a symbol, every file in an area), hand it to an
+Explore agent (`model: haiku`; `model: sonnet` to read and summarise a subsystem), independent
+sweeps in parallel. Read the load-bearing files yourself. Read whatever AGENTS.md points at for
 past decisions (module notes, per-directory CLAUDE.md). `git log` the area: extend recent work, don't
 fight it.
 
