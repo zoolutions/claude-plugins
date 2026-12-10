@@ -16,7 +16,7 @@ PRs stop churning on each other.
 Verify, CI, Review bot, Merge, PR contract, Conflicts, Worktree setup, Main health. A missing label
 means "none". When this text says "Workflow → X", it means that line.
 
-**This skill does NOT merge** unless `automerge` was passed. Default: make each PR merge-ready, then
+**This skill does not merge** unless `automerge` was passed. Default: make each PR merge-ready, then
 pause and let the user merge; when a merge lands, merge main into the remaining PRs and continue.
 In `automerge` mode the gate in 2d is enforced here, not by GitHub (a ruleset often allows merging
 with open threads and no approval).
@@ -82,8 +82,8 @@ the new head. **No round limit.** Every round fixes or answers everything open, 
 (P1–P3, docs, nits): nothing deferred to a follow-up, nothing offered to the user as a choice. Two
 rules keep rounds converging:
 
-- A finding re-raised after it was fixed or answered gets one reply pointing at that commit or
-  answer, and is resolved. It is not re-litigated.
+- A finding re-raised after it was fixed or answered, while that fix still holds at the head, gets
+  one reply pointing at that commit or answer, and is resolved. It is not re-litigated.
 - A CI failure that repeats after a fix (same check, same error) means the diagnosis was wrong:
   re-read the log, re-diagnose (consult the advisor), push a different fix. Never the same fix twice.
 
