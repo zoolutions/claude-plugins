@@ -112,6 +112,8 @@ class BudgetTest < Minitest::Test
 
     assert_equal body, FlowBudget.issue_text(47, nil, run: gh.call([empty]))
     assert_equal good, FlowBudget.issue_text(47, nil, run: gh.call([good, empty]))
+    sized = "## Estimate\n\n| | Estimate |\n|---|---|\n| Size | M |\n"
+    assert_equal sized, FlowBudget.issue_text(47, nil, run: gh.call([good, sized]))
     assert_nil FlowBudget.issue_text(47, nil, run: ->(*_args) { nil })
     assert_nil FlowBudget.issue_text(47, nil, run: ->(*_args) { "not json" })
   end

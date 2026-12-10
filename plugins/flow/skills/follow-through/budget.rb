@@ -110,7 +110,7 @@ module FlowBudget
     return nil unless out
 
     data = JSON.parse(out)
-    comment = Array(data["comments"]).map { |c| c["body"].to_s }.reject { |b| estimate(b).empty? }.last
+    comment = Array(data["comments"]).map { |c| c["body"].to_s }.select { |b| FlowEffort.parse_estimate(b) }.last
     comment || data["body"]
   rescue JSON::ParserError
     nil

@@ -537,6 +537,7 @@ class EffortTest < Minitest::Test
     stray = "### Harness problems\n- wait: CI queue — waited\n- Validator pass 1: fixed both blockers\n\n---\n- wait: a bot's bullet\n"
     assert_equal 1, FlowEffort.problem_count(stray)
     assert_equal 0, FlowEffort.problem_count("### Harness problems\n\nNone.\n")
+    assert_equal 0, FlowEffort.problem_count("## Deviations & judgment calls\n- a choice\n\n### Harness problems\n")
     assert_nil FlowEffort.problem_count("## Deviations & judgment calls\n- a choice\n")
     assert_nil FlowEffort.problem_count(nil)
   end

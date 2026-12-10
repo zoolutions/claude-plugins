@@ -447,7 +447,7 @@ module FlowEffort
     section = body.to_s.split(/^###?\s+Harness problems\s*$/i, 2)[1]
     return nil unless section
 
-    section.split(/^#|^<!--|^---/, 2).first.lines.count { |line| line =~ PROBLEM_LINE }
+    section.split(/^#|^<!--|^---/, 2).first.to_s.lines.count { |line| line =~ PROBLEM_LINE }
   end
 
   def verdict(text)
