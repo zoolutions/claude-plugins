@@ -138,7 +138,7 @@ default subagent model), `description: "follow-through #<N>"`, this brief filled
 You are running issue #<N> of a /flow:follow-through run, unattended. Nobody will answer a question.
 
 Issue: #<N> — <title>
-Estimate: <the issue's ## Estimate rows as written, one line, or "none">
+Estimate: <the issue's ## Estimate rows as written, one line, or "none": the latest comment whose table parses, else the body>
 Main working directory: <absolute repo root>
 Your worktree: <absolute repo root>/.claude/worktrees/follow-<N> (branch <branch>)
 Start: <lfg | lfg-resume | finish-prs #<PR>>
@@ -149,11 +149,12 @@ what isolates your worktree (databases, ports, a dev server); respect it.
 
 1. Start = lfg: run /flow:lfg <N> (Skill tool). The branch is prepared; its Phase 0 keeps it.
    Start = lfg-resume: the branch has this issue's work (git log origin/main..HEAD, git status). Run
-   /flow:lfg <N> but SKIP Phase 0; rebuild the criteria and plan in Phases 1-3, continue Phase 4 where
+   /flow:lfg <N> but SKIP Phase 0's branch steps (keep its clock and budget); rebuild the criteria and plan in Phases 1-3, continue Phase 4 where
    the work stops; never redo committed work.
    Start = finish-prs: go to step 3.
 2. As soon as the PR is open, post /flow:lfg's Phase 9 close-out on it (gh pr comment <PR>
-   --body-file <file>): nobody reads this session before the merge. It is a status comment:
+   --body-file <file>): nobody reads this session before the merge. Only the comment: keep
+   implementation-notes.md until Phase 8 ends. It is a status comment:
    ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
 3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. Every wait ends on its
    own: foreground, Bash timeout at most 600000, re-run; never a background polling loop. It
@@ -239,7 +240,8 @@ issue stays open and is listed in the report.
    | #541 | — | blocked ⛔ by #540 | — |
    | lib#77 | lib#80 | released ✅ v1.4.2 → adoption #612 merged | S → S, 1.2 h |
 
-3. Harness problems across the run: every agent's `problems`, grouped by kind (`tool-failed`,
+3. Harness problems across the run: every agent's `problems` (for a PR merged in an earlier session
+   of this run, its body's `### Harness problems`), grouped by kind (`tool-failed`,
    `credential`, `hook-denied`, `wait`, `rate-limit`), most frequent first, one line per distinct
    problem with the issues it hit. The same obstacle in two runs is what to fix in the harness.
 4. A spawn the busy machine delayed 30 min (Phase 1): its load line.

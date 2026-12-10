@@ -37,10 +37,11 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/budget.rb --issue <n> --validator <passes so far> --review <rounds so far>`
    (`--estimate <plan file>` for a plan file). It prints one line, such as
    `Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, or nothing before the stamp.
-   Time is wall clock since the stamp, so a long wait counts. Under the estimate, spend what the task
-   needs. A part marked `(over)`: log a deviation, finish the smallest complete change and start
-   nothing optional. Verify, the validator loop and every review thread are never optional. It is a
-   signal, never a stop.
+   Time is wall clock since the stamp, so a long wait counts; a resumed run's line includes the time
+   parked, which never shrinks its scope. Under the estimate, spend what the task needs. A part
+   marked `(over)`: log a deviation, finish the smallest complete change and start nothing optional.
+   Verify, the validator loop, every review thread and a defect found in the path (Phase 4) are never
+   optional. It is a signal, never a stop.
 
 ## Phase 1: Understand
 
@@ -84,12 +85,13 @@ calibrated as it says. Never revise either after the work starts: the deviation 
 A bug fix runs Phase 5 first: the root cause decides where the failing test and the fix belong.
 
 **Deviation log from the first edit.** The moment reality forces a choice the plan did not settle,
-add one line to `implementation-notes.md` at the repo root: deviation (planned X, did Y, because Z),
+add one line under `## Log` in `implementation-notes.md` at the repo root: deviation (planned X, did Y, because Z),
 discovery (a fact the plan did not know), or judgment call (a choice the user might have made
 differently). Take the conservative option and keep going. Never commit the file.
 
-**Problem log beside it.** Whatever got in the run's way is one line under `## Problems` in the same
-file, when it happens: `- <kind>: <what> — <what the run did instead>`. Kinds: `tool-failed` (a tool
+**Problem log beside it.** Whatever got in the run's way is one line under `## Problems`, the last
+section of the same file, when it happens (only these lines; a note or a validator pass goes in the
+log): `- <kind>: <what> — <what the run did instead>`. Kinds: `tool-failed` (a tool
 or script failed or returned nothing), `credential` (missing or refused), `hook-denied` (a hook
 blocked a step unexpectedly), `wait` (a wait ran long), `rate-limit`. The next run meets the same
 obstacle unless someone reads this.
@@ -219,8 +221,9 @@ the PR opened goes to `## Problems` and to the body's `### Harness problems` (re
 
 ## Phase 9: Close-out
 
-Then delete `implementation-notes.md` (never the plan file). End the final message with the following,
-one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
+Delete `implementation-notes.md` (never the plan file) after Phase 8 ends, also when the close-out was
+posted earlier (a `/flow:follow-through` brief posts it as the PR opens). End the final message with
+the following, one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
 
 1. **The decisions, not the diff** — the 3–5 non-obvious choices someone maintaining this must know,
    deviation-log items first.

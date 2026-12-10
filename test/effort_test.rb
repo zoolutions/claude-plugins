@@ -534,6 +534,8 @@ class EffortTest < Minitest::Test
            "- hook-denied: a push gate failed outside the repository — retried later\n\n<!-- bot -->\n"
 
     assert_equal 2, FlowEffort.problem_count(body)
+    stray = "### Harness problems\n- wait: CI queue — waited\n- Validator pass 1: fixed both blockers\n\n---\n- a bot bullet\n"
+    assert_equal 1, FlowEffort.problem_count(stray)
     assert_equal 0, FlowEffort.problem_count("### Harness problems\n\nNone.\n")
     assert_nil FlowEffort.problem_count("## Deviations & judgment calls\n- a choice\n")
     assert_nil FlowEffort.problem_count(nil)

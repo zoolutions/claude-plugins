@@ -437,13 +437,17 @@ module FlowEffort
   end
 
   # The problems /flow:lfg logged and copied under the deviations as
-  # "### Harness problems": one list item each, `None.` for none. nil when
-  # the body has no such section (an older PR, or one not opened by lfg).
+  # "### Harness problems": one `- <kind>: …` line each, `None.` for none.
+  # Only the five kinds count, so a stray note or a bot's bullet below does
+  # not. nil when the body has no such section (an older PR, or one not
+  # opened by lfg).
+  PROBLEM_LINE = /\A\s*[-*]\s+`?(tool-failed|credential|hook-denied|wait|rate-limit)`?:/.freeze
+
   def problem_count(body)
     section = body.to_s.split(/^###?\s+Harness problems\s*$/i, 2)[1]
     return nil unless section
 
-    section.split(/^#|^<!--/, 2).first.lines.count { |line| line =~ /\A\s*[-*]\s+\S/ }
+    section.split(/^#|^<!--|^---/, 2).first.lines.count { |line| line =~ PROBLEM_LINE }
   end
 
   def verdict(text)

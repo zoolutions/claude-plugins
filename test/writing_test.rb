@@ -24,6 +24,12 @@ class WritingTest < Minitest::Test
     end
   end
 
+  # The problems list is read back by /flow:effort and /flow:follow-through:
+  # the line budget never cuts it.
+  def test_the_problems_list_is_exempt_from_the_budgets
+    assert_includes File.read(RULE, encoding: "UTF-8"), "the `### Harness problems` list"
+  end
+
   def test_the_rule_stays_short
     assert_operator File.readlines(RULE).size, :<=, 60, "WRITING.md must obey its own budget"
   end

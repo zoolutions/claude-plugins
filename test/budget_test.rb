@@ -139,7 +139,8 @@ class BudgetTest < Minitest::Test
     assert_includes lfg, "skills/follow-through/budget.rb"
     assert_match(/never a stop/i, lfg)
     assert_match(/wall clock/i, lfg)
-    assert_match(/never optional/i, lfg)
+    assert_match(/every review thread and a defect found in the path \(Phase 4\) are never\s+optional/, lfg)
+    assert_match(/time\s+parked, which never shrinks its scope/, lfg)
   end
 
   def test_lfg_logs_problems_and_copies_them_into_the_pr
@@ -159,7 +160,7 @@ class BudgetTest < Minitest::Test
 
     assert_includes phase8, "--review"
     assert_includes phase8, "### Harness problems"
-    assert_includes phase9, "delete `implementation-notes.md`"
+    assert_match(/delete `implementation-notes\.md` \(never the plan file\) after Phase 8 ends, also when the close-out was\s+posted earlier/i, phase9)
     refute_match(/Then delete\s+`implementation-notes\.md`/, lfg[/^## Phase 7.*?(?=^## Phase 8)/m])
   end
 
@@ -169,6 +170,8 @@ class BudgetTest < Minitest::Test
     assert_match(/^Estimate: /, text)
     assert_includes text, "\"problems\""
     assert_match(/harness problems.*most frequent first/im, text)
+    assert_match(/keep\s+implementation-notes\.md until Phase 8 ends/i, text)
+    assert_match(/latest comment whose table parses, else the body/, text)
   end
 
   def test_effort_names_the_problem_count
