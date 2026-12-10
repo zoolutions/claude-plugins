@@ -62,15 +62,17 @@ class PromptAuditTest < Minitest::Test
 
   # Pressure language: a boundary at normal volume, bold where it matters.
   def test_no_caps_emphasis_in_flow_text
-    %w[finish-prs plan follow-through].each do |name|
-      refute_match(/\b(NOT|SKIP|NEVER|MUST|ALWAYS)\b/, skill(name), name)
+    files = Dir.glob(File.join(FLOW, "**", "*.md"))
+    refute_empty files
+    files.each do |path|
+      refute_match(/\b(NOT|SKIP|NEVER|MUST|ALWAYS|CRITICAL|IMPORTANT)\b/, File.read(path, encoding: "UTF-8"), path)
     end
   end
 
   # A re-raised finding is settled only while its fix still holds at the head.
   def test_a_re_raise_is_settled_only_while_the_fix_holds
     [skill("finish-prs"), skill("github-review-comments")].each do |text|
-      assert_match(/while (that|the) fix still holds at the head/, text)
+      assert_match(/while that fix or answer still holds at the head/, text)
     end
   end
 

@@ -97,5 +97,5 @@ on: what would break, or which edge case the reviewer missed.
 Re-run Phase 1's query: zero unresolved. Report fixed / pushed back / resolved counts.
 
 A new round after your push (bots re-review every head) is more work: run this again. A comment that
-re-raises something already fixed or answered, while that fix still holds at the head, gets one
+re-raises something already fixed or answered, while that fix or answer still holds at the head, gets one
 reply pointing at that commit or answer, and is resolved — never re-litigated.

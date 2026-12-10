@@ -82,7 +82,7 @@ the new head. **No round limit.** Every round fixes or answers everything open, 
 (P1–P3, docs, nits): nothing deferred to a follow-up, nothing offered to the user as a choice. Two
 rules keep rounds converging:
 
-- A finding re-raised after it was fixed or answered, while that fix still holds at the head, gets
+- A finding re-raised after it was fixed or answered, while that fix or answer still holds at the head, gets
   one reply pointing at that commit or answer, and is resolved. It is not re-litigated.
 - A CI failure that repeats after a fix (same check, same error) means the diagnosis was wrong:
   re-read the log, re-diagnose (consult the advisor), push a different fix. Never the same fix twice.
