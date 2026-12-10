@@ -435,6 +435,16 @@ module FlowEffort
     answers(picked).map { |text| mode(text) }
   end
 
+  # The problems /flow:lfg logged and copied under the deviations as
+  # "### Harness problems": one list item each, `None.` for none. nil when
+  # the body has no such section (an older PR, or one not opened by lfg).
+  def problem_count(body)
+    section = body.to_s.split(/^###?\s+Harness problems\s*$/i, 2)[1]
+    return nil unless section
+
+    section.split(/^#|^<!--/, 2).first.lines.count { |line| line =~ /\A\s*[-*]\s+\S/ }
+  end
+
   def verdict(text)
     text.to_s[0, 400][/\b(PASS WITH NOTES|PASS|BLOCK)\b/, 1] || "no verdict"
   end
@@ -679,7 +689,8 @@ module FlowEffort
       verdicts: validations.each_with_object(Hash.new(0)) { |v, h| h[v] += 1 },
       validation_modes: modes(picked).each_with_object(Hash.new(0)) { |m, h| h[m] += 1 },
       review_rounds: rounds, threads: threads, files: diff[:files], additions: diff[:additions],
-      deletions: diff[:deletions], commits: commits.size - merges, merges: merges, compactions: compactions(picked)
+      deletions: diff[:deletions], commits: commits.size - merges, merges: merges, compactions: compactions(picked),
+      problems: problem_count(pr && pr["body"])
     }
     lines = token_lines(picked)
     {
@@ -802,6 +813,7 @@ module FlowEffort
              (act["merges"].positive? ? " (+ #{plural(act['merges'], 'merge')} of the base)" : "")]
     facts << plural(act["threads"], "review thread") if act["threads"]
     facts << plural(act["compactions"], "context compaction") if act["compactions"].positive?
+    facts << plural(act["problems"], "harness problem") if act["problems"]
     facts << "measured from #{plural(cov['sessions'], 'session')} and #{plural(cov['subagents'], 'agent transcript')} " \
              "on this machine; work elsewhere is not in these numbers"
     if cov["unbranched"].to_i.positive?

@@ -527,6 +527,29 @@ class EffortTest < Minitest::Test
     assert_equal ["BLOCK", "PASS WITH NOTES"], FlowEffort.verdicts(pick(till: Time.iso8601(ts(10))))
   end
 
+  # /flow:lfg copies its problem log under the deviations as "Harness problems".
+  def test_counts_harness_problems_in_the_body
+    body = "## Deviations & judgment calls\n- a choice\n\n### Harness problems\n" \
+           "- rate-limit: the validator hit its limit — waited for the reset\n" \
+           "- hook-denied: a push gate failed outside the repository — retried later\n\n<!-- bot -->\n"
+
+    assert_equal 2, FlowEffort.problem_count(body)
+    assert_equal 0, FlowEffort.problem_count("### Harness problems\n\nNone.\n")
+    assert_nil FlowEffort.problem_count("## Deviations & judgment calls\n- a choice\n")
+    assert_nil FlowEffort.problem_count(nil)
+  end
+
+  def test_the_footer_names_the_problem_count
+    pr = { "number" => 1, "createdAt" => ts(3), "body" => "### Harness problems\n- wait: CI queue — waited\n" }
+    data = FlowEffort.report(branch: BRANCH, pr: pr, picked: [], commits: [], estimate: nil, source: nil,
+                             diff: {}, rounds: nil, threads: nil)
+
+    assert_equal 1, data["actual"]["problems"]
+    assert_includes FlowEffort.footer(data), "1 harness problem"
+    data["actual"].delete("problems")
+    refute_includes FlowEffort.footer(data), "harness problem"
+  end
+
   def test_mode
     assert_equal "full", FlowEffort.mode("**BLOCK**\nMode: full\n\nBlockers")
     assert_equal "delta", FlowEffort.mode("**PASS**\n\n**Mode:** delta since abc1234\n")

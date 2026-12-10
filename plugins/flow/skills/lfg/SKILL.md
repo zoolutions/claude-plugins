@@ -23,12 +23,20 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals `origin/main`.
 3. Otherwise `git switch -c issue-<number>-<slug> origin/main` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
-4. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
+4. **Start the clock.** `printf 'Started: %s\n\n' "$(date -u +%FT%TZ)"` is the first line of
+   `implementation-notes.md` at the repo root (never committed). A resumed run keeps the stamp it finds.
+5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
    Workflow → Agents sets `max load <x>× cores`), now and before each heavy step: the full suite
    run locally, a system or browser test run, `flow:fable-validator`. `busy` (load more than that
    many times the cores) → say so once, run tests one file at a time, never two test commands at
    once, and go on: load slows this run down, never stops it. Any exit but 3 (no `ruby`, a crash)
    counts as ok.
+6. **Budget.** At each phase boundary and with every load check, run
+   `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/budget.rb --issue <n> --validator <passes so far> --review <rounds so far>`
+   (`--estimate <plan file>` for a plan file). It prints one line, such as
+   `Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, or nothing before the stamp.
+   Under the estimate, spend what the task needs. A part marked `(over)`: log a deviation, finish the
+   smallest complete change and start nothing optional. It is a signal, never a stop.
 
 ## Phase 1: Understand
 
@@ -75,6 +83,12 @@ A bug fix runs Phase 5 first: the root cause decides where the failing test and 
 add one line to `implementation-notes.md` at the repo root: deviation (planned X, did Y, because Z),
 discovery (a fact the plan did not know), or judgment call (a choice the user might have made
 differently). Take the conservative option and keep going. Never commit the file.
+
+**Problem log beside it.** Whatever got in the run's way is one line under `## Problems` in the same
+file, when it happens: `- <kind>: <what> — <what the run did instead>`. Kinds: `tool-failed` (a tool
+or script failed or returned nothing), `credential` (missing or refused), `hook-denied` (a hook
+blocked a step unexpectedly), `wait` (a wait ran long), `rate-limit`. The next run meets the same
+obstacle unless someone reads this.
 
 **Everything found is this PR's work.** A defect the work turns up in the code it touches or the
 path it fixes is fixed in this PR with its own failing test, even when the scope grows: a sibling
@@ -181,7 +195,7 @@ implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phas
 for other issues it touches. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
 estimate), the choice and its because, never the log's wording verbatim ("None — the plan held." if
-empty). Then `/flow:effort <PR> --write` (Skill tool; add
+empty). Under it, `### Harness problems`: the `## Problems` lines as logged (`None.` when empty). Then `/flow:effort <PR> --write` (Skill tool; add
 `--estimate <file>` naming where the estimate is when it is not on the issue: the plan file you ran,
 or `implementation-notes.md` when Phase 3 wrote it): it puts `## Effort & cost` before the deviations,
 and you write its **Where it went** line when a row is outside the estimate. Then delete

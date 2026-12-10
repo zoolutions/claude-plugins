@@ -138,6 +138,7 @@ default subagent model), `description: "follow-through #<N>"`, this brief filled
 You are running issue #<N> of a /flow:follow-through run, unattended. Nobody will answer a question.
 
 Issue: #<N> — <title>
+Estimate: <the issue's ## Estimate rows as written, one line, or "none">
 Main working directory: <absolute repo root>
 Your worktree: <absolute repo root>/.claude/worktrees/follow-<N> (branch <branch>)
 Start: <lfg | lfg-resume | finish-prs #<PR>>
@@ -177,7 +178,10 @@ what isolates your worktree (databases, ports, a dev server); respect it.
 6. Your final message is exactly one JSON object:
    {"issue": <N>, "pr": <number|null>, "url": "<url|null>", "state": "merged"|"needs-user",
     "merge_sha": "<sha|null>", "reason": "<one line; empty when merged>",
-    "upstream": [{"repo": "<owner/repo>", "issue": <n>, "adoption": <n>}]}
+    "upstream": [{"repo": "<owner/repo>", "issue": <n>, "adoption": <n>}],
+    "problems": ["<kind>: <what> — <what you did instead>", ...]}
+   "problems" is the PR body's ### Harness problems list (/flow:lfg Phase 4), empty when none,
+   plus anything that blocked you after the PR opened.
 ```
 
 Wait for completion notifications; never poll an agent or GitHub.
@@ -235,8 +239,11 @@ issue stays open and is listed in the report.
    | #541 | — | blocked ⛔ by #540 | — |
    | lib#77 | lib#80 | released ✅ v1.4.2 → adoption #612 merged | S → S, 1.2 h |
 
-3. A spawn the busy machine delayed 30 min (Phase 1): its load line.
-4. Per parked issue: what the user must do (from its PR comment), then the resume command:
+3. Harness problems across the run: every agent's `problems`, grouped by kind (`tool-failed`,
+   `credential`, `hook-denied`, `wait`, `rate-limit`), most frequent first, one line per distinct
+   problem with the issues it hit. The same obstacle in two runs is what to fix in the harness.
+4. A spawn the busy machine delayed 30 min (Phase 1): its load line.
+5. Per parked issue: what the user must do (from its PR comment), then the resume command:
    `/flow:follow-through <same arguments>` — Phase 0.4 picks up every PR and worktree where it was left.
 
 ## Never
