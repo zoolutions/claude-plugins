@@ -23,12 +23,28 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals `origin/main`.
 3. Otherwise `git switch -c issue-<number>-<slug> origin/main` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
-4. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
+4. **Start the clock.** `printf 'Started: %s (#%s)\n\n## Log\n\n## Problems\n' "$(date -u +%FT%TZ)" <n>` is the start
+   of `implementation-notes.md` at the repo root (never committed; `(#<n>)` left out without an
+   issue). When step 3 created the branch, any `implementation-notes.md` already there is a leftover
+   of another attempt: replace it, problems and all. On a branch that already had this issue's work
+   (step 2, or a resume), keep the file: one without a stamp gets one prepended, a file missing
+   `## Log` or `## Problems` gets the missing heading, `## Problems` last, and a stamp naming
+   another issue is rewritten to this one, keeping its time.
+5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
    Workflow → Agents sets `max load <x>× cores`), now and before each heavy step: the full suite
    run locally, a system or browser test run, `flow:fable-validator`. `busy` (load more than that
    many times the cores) → say so once, run tests one file at a time, never two test commands at
    once, and go on: load slows this run down, never stops it. Any exit but 3 (no `ruby`, a crash)
    counts as ok.
+6. **Budget.** At each phase boundary and with every load check, run
+   `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/budget.rb --issue <n> --validator <passes so far> --review <rounds so far>`
+   (`--estimate <plan file>` for a plan file). It prints one line, such as
+   `Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, or nothing before the stamp.
+   Time is wall clock since the stamp, so a long wait counts; a resumed run's line includes the time
+   parked, which never shrinks its scope. Under the estimate, spend what the task needs. A part
+   marked `(over)`: log a deviation, finish the smallest complete change and start nothing optional.
+   Verify, the validator loop, every review thread and a defect found in the path (Phase 4) are never
+   optional. It is a signal, never a stop.
 
 ## Phase 1: Understand
 
@@ -39,10 +55,11 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
   stop and name `/flow:follow-through <n>`, or `/flow:lfg` on its first open child. A plan whose
   steps would land as several PRs (phases, "one PR per step") is split first: `/flow:plan split <n>`
   (Skill tool; `--unattended` when an orchestrator runs this) makes #n the umbrella of one sub-issue
-  per PR. Then `git branch -m issue-<first step>-<slug>`; this run takes the first step as `<n>`.
-- Write acceptance criteria as GIVEN / WHEN / THEN. Do not go on until you can.
-- Comprehension gate — one line each: the problem; why it matters; what changes for the user; edge
-  cases nobody mentioned; the code path or data flow. Can't answer one → investigate more.
+  per PR. Then `git branch -m issue-<first step>-<slug>`; this run takes the first step as `<n>`:
+  rewrite the `Started:` stamp's `(#<n>)` to the step's number, keeping the time.
+- Write acceptance criteria as GIVEN / WHEN / THEN: the validator is given them (Phase 6.5). Plan
+  once you know the code path or data flow the change goes through and the edge cases the issue
+  leaves unsaid.
 - TaskCreate the steps.
 
 ## Phase 2: Explore
@@ -64,7 +81,7 @@ the first edit. Phase 6.5 decides on the real diff.
 **Estimate.** The plan has an `## Estimate`: that is what this PR is measured against. None (a plan
 written before plans had one, an issue without a plan, a description): write one now, before the
 first edit, at the top of
-`implementation-notes.md`, by `../effort/SKILL.md` → The estimate (beside this skill's directory),
+`implementation-notes.md` (under its `Started:` line, which stays first), by `../effort/SKILL.md` → The estimate (beside this skill's directory),
 calibrated as it says. Never revise either after the work starts: the deviation is the measurement.
 
 ## Phase 4: Implement (TDD)
@@ -72,9 +89,16 @@ calibrated as it says. Never revise either after the work starts: the deviation 
 A bug fix runs Phase 5 first: the root cause decides where the failing test and the fix belong.
 
 **Deviation log from the first edit.** The moment reality forces a choice the plan did not settle,
-add one line to `implementation-notes.md` at the repo root: deviation (planned X, did Y, because Z),
+add one line under `## Log` in `implementation-notes.md` at the repo root: deviation (planned X, did Y, because Z),
 discovery (a fact the plan did not know), or judgment call (a choice the user might have made
 differently). Take the conservative option and keep going. Never commit the file.
+
+**Problem log beside it.** Whatever got in the run's way is one line under `## Problems`, the last
+section of the same file, when it happens (only these lines; a note or a validator pass goes in the
+log): `- <kind>: <what> — <what the run did instead>`. Kinds: `tool-failed` (a tool
+or script failed or returned nothing), `credential` (missing or refused), `hook-denied` (a hook
+blocked a step unexpectedly), `wait` (a wait ran long), `rate-limit`. The next run meets the same
+obstacle unless someone reads this.
 
 **Everything found is this PR's work.** A defect the work turns up in the code it touches or the
 path it fixes is fixed in this PR with its own failing test, even when the scope grows: a sibling
@@ -89,8 +113,8 @@ to pass → refactor green → Workflow → Verify on the changed files. `/flow:
 ## Phase 5: Root cause (bug fixes — before Phase 4)
 
 Trace the failing value back to where it was created; `git log -S` / `git blame` for why the code is
-the way it is; map every caller; five whys to the earliest point the error could be prevented, and
-fix there. Every caller or sibling the trace shows broken the same way is fixed here too
+the way it is; map every caller; fix at the earliest point the error could be prevented. Every
+caller or sibling the trace shows broken the same way is fixed here too
 (Phase 4 → Everything found). Never `rescue nil`, a blind `&.`, a presence guard, `find` → `find_by`, or an early return
 that hides the cause.
 
@@ -98,8 +122,8 @@ that hides the cause.
 
 All of Workflow → Verify, and the local gate of `/flow:tdd` → Done: the tests for what changed
 (Workflow → Specs → changed, else each changed file's tests) when CI runs the full suite, else the
-full suite. Then re-read the request: would the requester call it done; is it the root cause; do
-the tests prove it; is every defect found along the way fixed here, none left to a follow-up?
+full suite. **Verified** means: the request is met, every acceptance criterion holds and a test
+proves it, the fix is at the root cause, and no defect found along the way is left to a follow-up.
 
 ## Phase 6.5: Fable validation by rigor
 
@@ -181,11 +205,11 @@ implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phas
 for other issues it touches. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
 estimate), the choice and its because, never the log's wording verbatim ("None — the plan held." if
-empty). Then `/flow:effort <PR> --write` (Skill tool; add
+empty). Under it, `### Harness problems`: the `## Problems` lines as logged (`None.` when empty). Then `/flow:effort <PR> --write` (Skill tool; add
 `--estimate <file>` naming where the estimate is when it is not on the issue: the plan file you ran,
 or `implementation-notes.md` when Phase 3 wrote it): it puts `## Effort & cost` before the deviations,
-and you write its **Where it went** line when a row is outside the estimate. Then delete
-`implementation-notes.md` (never the plan file). A UI change attaches
+and you write its **Where it went** line when a row is outside the estimate. Keep
+`implementation-notes.md` until Phase 9: Phase 8 still uses it. A UI change attaches
 before/after screenshots (`gh pr comment <n> --attach '<file>#<alt>'`) when the PR contract asks for
 them.
 
@@ -196,11 +220,14 @@ CI → every review thread (the review bot's included), waiting on CI and the bo
 merge-ready. Every finding is fixed or answered in its round. `/flow:lfg` never merges: the user does.
 Only an orchestrator's brief (`/flow:follow-through`) runs this phase as
 `/flow:finish-prs <PR> automerge`. A blocker outside the repository ends the phase: name it and what
-removes it.
+removes it. Between rounds, the budget line runs with `--review <rounds so far>`. A problem met after
+the PR opened goes to `## Problems` and to the body's `### Harness problems` (replacing `None.`).
 
 ## Phase 9: Close-out
 
-End the final message with the following, one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
+Delete `implementation-notes.md` (never the plan file) after Phase 8 ends, also when the close-out was
+posted earlier (a `/flow:follow-through` brief posts it as the PR opens). End the final message with
+the following, one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
 
 1. **The decisions, not the diff** — the 3–5 non-obvious choices someone maintaining this must know,
    deviation-log items first.

@@ -27,7 +27,7 @@ each one is.
 
 These apply to prose. Tables, screenshots, the contract's checked lines and the lines a skill reads
 back are exempt and keep their exact form: `Rigor:`, `Validator:`, `Closes #N`, the effort markers,
-operator-action lines.
+operator-action lines, the `### Harness problems` list.
 
 | Text | Budget |
 |---|---|

@@ -66,7 +66,7 @@ module FlowEffort
       @branch = branch
       @rows = []
       @meta = subagent? ? read_meta : nil
-      File.foreach(path) { |line| ingest(line) }
+      File.foreach(path, encoding: "UTF-8") { |line| ingest(line.scrub) }
     end
 
     def subagent?
@@ -90,7 +90,7 @@ module FlowEffort
 
     def read_meta
       file = path.sub(/\.jsonl\z/, ".meta.json")
-      File.exist?(file) ? JSON.parse(File.read(file)) : {}
+      File.exist?(file) ? JSON.parse(File.read(file, encoding: "UTF-8").scrub) : {}
     rescue JSON::ParserError
       {}
     end
@@ -241,7 +241,8 @@ module FlowEffort
   end
 
   def recorded_cwd(file)
-    File.foreach(file).first(200).each do |line|
+    File.foreach(file, encoding: "UTF-8").first(200).each do |line|
+      line = line.scrub
       cwd = line[/"cwd":"((?:[^"\\]|\\.)*)"/, 1]
       return JSON.parse(%("#{cwd}")) if cwd
     end
@@ -435,6 +436,20 @@ module FlowEffort
     answers(picked).map { |text| mode(text) }
   end
 
+  # The problems /flow:lfg logged and copied under the deviations as
+  # "### Harness problems": one `- <kind>: …` line each, `None.` for none.
+  # Only the five kinds count, so a stray note or a bot's bullet below does
+  # not. nil when the body has no such section (an older PR, or one not
+  # opened by lfg).
+  PROBLEM_LINE = /\A\s*[-*]\s+`?(tool-failed|credential|hook-denied|wait|rate-limit)`?:/.freeze
+
+  def problem_count(body)
+    section = body.to_s.split(/^###?\s+Harness problems\s*$/i, 2)[1]
+    return nil unless section
+
+    section.split(/^#|^<!--|^---/, 2).first.to_s.lines.count { |line| line =~ PROBLEM_LINE }
+  end
+
   def verdict(text)
     text.to_s[0, 400][/\b(PASS WITH NOTES|PASS|BLOCK)\b/, 1] || "no verdict"
   end
@@ -454,19 +469,24 @@ module FlowEffort
 
   # The last "## Estimate" table in a Markdown text, by its fixed row labels.
   def parse_estimate(markdown)
-    parts = markdown.to_s.split(/^##\s+Estimate\s*$/i)
-    return nil if parts.size < 2
-
     estimate = {}
-    parts.last.split(/^##\s/).first.each_line do |line|
-      cells = line.strip.sub(/\A\|/, "").sub(/\|\z/, "").split("|").map(&:strip)
-      key = cells.size >= 2 && ESTIMATE_ROWS[cells[0].downcase.delete("*_`")]
-      next unless key
-
-      value = key == :size ? cells[1][/\b(XS|S|M|L|XL)\b/, 1] : range_of(cells[1], hours: key == :active_hours)
+    estimate_cells(markdown).each do |key, written|
+      value = key == :size ? written[/\b(XS|S|M|L|XL)\b/, 1] : range_of(written, hours: key == :active_hours)
       estimate[key] = value if value
     end
     estimate.empty? ? nil : estimate
+  end
+
+  # [[row key, the cell as written]] of the last "## Estimate" table.
+  def estimate_cells(markdown)
+    parts = markdown.to_s.dup.force_encoding(Encoding::UTF_8).scrub.split(/^##\s+Estimate\s*$/i)
+    return [] if parts.size < 2
+
+    parts.last.split(/^##\s/).first.each_line.map do |line|
+      cells = line.strip.sub(/\A\|/, "").sub(/\|\z/, "").split("|").map(&:strip)
+      key = cells.size >= 2 && ESTIMATE_ROWS[cells[0].downcase.delete("*_`")]
+      key ? [key, cells[1]] : nil
+    end.compact
   end
 
   HOUR_UNIT = /hours?|hrs?|h/i
@@ -559,7 +579,7 @@ module FlowEffort
 
   def run(*cmd, input: nil)
     out, status = Open3.capture2(*cmd, stdin_data: input.to_s, err: File::NULL)
-    status.success? ? out : nil
+    status.success? ? out.force_encoding(Encoding::UTF_8).scrub : nil
   rescue SystemCallError
     nil
   end
@@ -612,7 +632,7 @@ module FlowEffort
   # plan in its body, or the latest comment with an Estimate table).
   def estimate_for(file:, pr:, issue:, repo:)
     if file
-      found = File.exist?(file) && parse_estimate(File.read(file))
+      found = File.exist?(file) && parse_estimate(File.read(file, encoding: "UTF-8"))
       name = File.basename(file)
       # /flow:lfg's own estimate lives in its deviation log; any other file is a plan.
       return [found, name == "implementation-notes.md" ? "made before the first edit (`#{name}`)" : "plan `#{name}`"] if found
@@ -679,7 +699,8 @@ module FlowEffort
       verdicts: validations.each_with_object(Hash.new(0)) { |v, h| h[v] += 1 },
       validation_modes: modes(picked).each_with_object(Hash.new(0)) { |m, h| h[m] += 1 },
       review_rounds: rounds, threads: threads, files: diff[:files], additions: diff[:additions],
-      deletions: diff[:deletions], commits: commits.size - merges, merges: merges, compactions: compactions(picked)
+      deletions: diff[:deletions], commits: commits.size - merges, merges: merges, compactions: compactions(picked),
+      problems: problem_count(pr && pr["body"])
     }
     lines = token_lines(picked)
     {
@@ -802,6 +823,7 @@ module FlowEffort
              (act["merges"].positive? ? " (+ #{plural(act['merges'], 'merge')} of the base)" : "")]
     facts << plural(act["threads"], "review thread") if act["threads"]
     facts << plural(act["compactions"], "context compaction") if act["compactions"].positive?
+    facts << plural(act["problems"], "harness problem") if act["problems"]
     facts << "measured from #{plural(cov['sessions'], 'session')} and #{plural(cov['subagents'], 'agent transcript')} " \
              "on this machine; work elsewhere is not in these numbers"
     if cov["unbranched"].to_i.positive?

@@ -527,6 +527,56 @@ class EffortTest < Minitest::Test
     assert_equal ["BLOCK", "PASS WITH NOTES"], FlowEffort.verdicts(pick(till: Time.iso8601(ts(10))))
   end
 
+  # /flow:lfg copies its problem log under the deviations as "Harness problems".
+  def test_counts_harness_problems_in_the_body
+    body = "## Deviations & judgment calls\n- a choice\n\n### Harness problems\n" \
+           "- rate-limit: the validator hit its limit — waited for the reset\n" \
+           "- hook-denied: a push gate failed outside the repository — retried later\n\n<!-- bot -->\n"
+
+    assert_equal 2, FlowEffort.problem_count(body)
+    stray = "### Harness problems\n- wait: CI queue — waited\n- Validator pass 1: fixed both blockers\n\n---\n- wait: a bot's bullet\n"
+    assert_equal 1, FlowEffort.problem_count(stray)
+    assert_equal 0, FlowEffort.problem_count("### Harness problems\n\nNone.\n")
+    assert_equal 0, FlowEffort.problem_count("## Deviations & judgment calls\n- a choice\n\n### Harness problems\n")
+    assert_nil FlowEffort.problem_count("## Deviations & judgment calls\n- a choice\n")
+    assert_nil FlowEffort.problem_count(nil)
+  end
+
+  def test_the_footer_names_the_problem_count
+    pr = { "number" => 1, "createdAt" => ts(3), "body" => "### Harness problems\n- wait: CI queue — waited\n" }
+    data = FlowEffort.report(branch: BRANCH, pr: pr, picked: [], commits: [], estimate: nil, source: nil,
+                             diff: {}, rounds: nil, threads: nil)
+
+    assert_equal 1, data["actual"]["problems"]
+    assert_includes FlowEffort.footer(data), "1 harness problem"
+    data["actual"]["problems"] = FlowEffort.problem_count("### Harness problems\nNone.\n")
+    assert_includes FlowEffort.footer(data), "0 harness problems"
+    data["actual"].delete("problems")
+    refute_includes FlowEffort.footer(data), "harness problem"
+  end
+
+  # A shell without a UTF-8 locale (cron, a bare container): transcripts and
+  # an estimate file with "—" or "2–4 h" still read.
+  def test_reads_utf8_whatever_the_default_encoding
+    path = write("#{FlowEffort.slug(REPO)}--claude-worktrees-issue-42", "u1.jsonl",
+                 [user(1, "fix the thing — now").merge("cwd" => "/work/acme–2")])
+    Dir.mktmpdir do |dir|
+      plan = File.join(dir, "plan.md")
+      File.write(plan, "## Estimate\n\n| | Estimate |\n|---|---|\n| Active time | 2–4 h |\n")
+      saved = Encoding.default_external
+      verbose, $VERBOSE = $VERBOSE, nil
+      Encoding.default_external = Encoding::US_ASCII
+      begin
+        assert_equal [2.0, 4.0], FlowEffort.estimate_for(file: plan, pr: nil, issue: nil, repo: nil).first[:active_hours]
+        assert_equal 1, FlowEffort::Transcript.new(path, BRANCH).rows.size
+        assert_equal "/work/acme–2", FlowEffort.recorded_cwd(path)
+      ensure
+        Encoding.default_external = saved
+        $VERBOSE = verbose
+      end
+    end
+  end
+
   def test_mode
     assert_equal "full", FlowEffort.mode("**BLOCK**\nMode: full\n\nBlockers")
     assert_equal "delta", FlowEffort.mode("**PASS**\n\n**Mode:** delta since abc1234\n")

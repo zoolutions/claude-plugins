@@ -26,8 +26,9 @@ an upstream draft under `docs/plans/`); never reproduce a secret; dedupe first
 
 ## Phase 1 — Investigate
 
-Delegate mechanical sweeps (Explore agents, `model: haiku`; `model: sonnet` to read and summarise a
-subsystem), in parallel. Read the load-bearing files yourself. Read whatever AGENTS.md points at for
+When a sweep is wide and mechanical (every caller of a symbol, every file in an area), hand it to an
+Explore agent (`model: haiku`; `model: sonnet` when it must read and summarise a whole subsystem),
+and run independent sweeps in parallel. Read the load-bearing files yourself. Read whatever AGENTS.md points at for
 past decisions (module notes, per-directory CLAUDE.md). `git log` the area: extend recent work, don't
 fight it.
 
@@ -83,7 +84,7 @@ Settled in interview: <bullets the executor must not re-litigate>
 rounds, Files, Would grow if.>
 
 ## Out of scope
-<What an eager executor must NOT do.>
+<What an eager executor must not do.>
 
 ## Execution
 `/flow:lfg <issue-number>` (or `/flow:lfg docs/plans/<file>.md`).
