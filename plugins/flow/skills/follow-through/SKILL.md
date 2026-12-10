@@ -156,9 +156,9 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    --body-file <file>): nobody reads this session before the merge. Only the comment: keep
    implementation-notes.md until Phase 8 ends. It is a status comment:
    ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
-3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. With Start = finish-prs
-   there is no notes file: a problem met here goes into the PR body's ### Harness problems (add
-   that subsection under the deviations when the body has none). Every wait ends on its
+3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. A problem met in Phase 8
+   goes into the PR body's ### Harness problems (add that subsection under the deviations when the
+   body has none), with Start = finish-prs too. Every wait ends on its
    own: foreground, Bash timeout at most 600000, re-run; never a background polling loop. It
    exits on every terminal state (merged, closed, the check or review done either way), never on
    one exact value that can become unreachable (a head SHA). A poll is a counted loop, as its
@@ -183,9 +183,9 @@ what isolates your worktree (databases, ports, a dev server); respect it.
     "merge_sha": "<sha|null>", "reason": "<one line; empty when merged>",
     "upstream": [{"repo": "<owner/repo>", "issue": <n>, "adoption": <n>}],
     "problems": ["<kind>: <what> — <what you did instead>", ...]}
-   "problems": the `## Problems` from implementation-notes.md while it exists (so a run that parks
-   before its PR still reports what stopped it), else the PR body's ### Harness problems list
-   (/flow:lfg Phase 7, kept up to date in Phase 8); empty when none.
+   "problems": the PR body's ### Harness problems list once a PR exists, else the `## Problems` of
+   implementation-notes.md (so a run that parks before its PR still reports what stopped it); empty
+   when none. From Phase 7 on the body holds every problem, a stale notes file's included.
 ```
 
 Wait for completion notifications; never poll an agent or GitHub.

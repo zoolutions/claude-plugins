@@ -195,8 +195,9 @@ class BudgetTest < Minitest::Test
     assert_match(/keep\s+implementation-notes\.md until Phase 8 ends/i, text)
     assert_match(/latest comment whose table parses, else the body/, text)
     assert_includes text, "--json number,title,state,labels,body,comments"
-    assert_match(/`## Problems` from implementation-notes\.md while it exists/, text)
-    assert_match(/Start = finish-prs.*?### Harness problems/m, text)
+    assert_match(/the PR body's ### Harness problems list once a PR exists, else the `## Problems` of\s+implementation-notes\.md/, text)
+    assert_match(/A problem met in Phase 8\s+goes into the PR body's ### Harness problems/, text)
+    refute_includes text, "there is no notes file"
     assert_includes text, "\"version\", \"reason\", \"problems\""
     refute_match(/lfg-resume \(skip Phase 0,/, text)
   end
