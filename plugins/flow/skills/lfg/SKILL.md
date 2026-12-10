@@ -23,11 +23,12 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals `origin/main`.
 3. Otherwise `git switch -c issue-<number>-<slug> origin/main` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
-4. **Start the clock.** `printf 'Started: %s (#%s)\n\n' "$(date -u +%FT%TZ)" <n>` is the first line
+4. **Start the clock.** `printf 'Started: %s (#%s)\n\n## Log\n\n## Problems\n' "$(date -u +%FT%TZ)" <n>` is the start
    of `implementation-notes.md` at the repo root (never committed; `(#<n>)` left out without an
    issue). When step 3 created the branch, any `implementation-notes.md` already there is a leftover
    of another attempt: replace it, problems and all. On a branch that already had this issue's work
-   (step 2, or a resume), keep the file: one without a stamp gets one prepended, and a stamp naming
+   (step 2, or a resume), keep the file: one without a stamp gets one prepended, a file missing
+   `## Log` or `## Problems` gets the missing heading, `## Problems` last, and a stamp naming
    another issue is rewritten to this one, keeping its time.
 5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
    Workflow → Agents sets `max load <x>× cores`), now and before each heavy step: the full suite

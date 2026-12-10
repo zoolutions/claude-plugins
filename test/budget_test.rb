@@ -167,6 +167,15 @@ class BudgetTest < Minitest::Test
     assert_match(/without a stamp gets one prepended/, lfg)
   end
 
+  # The log and the problem list are read by heading: a fresh notes file has
+  # both from its first line, or the first entry lands outside them.
+  def test_the_notes_file_starts_with_both_sections
+    lfg = skill("lfg")
+
+    assert_includes lfg, %q(printf 'Started: %s (#%s)\n\n## Log\n\n## Problems\n')
+    assert_match(/a file missing\s+`## Log` or `## Problems` gets the missing heading, `## Problems` last/, lfg)
+  end
+
   def test_lfg_logs_problems_and_copies_them_into_the_pr
     lfg = skill("lfg")
 
