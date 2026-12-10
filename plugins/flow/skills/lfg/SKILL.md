@@ -121,8 +121,8 @@ that hides the cause.
 
 All of Workflow → Verify, and the local gate of `/flow:tdd` → Done: the tests for what changed
 (Workflow → Specs → changed, else each changed file's tests) when CI runs the full suite, else the
-full suite. **Done** means: every acceptance criterion holds and a test proves it, the fix is at the
-root cause, and no defect found along the way is left to a follow-up.
+full suite. **Verified** means: the request is met, every acceptance criterion holds and a test
+proves it, the fix is at the root cause, and no defect found along the way is left to a follow-up.
 
 ## Phase 6.5: Fable validation by rigor
 
