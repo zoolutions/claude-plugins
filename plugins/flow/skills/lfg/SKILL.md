@@ -137,7 +137,7 @@ the delta.
   validator judged, untracked files included, under `refs/flow/validated/<branch>`, and leaves the
   index and the working tree untouched. A fix made before the snapshot would count as validated.
 - **Every run after the first** reads only the delta: after the last edit, immediately before the
-  spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main` and give the
+  spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --labels <the issue's labels, comma-separated>` and give the
   validator its output verbatim, the previous answer whole and your rebuttals (a disputed finding
   with no code change can only be withdrawn if the validator sees why). The check prints `Validator mode: full — <why>`
   instead when the snapshot is missing, history was rewritten, the base was merged in, or the delta

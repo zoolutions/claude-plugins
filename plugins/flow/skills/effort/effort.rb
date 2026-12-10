@@ -440,7 +440,7 @@ module FlowEffort
   end
 
   def mode(text)
-    found = text.to_s[0, 400][/^[*_`\s-]*Mode:[*_`\s]*(full|delta)\b/i, 1]
+    found = text.to_s[0, 400][/^[*_`\s-]*Mode[*_`\s]*:[*_`\s]*(full|delta)\b/i, 1]
     found ? found.downcase : "full"
   end
 

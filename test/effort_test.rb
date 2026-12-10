@@ -530,6 +530,7 @@ class EffortTest < Minitest::Test
   def test_mode
     assert_equal "full", FlowEffort.mode("**BLOCK**\nMode: full\n\nBlockers")
     assert_equal "delta", FlowEffort.mode("**PASS**\n\n**Mode:** delta since abc1234\n")
+    assert_equal "delta", FlowEffort.mode("**PASS**\n**Mode**: delta since abc1234\n")
     assert_equal "full", FlowEffort.mode("PASS — an answer from before modes")
     assert_equal "full", FlowEffort.mode(nil)
   end

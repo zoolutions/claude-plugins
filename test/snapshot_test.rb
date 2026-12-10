@@ -74,6 +74,16 @@ class SnapshotTest < Minitest::Test
     git("merge", "-q", "--ff-only", "main")
   end
 
+  def configure_rigor_with_label
+    write(".github/review-rigor.yml", RIGOR.sub("  paths: [\"app/payments/**\"]\n", "  paths: [\"app/payments/**\"]\n  labels: [\"risk:high\"]\n"))
+    write("AGENTS.md", AGENTS)
+    git("switch", "-q", "main")
+    commit("configure")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-q", "work")
+    git("merge", "-q", "--ff-only", "main")
+  end
+
   def record
     FlowSnapshot.record(root: @dir)
   end
@@ -313,6 +323,20 @@ class SnapshotTest < Minitest::Test
     assert_match(%r{docs/guide\.md}, decision.reason)
   end
 
+  # A label that raises the change to critical (risk:high) makes every path
+  # critical: the light docs path no longer stays delta when it is unseen.
+  def test_an_unseen_path_is_full_under_a_critical_label
+    configure_rigor_with_label
+    write("app/total.rb", "def total(xs) = xs.sum + 1\n")
+    record
+    write("docs/guide.md", "changed\n")
+
+    assert_equal "delta", check.mode
+    decision = FlowSnapshot.check(root: @dir, base: "origin/main", labels: ["risk:high"])
+    assert_equal "full", decision.mode
+    assert_match(%r{docs/guide\.md}, decision.reason)
+  end
+
   def test_the_base_merged_in_since_the_snapshot_is_full
     write("app/new.rb", "seen\n")
     commit("work")
@@ -393,6 +417,9 @@ class SnapshotTest < Minitest::Test
     out, status = Open3.capture2e("ruby", script, "check", "--root", @dir, "--base", "origin/main")
     assert status.success?, out
     assert_match(/\AValidator mode: delta since/, out)
+
+    out, status = Open3.capture2e("ruby", script, "check", "--root", @dir, "--base", "origin/main", "--labels", "a,b")
+    assert status.success?, out
   end
 
   def test_cli_usage_error

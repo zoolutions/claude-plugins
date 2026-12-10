@@ -181,7 +181,7 @@ After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` lin
 
 **Delta re-runs, as in `/flow:lfg` 6.5.** After each answer, before the first edit it causes, run
 `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. Every later run in this invocation gets
-the output of `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main`, run after
+the output of `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --labels <the PR's labels, comma-separated>`, run after
 the last edit, and the previous answer whole and your rebuttals. The first run of an invocation is full: it has no previous answer, and a merge
 of main since the snapshot makes the check print full anyway.
 

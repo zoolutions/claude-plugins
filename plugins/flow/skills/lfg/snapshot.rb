@@ -11,7 +11,7 @@
 # the branch name keeps them apart.
 #
 #   snapshot.rb record [--branch <name>] [--root <dir>]
-#   snapshot.rb check  [--branch <name>] [--base <ref>] [--root <dir>]
+#   snapshot.rb check  [--branch <name>] [--base <ref>] [--labels a,b] [--root <dir>]
 #   snapshot.rb prune  [--root <dir>]
 #
 # `record` first prunes: it deletes the snapshot of every branch that no
@@ -34,9 +34,10 @@
 # merged in since (the merge base moved), any git command fails, or the delta
 # touches a rigor-critical path the snapshot had not changed (the earlier
 # passes never read it). Critical is what rigor.rb says for the whole change;
-# when rigor.rb falls back (no rigor file) or the change touches its own gate
-# (a `config` reason, first adoption included), every path is critical, so
-# any file the earlier passes did not see means full.
+# when rigor.rb falls back (no rigor file), the change touches its own gate
+# (a `config` reason, first adoption included) or a PR label raises it to
+# critical, every path is critical, so any file the earlier passes did not
+# see means full.
 #
 # Exit 0 for any decision, 1 when record cannot record, 2 for a usage error.
 # Stdlib only, Ruby >= 2.6.
@@ -84,7 +85,7 @@ module FlowSnapshot
     stale
   end
 
-  def check(root:, branch: nil, base: "origin/main")
+  def check(root:, branch: nil, base: "origin/main", labels: [])
     top = toplevel(root)
     ref = ref_for(top, branch)
     return full("no validated snapshot at #{ref}") unless try(top, "rev-parse", "--verify", "--quiet", ref)
@@ -97,7 +98,7 @@ module FlowSnapshot
 
     now = tree(top)
     changes = name_status(git(top, "diff", "--no-renames", "--name-status", "-z", since, now))
-    hit = unseen_critical(top, base, since, changes.map(&:last))
+    hit = unseen_critical(top, base, since, changes.map(&:last), labels)
     return full("#{hit}: a rigor-critical path the earlier passes did not see") if hit
 
     Decision.new("delta", nil, since, now, changes)
@@ -123,7 +124,7 @@ module FlowSnapshot
 
   # The first delta path that rigor.rb calls critical and the snapshot had not
   # changed against the merge base, or nil.
-  def unseen_critical(top, base, since, paths)
+  def unseen_critical(top, base, since, paths, labels = [])
     return nil if paths.empty?
 
     merge_base = git(top, "merge-base", base, "HEAD").strip
@@ -131,8 +132,11 @@ module FlowSnapshot
     unseen = paths - seen
     return nil if unseen.empty?
 
-    result = FlowRigor.classify(root: top, base: base)
-    return unseen.first if result.reasons.any? { |reason| %w[fallback config].include?(reason[:kind]) }
+    result = FlowRigor.classify(root: top, base: base, labels: labels)
+    whole = result.reasons.any? do |reason|
+      %w[fallback config].include?(reason[:kind]) || (reason[:kind] == "label" && reason[:tier] == "critical")
+    end
+    return unseen.first if whole
 
     critical = result.reasons.select { |reason| reason[:tier] == "critical" && reason[:file] }.map { |reason| reason[:file] }
     unseen.find { |path| critical.include?(path) }
@@ -206,10 +210,11 @@ module FlowSnapshot
   def main(argv)
     options = { root: Dir.pwd, base: "origin/main" }
     parser = OptionParser.new do |opts|
-      opts.banner = "usage: snapshot.rb record|check|prune [--branch <name>] [--base <ref>] [--root <dir>]"
+      opts.banner = "usage: snapshot.rb record|check|prune [--branch <name>] [--base <ref>] [--labels a,b] [--root <dir>]"
       opts.on("--branch NAME") { |value| options[:branch] = value }
       opts.on("--base REF") { |value| options[:base] = value }
       opts.on("--root DIR") { |value| options[:root] = value }
+      opts.on("--labels LIST") { |value| options[:labels] = value.split(",").map(&:strip).reject(&:empty?) }
     end
     command, *rest = argv
     parser.parse!(rest)
@@ -220,7 +225,8 @@ module FlowSnapshot
       sha = record(root: options[:root], branch: options[:branch])
       puts "Recorded #{sha[0, 7]} as #{ref_for(toplevel(options[:root]), options[:branch])}"
     when "check"
-      puts render(check(root: options[:root], branch: options[:branch], base: options[:base]))
+      puts render(check(root: options[:root], branch: options[:branch], base: options[:base],
+                        labels: options[:labels] || []))
     when "prune"
       prune(root: options[:root]).each { |ref| puts "Deleted #{ref}" }
     else
