@@ -411,22 +411,37 @@ module FlowEffort
     picked.sum { |entry| entry.rows.count(&:compact) }
   end
 
-  # One verdict per answer a validator gave inside the window: an answer opens
+  # One answer per pass a validator gave inside the window: an answer opens
   # with its verdict, and a validator resumed for another pass answers again in
   # the same transcript. One that never opened an answer with a verdict gives
-  # the verdict its last counted text names, or "no verdict" (still working when the window closed).
-  def verdicts(picked)
+  # its last counted text (nil when it had none: still working when the window closed).
+  def answers(picked)
     picked.select { |entry| entry.role.end_with?("fable-validator") }.flat_map do |entry|
       texts = entry.rows.select { |row| row.text && !row.text.empty? }
       answers = texts.each_with_object({}) do |row, by_message|
         by_message[row.usage_id] = row.text if row.text.lstrip =~ /\A[*_`#\s]*(PASS WITH NOTES|PASS|BLOCK)\b/
       end
-      answers.empty? ? [verdict(texts.last && texts.last.text)] : answers.values.map { |text| verdict(text) }
+      answers.empty? ? [texts.last && texts.last.text] : answers.values
     end
+  end
+
+  def verdicts(picked)
+    answers(picked).map { |text| verdict(text) }
+  end
+
+  # Full or delta, from the `Mode:` line under the verdict. An answer without
+  # one predates delta re-runs, when every pass read the whole change.
+  def modes(picked)
+    answers(picked).map { |text| mode(text) }
   end
 
   def verdict(text)
     text.to_s[0, 400][/\b(PASS WITH NOTES|PASS|BLOCK)\b/, 1] || "no verdict"
+  end
+
+  def mode(text)
+    found = text.to_s[0, 400][/^[*_`\s-]*Mode[*_`\s]*:[*_`\s]*(full|delta)\b/i, 1]
+    found ? found.downcase : "full"
   end
 
   def size_for(hours)
@@ -662,6 +677,7 @@ module FlowEffort
       started_at: times.first && times.first.utc.iso8601, ended_at: times.last && times.last.utc.iso8601,
       validation_passes: picked.empty? ? nil : validations.size,
       verdicts: validations.each_with_object(Hash.new(0)) { |v, h| h[v] += 1 },
+      validation_modes: modes(picked).each_with_object(Hash.new(0)) { |m, h| h[m] += 1 },
       review_rounds: rounds, threads: threads, files: diff[:files], additions: diff[:additions],
       deletions: diff[:deletions], commits: commits.size - merges, merges: merges, compactions: compactions(picked)
     }
@@ -710,6 +726,8 @@ module FlowEffort
     est = data["estimate"] || {}
     act = data["actual"]
     verdict_list = act["verdicts"].map { |v, n| "#{n} #{v}" }.join(" · ")
+    mode_list = (act["validation_modes"] || {}).map { |m, n| "#{n} #{m}" }.join(" · ")
+    verdict_list += "; #{mode_list}" unless mode_list.empty?
     passes = act["validation_passes"].nil? ? "not measured" : act["validation_passes"].to_s
     passes += " (#{verdict_list})" unless verdict_list.empty?
     files = act["files"] ? "#{act['files']} (+#{act['additions']} / −#{act['deletions']})" : "not measured"

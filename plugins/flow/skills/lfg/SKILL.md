@@ -119,8 +119,9 @@ unknown state prints `critical`: no Rigor line, a bad rigor file, or a git error
   `Rigor: <lower> (lowered from <computed>: <reason>)`.
 - Under `/flow:follow-through` the tier is never lowered.
 
-**Why tiers.** The second model's value is its first read of the change. Re-reading a fix of its
-own notes costs as much and rarely finds anything new, so only critical changes pay for it.
+**Why tiers.** The second model's value is its first read of the change. Confirming a fix of its
+own notes rarely finds anything new, so only critical changes pay for it, and a re-run reads only
+the delta.
 
 | Tier | The validator |
 |---|---|
@@ -131,6 +132,20 @@ own notes costs as much and rarely finds anything new, so only critical changes 
 **Running it, standard and critical.**
 - Spawn `flow:fable-validator` with the issue, the acceptance criteria, the base branch and the
   tier.
+- **Snapshot each answer.** The moment an answer arrives, before the first edit it causes, run
+  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. It records
+  the working tree the validator judged, untracked files included, under
+  `refs/flow/validated/<branch>`, and leaves the index and the working tree untouched. A fix made
+  before the snapshot would count as validated.
+- **Every run after the first** reads only the delta. Before each check, run the tier command again
+  (a fix can add a critical signal): the tier in force is the higher of it and the tier so far, and
+  the validator gets it. A tier lowered with `--why` stays lowered while the command prints no higher than the
+  tier it was lowered from. After the last edit, immediately before the spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
+  and give the validator its output verbatim, the previous answer whole and your rebuttals (a
+  disputed finding with no code change can only be withdrawn if the validator sees why). When the
+  snapshot cannot stand for what was read (the tier rose, the base was merged in, a rigor-critical
+  path is new, and the other cases the README lists), it prints `Validator mode: full — <why>` and
+  the validator reads it all.
 - On either tier, BLOCK → fix every blocker (failing test first) and run it again. A blocker you
   dispute gets a one-line rebuttal in the PR body instead of a fix, and the validator runs again.
 - The loop ends on PASS. It also ends on a PASS WITH NOTES whose notes you rebutted without changing
@@ -144,8 +159,9 @@ own notes costs as much and rarely finds anything new, so only critical changes 
 
 **The PR body** carries:
 - the `Rigor:` line;
-- on standard and critical, `Validator: <verdict> at <short head sha>` and the validator's
-  "Not verified" list.
+- on standard and critical, `Validator: <verdict> at <short head sha> (<mode>)` and the validator's
+  "Not verified" list. `<mode>` is `full` or `delta`, from the last answer's `Mode:` line; it never
+  carries a sha, because `/flow:finish-prs` measures code changes from the line's last sha.
 
 On standard, fixing a PASS WITH NOTES note changes code after the validated sha. Commit the fixes,
 then append `, notes addressed at <short sha of that commit>` to the line. That later sha is the one

@@ -60,7 +60,9 @@ never rewrites it. A PR without an estimate gets the sentences only when somethi
 - **Tokens.** Per message, from its last line (an agent's transcript streams). Input is fresh + cache
   writes + cache reads. The advisor's tokens are their own iterations: they add to the caller's, never
   repeat them, and are booked to whoever consulted it.
-- **Validation passes.** Agents of type `*fable-validator`, each with the verdict its answer opens with.
+- **Validation passes.** Agents of type `*fable-validator`, each with the verdict its answer opens with,
+  and full and delta passes apart, from the `Mode:` line under the verdict (none: full, as every pass
+  was before delta re-runs).
 - **Review rounds.** Distinct heads a reviewer (bot or human) reviewed: the first review, plus one per
   fix it re-reviewed.
 - **Not counted.** Work on another machine or in the cloud (its transcripts are elsewhere), and a price

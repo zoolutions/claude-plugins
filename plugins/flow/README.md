@@ -93,7 +93,17 @@ On every tier the validator answers alone: it never calls the advisor (a second 
 model at full price).
 
 On both tiers the validator reviews every changed file, never a sample; on critical it reads each
-one whole and follows every caller and every other writer of what changed. A repository that keeps
+one whole and follows every caller and every other writer of what changed.
+
+That is the first pass, and every pass that cannot trust the last one. After each answer,
+`skills/lfg/snapshot.rb record` keeps the working tree the validator judged under
+`refs/flow/validated/<branch>` (and drops those of deleted branches). A later pass gets
+`snapshot.rb check`, the previous answer and the rebuttals: it settles each earlier finding as fixed,
+not fixed or withdrawn, then reads only what changed since, with the same depth per tier. The check falls back to a full pass when the snapshot is missing or unreadable,
+history was rewritten, a merge is in progress, the base was merged in, the tier rose since the
+snapshot, a git command fails, or the delta touches a rigor-critical path no earlier pass saw (a
+critical label makes every path critical).
+Each answer names its mode (`Mode: full` or `Mode: delta since <sha>`); `/flow:effort` counts both. A repository that keeps
 review rules in a root `REVIEW.md` (severity, lenses, a do-not-file list, and the rule files it
 names) gets them applied too: read at the merge base, so a change cannot rewrite its own rules, and
 reported at their severity.
