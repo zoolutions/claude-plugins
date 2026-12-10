@@ -1,0 +1,19 @@
+test/prompt_audit_test.rb
+  s_bd1bfb34df3080::t_b2d754fecb6d4c 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "baf8b4abe6e46dd11d0dffa19d59560c138a4d48",
+  "prompts": {},
+  "sessions": {
+    "s_bd1bfb34df3080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b37c64e-c037-4e17-8beb-8a331a949195",
+        "model": "unknown"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
