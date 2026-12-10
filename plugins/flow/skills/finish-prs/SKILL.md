@@ -181,8 +181,8 @@ After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` lin
 
 **Delta re-runs, as in `/flow:lfg` 6.5.** After each answer, before the first edit it causes, run
 `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. Every later run in this invocation gets
-the output of `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main` and the
-previous answer whole. The first run of an invocation is full: it has no previous answer, and a merge
+the output of `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main`, run after
+the last edit, and the previous answer whole and your rebuttals. The first run of an invocation is full: it has no previous answer, and a merge
 of main since the snapshot makes the check print full anyway.
 
 A re-run after a BLOCK is always due, on standard too, including after a BLOCK you rebutted
@@ -266,8 +266,9 @@ Note the time you queued it (`date -u +%FT%TZ`).
   reproduce, fix (failing test first if it exposed a bug), new round (2c). Never re-queue blindly.
 
 **Then advance.** `automerge`: once merged, if you created `.claude/worktrees/finish-<PR>`, undo
-Workflow → Worktree setup (drop what it created), `git worktree remove` it and `git branch -D` the
-branch; a worktree you were given belongs to its creator. Default: the user merges; on the next turn
+Workflow → Worktree setup (drop what it created), `git worktree remove` it, `git branch -D` the
+branch and `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb prune` (its validated snapshot); a
+worktree you were given belongs to its creator. Default: the user merges; on the next turn
 re-check `gh pr view <PR> --json state`; not merged → report and stop, never spin. A single PR (the
 `/flow:lfg` case) ends at merge-ready. Before the next PR, always fetch and merge the new main (2a).
 A PR merged out of order: drop it from the list and sync what is now next.

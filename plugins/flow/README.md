@@ -97,9 +97,9 @@ one whole and follows every caller and every other writer of what changed.
 
 That is the first pass, and every pass that cannot trust the last one. After each answer,
 `skills/lfg/snapshot.rb record` keeps the working tree the validator judged under
-`refs/flow/validated/<branch>`. A later pass gets `snapshot.rb check` and the previous answer: it
-settles each earlier finding as fixed or not, then reads only what changed since, with the same
-depth per tier. The check falls back to a full pass when the snapshot is missing, history was
+`refs/flow/validated/<branch>` (and drops those of deleted branches). A later pass gets
+`snapshot.rb check`, the previous answer and the rebuttals: it settles each earlier finding as fixed,
+not fixed or withdrawn, then reads only what changed since, with the same depth per tier. The check falls back to a full pass when the snapshot is missing, history was
 rewritten, the base was merged in, or the delta touches a rigor-critical path no earlier pass saw.
 Each answer names its mode (`Mode: full` or `Mode: delta since <sha>`); `/flow:effort` counts both. A repository that keeps
 review rules in a root `REVIEW.md` (severity, lenses, a do-not-file list, and the rule files it

@@ -12,6 +12,12 @@
 #
 #   snapshot.rb record [--branch <name>] [--root <dir>]
 #   snapshot.rb check  [--branch <name>] [--base <ref>] [--root <dir>]
+#   snapshot.rb prune  [--root <dir>]
+#
+# `record` first prunes: it deletes the snapshot of every branch that no
+# longer exists locally, which would pin that branch's history and block a
+# new branch under its name (`feature` vs `feature/again`). `prune` does only
+# that, for a caller that has just deleted a branch.
 #
 # `check` decides how the next validator pass reads the change and prints:
 #
@@ -28,8 +34,9 @@
 # merged in since (the merge base moved), any git command fails, or the delta
 # touches a rigor-critical path the snapshot had not changed (the earlier
 # passes never read it). Critical is what rigor.rb says for the whole change;
-# when rigor.rb falls back (no rigor file), every path is critical, so any
-# file the earlier passes did not see means full.
+# when rigor.rb falls back (no rigor file) or the change touches its own gate
+# (a `config` reason, first adoption included), every path is critical, so
+# any file the earlier passes did not see means full.
 #
 # Exit 0 for any decision, 1 when record cannot record, 2 for a usage error.
 # Stdlib only, Ruby >= 2.6.
@@ -58,12 +65,23 @@ module FlowSnapshot
   def record(root:, branch: nil)
     top = toplevel(root)
     ref = ref_for(top, branch)
+    prune(root: top)
     args = ["commit-tree", "--no-gpg-sign", tree(top), "-m", "flow: validated snapshot (#{ref})"]
     head = try(top, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
     args += ["-p", head] if head
     sha = git(top, *args, env: IDENTITY).strip
     git(top, "update-ref", ref, sha)
     sha
+  end
+
+  # Deletes the snapshot of every branch that no longer exists; returns the
+  # refs it deleted.
+  def prune(root:)
+    top = toplevel(root)
+    refs = git(top, "for-each-ref", "--format=%(refname)", REF_PREFIX).split("\n")
+    stale = refs.reject { |ref| try(top, "rev-parse", "--verify", "--quiet", "refs/heads/#{ref.delete_prefix(REF_PREFIX)}") }
+    stale.each { |ref| git(top, "update-ref", "-d", ref) }
+    stale
   end
 
   def check(root:, branch: nil, base: "origin/main")
@@ -114,7 +132,7 @@ module FlowSnapshot
     return nil if unseen.empty?
 
     result = FlowRigor.classify(root: top, base: base)
-    return unseen.first if result.reasons.any? { |reason| reason[:kind] == "fallback" }
+    return unseen.first if result.reasons.any? { |reason| %w[fallback config].include?(reason[:kind]) }
 
     critical = result.reasons.select { |reason| reason[:tier] == "critical" && reason[:file] }.map { |reason| reason[:file] }
     unseen.find { |path| critical.include?(path) }
@@ -188,7 +206,7 @@ module FlowSnapshot
   def main(argv)
     options = { root: Dir.pwd, base: "origin/main" }
     parser = OptionParser.new do |opts|
-      opts.banner = "usage: snapshot.rb record|check [--branch <name>] [--base <ref>] [--root <dir>]"
+      opts.banner = "usage: snapshot.rb record|check|prune [--branch <name>] [--base <ref>] [--root <dir>]"
       opts.on("--branch NAME") { |value| options[:branch] = value }
       opts.on("--base REF") { |value| options[:base] = value }
       opts.on("--root DIR") { |value| options[:root] = value }
@@ -203,8 +221,10 @@ module FlowSnapshot
       puts "Recorded #{sha[0, 7]} as #{ref_for(toplevel(options[:root]), options[:branch])}"
     when "check"
       puts render(check(root: options[:root], branch: options[:branch], base: options[:base]))
+    when "prune"
+      prune(root: options[:root]).each { |ref| puts "Deleted #{ref}" }
     else
-      raise OptionParser::InvalidArgument, "command must be record or check"
+      raise OptionParser::InvalidArgument, "command must be record, check or prune"
     end
     0
   rescue OptionParser::ParseError => e

@@ -119,8 +119,9 @@ unknown state prints `critical`: no Rigor line, a bad rigor file, or a git error
   `Rigor: <lower> (lowered from <computed>: <reason>)`.
 - Under `/flow:follow-through` the tier is never lowered.
 
-**Why tiers.** The second model's value is its first read of the change. Re-reading a fix of its
-own notes costs as much and rarely finds anything new, so only critical changes pay for it.
+**Why tiers.** The second model's value is its first read of the change. Confirming a fix of its
+own notes rarely finds anything new, so only critical changes pay for it, and a re-run reads only
+the delta.
 
 | Tier | The validator |
 |---|---|
@@ -135,9 +136,10 @@ own notes costs as much and rarely finds anything new, so only critical changes 
   `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record`. It records the working tree the
   validator judged, untracked files included, under `refs/flow/validated/<branch>`, and leaves the
   index and the working tree untouched. A fix made before the snapshot would count as validated.
-- **Every run after the first** reads only the delta: run
-  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main` and give the validator
-  its output verbatim and the previous answer whole. The check prints `Validator mode: full — <why>`
+- **Every run after the first** reads only the delta: after the last edit, immediately before the
+  spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main` and give the
+  validator its output verbatim, the previous answer whole and your rebuttals (a disputed finding
+  with no code change can only be withdrawn if the validator sees why). The check prints `Validator mode: full — <why>`
   instead when the snapshot is missing, history was rewritten, the base was merged in, or the delta
   touches a rigor-critical path the earlier passes did not see; then the validator reads it all.
 - On either tier, BLOCK → fix every blocker (failing test first) and run it again. A blocker you

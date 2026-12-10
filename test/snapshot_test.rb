@@ -123,14 +123,52 @@ class SnapshotTest < Minitest::Test
     assert_equal "untracked\n", git("show", "refs/flow/validated/work:app/new.rb")
   end
 
-  def test_record_needs_no_identity_and_never_signs
+  # No identity anywhere: not in the repository, the user's global config or
+  # the system's, and none guessed from the host name (useConfigOnly), as on
+  # a fresh CI runner.
+  def test_record_needs_no_identity
     git("config", "--unset", "user.email")
     git("config", "--unset", "user.name")
+    git("config", "user.useConfigOnly", "true")
     git("config", "commit.gpgsign", "true")
     git("config", "gpg.program", "/nonexistent/gpg")
     write("app/new.rb", "untracked\n")
+    saved = ENV.to_h.slice("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "EMAIL")
+    ENV["GIT_CONFIG_GLOBAL"] = File::NULL
+    ENV["GIT_CONFIG_NOSYSTEM"] = "1"
+    ENV.delete("EMAIL")
 
     assert_match(/\A\h{40}\z/, record)
+  ensure
+    %w[GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM EMAIL].each { |key| saved&.key?(key) ? ENV[key] = saved[key] : ENV.delete(key) }
+  end
+
+  # A snapshot ref of a branch that no longer exists pins its history and
+  # blocks a branch under the same name (refs/flow/validated/feature vs
+  # .../feature/again). record removes those; a live branch's ref stays.
+  def test_record_prunes_refs_of_deleted_branches
+    git("branch", "feature")
+    git("branch", "kept")
+    FlowSnapshot.record(root: @dir, branch: "feature")
+    kept = FlowSnapshot.record(root: @dir, branch: "kept")
+    git("branch", "-D", "feature")
+    git("switch", "-q", "-c", "feature/again")
+
+    sha = record
+
+    assert_equal sha, git("rev-parse", "refs/flow/validated/feature/again").strip
+    assert_equal kept, git("rev-parse", "refs/flow/validated/kept").strip
+    assert_equal %w[refs/flow/validated/feature/again refs/flow/validated/kept],
+                 git("for-each-ref", "--format=%(refname)", "refs/flow/validated/").split.sort
+  end
+
+  def test_prune_alone
+    git("branch", "gone")
+    FlowSnapshot.record(root: @dir, branch: "gone")
+    git("branch", "-D", "gone")
+
+    assert_equal ["refs/flow/validated/gone"], FlowSnapshot.prune(root: @dir)
+    assert_empty git("for-each-ref", "refs/flow/validated/")
   end
 
   def test_record_again_moves_the_ref
@@ -259,6 +297,20 @@ class SnapshotTest < Minitest::Test
 
     assert_equal "full", decision.mode
     assert_match(%r{app/payments/charge\.rb}, decision.reason)
+  end
+
+  # First adoption: the change adds the Rigor line and its file, so rigor.rb
+  # reads them from the working tree. A path that file calls light is no
+  # reason to trust it: the change wrote its own gate.
+  def test_an_unseen_path_is_full_when_the_change_brings_its_own_rigor_file
+    write(".github/review-rigor.yml", RIGOR)
+    write("AGENTS.md", AGENTS)
+    record
+    write("docs/guide.md", "changed\n")
+    decision = check
+
+    assert_equal "full", decision.mode
+    assert_match(%r{docs/guide\.md}, decision.reason)
   end
 
   def test_the_base_merged_in_since_the_snapshot_is_full

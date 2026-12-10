@@ -33,7 +33,27 @@ class ValidatorTest < Minitest::Test
   end
 
   def test_a_delta_pass_settles_every_earlier_finding
-    assert_match(/each earlier Blocker, Risk and note.*fixed.*not fixed/i, File.read(AGENT))
+    assert_match(/each earlier Blocker, Risk and note.*fixed.*not fixed.*withdrawn/i, File.read(AGENT))
+  end
+
+  # A rebutted BLOCK with no code change is a delta of nothing: without a way
+  # to withdraw it, the validator would have to BLOCK again until the loop stops.
+  def test_callers_pass_the_rebuttals_with_the_previous_answer
+    %w[lfg finish-prs].each do |skill|
+      text = File.read(File.expand_path("../plugins/flow/skills/#{skill}/SKILL.md", __dir__))
+
+      assert_match(/previous answer whole and your rebuttals/, text, skill)
+    end
+  end
+
+  def test_a_delta_answer_carries_the_earlier_not_verified_items
+    assert_match(/repeats every earlier \*\*Not verified\*\* item that still stands/, File.read(AGENT))
+  end
+
+  def test_finish_prs_prunes_the_snapshot_of_a_deleted_branch
+    finish = File.read(File.expand_path("../plugins/flow/skills/finish-prs/SKILL.md", __dir__))
+
+    assert_includes finish, "skills/lfg/snapshot.rb prune"
   end
 
   def test_lfg_records_a_snapshot_after_each_answer
