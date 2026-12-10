@@ -1,0 +1,21 @@
+plugins/flow/skills/follow-through/budget.rb
+  s_bd1bfb34df3080::t_7c41becfd17959 1-81,83-142
+test/budget_test.rb
+  s_bd1bfb34df3080::t_27e66377dc1f8a 1-25,27-37,40-41,50-52,56-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "fc21c8ee2ab61fc6db8d6cba9bad7b8adcb4bbcd",
+  "prompts": {},
+  "sessions": {
+    "s_bd1bfb34df3080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b37c64e-c037-4e17-8beb-8a331a949195",
+        "model": "unknown"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
