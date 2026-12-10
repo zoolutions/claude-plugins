@@ -55,7 +55,7 @@ class PromptAuditTest < Minitest::Test
   end
 
   def test_the_readme_dates_the_audit
-    assert_match(/prompt audit .*\d{4}-\d{2}-\d{2}.*re-run after (each|every) model release/im,
+    assert_match(/prompt audit .*\d{4}-\d{2}-\d{2}.*re-run after (each|every) model\s+release/im,
                  File.read(File.join(FLOW, "README.md"), encoding: "UTF-8"))
   end
 end
