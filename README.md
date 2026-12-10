@@ -73,4 +73,4 @@ paths or tools in a skill — a fact one repository needs goes in that repositor
 section, and the skill names the label. `claude plugin validate plugins/<name>` before the PR;
 `claude plugin details <name>` shows what a skill costs in context. A script a skill runs ships beside
 its `SKILL.md`, stdlib only, and has its tests in `test/` (outside the plugins, so they do not ship):
-`ruby test/effort_test.rb`, `ruby test/machine_test.rb`.
+`ruby test/effort_test.rb`, `ruby test/budget_test.rb`, `ruby test/machine_test.rb`.

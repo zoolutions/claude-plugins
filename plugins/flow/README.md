@@ -76,7 +76,13 @@ label means "none". Keep it true of the tree; keep it short.
 `changed` is the local gate when CI runs the full suite (on the PR or in the merge queue); without
 that CI fact the full suite runs locally. `Agents` caps how many agents `/flow:follow-through` keeps
 alive; before each spawn, and before `/flow:lfg`'s heavy steps, `load.rb` checks the machine's load
-against `max load`: busy slows a run down, never stops it.
+against `max load`: busy slows a run down, never stops it. Beside it, `budget.rb` prints what the
+run has spent against its estimate (`Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`,
+`(over)` past a high end; time is wall clock), from the `Started:` stamp `/flow:lfg` writes at the top of
+`implementation-notes.md`: a signal to finish the smallest complete change, never a stop. The same
+file keeps a `## Problems` log of what got in the run's way (a failed tool, a missing credential, a
+denied hook, a long wait, a rate limit); it reaches the PR body as `### Harness problems` and a
+`/flow:follow-through` close-out lists them across its PRs, most frequent first.
 
 ## Rigor: how hard a change is validated
 
