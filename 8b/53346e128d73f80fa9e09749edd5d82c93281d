@@ -1,0 +1,34 @@
+test/wait_test.rb
+  s_00230c584d8b40::t_1adfe834003398 1-21,23-24,26-71,74-103,109-137
+plugins/flow/README.md
+  s_00230c584d8b40::t_c1a9dd25d47d64 95-97
+plugins/flow/skills/finish-prs/SKILL.md
+  s_00230c584d8b40::t_47de74d169e943 181-182
+  s_00230c584d8b40::t_101f66b14ef92c 252-253
+  s_00230c584d8b40::t_7aa603bf891d2b 234-240,242
+plugins/flow/skills/follow-through/SKILL.md
+  s_00230c584d8b40::t_94e698469bc46a 183
+  s_00230c584d8b40::t_2129b07d59ccee 169
+  s_00230c584d8b40::t_28a387be9cd576 184-185
+  s_00230c584d8b40::t_a5c1c023e879d9 167-168
+plugins/flow/skills/lfg/SKILL.md
+  s_00230c584d8b40::t_4fa6b0f51a02f3 233
+  s_00230c584d8b40::t_1da26666e12cfa 127-128
+  s_00230c584d8b40::t_447b726f0312f6 161-162,165-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "8b53346e128d73f80fa9e09749edd5d82c93281d",
+  "prompts": {},
+  "sessions": {
+    "s_00230c584d8b40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1839e63-2dd6-40c6-87ab-65e448f51107",
+        "model": "unknown"
+      },
+      "human_author": "mhenrixon <mikael@mhenrixon.com>"
+    }
+  }
+}
