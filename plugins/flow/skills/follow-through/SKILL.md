@@ -158,12 +158,17 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
 3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. A problem met in Phase 8
    goes into the PR body's ### Harness problems (add that subsection under the deviations when the
-   body has none), with Start = finish-prs too. Every wait ends on its
-   own: foreground, Bash timeout at most 600000, re-run; never a background polling loop. It
+   body has none), with Start = finish-prs too.
+   Every wait on a check, a review or the queue ends on its own: foreground, Bash timeout at most
+   600000, re-run; never a background polling loop. It
    exits on every terminal state (merged, closed, the check or review done either way), never on
    one exact value that can become unreachable (a head SHA). A poll is a counted loop, as its
-   Phase 3 shows (a bare `sleep` of a minute or more is refused); anything backgrounded runs
-   under `timeout` or `gtimeout` (≤ 2 h).
+   Phase 3 shows (a bare `sleep` of a minute or more is refused). In every phase (the validator
+   included), never end a turn waiting unless a background task that notifies on completion is
+   running (a background agent, a run_in_background command): nothing else wakes you. A run that
+   may outlast the Bash cap starts detached and is waited on with run_in_background, which
+   notifies on exit (/flow:finish-prs Phase 3; under Takt, `takt run --detach …` prints the id, then
+   `takt wait <id>`). Anything else backgrounded runs under `timeout` or `gtimeout` (≤ 2 h).
 4. A library limitation goes through /flow:plan upstream <owner/repo> <limitation> --unattended:
    it files the upstream issue and the adoption issue and returns their numbers. Keep the workaround,
    link both in the PR, and add them to your final JSON. Do not implement the library fix yourself.
@@ -175,8 +180,9 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    repository (an outage, missing credentials, a GitHub permission, a red main under a merge queue),
    or where AGENTS.md says a human must decide: comment on the PR (on issue #<N> if no PR exists) with
    the blocker and what removes it, then stop. Agent tool unavailable → park
-   "validator-unavailable". Never skip flow:fable-validator where the rigor tier asks for it
-   (/flow:lfg Phase 6.5), and never pass a --rigor below the computed tier. If a skill is not found, read
+   "validator-unavailable". A usage or rate limit on flow:fable-validator parks too
+   ("validator-rate-limit"): never another model in its place. Never skip flow:fable-validator
+   where the rigor tier asks for it (/flow:lfg Phase 6.5), and never pass a --rigor below the computed tier. If a skill is not found, read
    ${CLAUDE_PLUGIN_ROOT}/skills/<name>/SKILL.md and follow it.
 6. Your final message is exactly one JSON object:
    {"issue": <N>, "pr": <number|null>, "url": "<url|null>", "state": "merged"|"needs-user",

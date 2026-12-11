@@ -89,6 +89,12 @@ file keeps a `## Problems` log of what got in the run's way (a failed tool, a mi
 denied hook, a long wait, a rate limit); it reaches the PR body as `### Harness problems` and a
 `/flow:follow-through` close-out lists them across its PRs, most frequent first.
 
+An agent never ends its turn on a wait nothing will wake: only a background agent, a
+`run_in_background` command or an interactive session's `ScheduleWakeup` wakes it, so every other
+wait runs in the foreground. A run that may
+outlast the Bash cap starts detached and is waited on in the background, and nothing runs in a
+worktree while the validator does (`/flow:finish-prs` Phase 3, `/flow:lfg` 6.5; `test/wait_test.rb`).
+
 ## Rigor: how hard a change is validated
 
 `skills/lfg/rigor.rb` classifies a change against the repository's rigor file. `/flow:lfg` Phase 6.5
