@@ -101,7 +101,8 @@ and `/flow:finish-prs` 2e then spend validation by tier:
 | critical | the full loop: blockers and code-changing notes are fixed and re-validated until it passes. Notes rebutted without a code change end the loop. No round limit; stops only after three BLOCKs in a row rebutted without a code change |
 
 On every tier the validator answers alone: it never calls the advisor (a second read by the same
-model at full price).
+model at full price). It runs on Fable at `effort: medium` (set in its frontmatter, so it no longer
+inherits the caller's level; the model is unchanged).
 
 On both tiers the validator reviews every changed file, never a sample; on critical it reads each
 one whole and follows every caller and every other writer of what changed.
