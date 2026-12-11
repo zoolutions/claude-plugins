@@ -2,6 +2,7 @@
 name: fable-validator
 description: "Final validation of a finished implementation on Fable, before its pull request opens or merges. Use at the end of /lfg and of any change to a public API, a schema or migration, security, payments, a release, or anything irreversible. Read-only: it reads the issue, the acceptance criteria and the diff against main, runs the checks it needs, and answers with a verdict. Give it the issue number or text, the acceptance criteria, and the base branch."
 model: fable
+effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 

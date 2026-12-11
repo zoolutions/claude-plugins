@@ -12,6 +12,14 @@ class ValidatorTest < Minitest::Test
     assert_includes File.read(AGENT), "Never call the advisor tool, on any tier"
   end
 
+  # ~90% of Fable use is this agent; an unset effort inherits the caller's.
+  # Medium trims per-run reasoning and never changes the model.
+  def test_it_runs_on_fable_at_medium_effort
+    front = File.read(AGENT)[/\A---\n(.*?)\n---/m, 1]
+
+    assert_match(/^model: fable\neffort: medium$/, front)
+  end
+
   def test_it_no_longer_defers_to_the_harness
     refute_includes File.read(AGENT), "use it as the harness says"
   end
