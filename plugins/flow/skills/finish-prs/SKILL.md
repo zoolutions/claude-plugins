@@ -237,9 +237,10 @@ Leave the PR and its worktree. Next PR.
   mode's handover to the user are not such waits.
 - A run that may outlast the Bash cap (600000 ms: a full suite, a slow directory) starts detached
   and is waited on in the background. Under Takt: `takt run --detach …` prints the job's id, then
-  `takt wait <id>` with `run_in_background`, which notifies when the job exits; without it, the run
-  itself goes `run_in_background`, under `timeout` or `gtimeout` where one exists. One blocking
-  command that ends with the run, not a poll.
+  `takt wait <id>` with `run_in_background`, which notifies when the job exits (Takt stops a job at
+  its own `--timeout`, 1 h by default); without it, the run itself goes `run_in_background`,
+  under `timeout <seconds>` (or `gtimeout`), at most 2 h. One blocking command that ends with the
+  run, not a poll.
 - A foreground wait carries a Bash timeout (at most 600000) and is re-run; never a background
   polling loop. Claude Code refuses a bare `sleep` of a minute or more, so a poll is a counted
   loop (no `timeout` needed, which stock macOS lacks):

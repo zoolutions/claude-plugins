@@ -161,7 +161,7 @@ the delta.
 - **While the validator runs,** run no tests, builds or servers in this worktree: they share its test
   database and built assets. Never end a turn waiting on it unless a background task that notifies
   on completion is running (the validator as a background agent); otherwise spawn it in the
-  foreground. Neither running and no answer: spawn it again.
+  foreground. If it is neither running nor has answered, spawn it again.
 - A usage or rate limit on `flow:fable-validator` stops the run, or parks it under an orchestrator,
   logged as `rate-limit`: never another model in its place, never a skipped pass.
 - **Snapshot each answer.** The moment an answer arrives, before the first edit it causes, run

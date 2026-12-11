@@ -66,8 +66,10 @@ flow is written before layer 5.
 ## Before the PR
 
 Run the `flow:fable-validator` agent on `git diff origin/main...HEAD` with the issue and its acceptance
-criteria, and while it runs, nothing else in the worktree; a usage or rate limit on it stops the
-run, never another model (as in `/flow:lfg` 6.5). BLOCK: do not open or merge; report the blockers. PASS: open the PR and hand it to
-`/flow:finish-prs <PR>`.
+criteria, as in `/flow:lfg` 6.5: while it runs, run no tests, builds or servers in the worktree;
+never end a turn waiting on it unless a background task that notifies on completion is running (it
+as a background agent), else spawn it in the foreground; a usage or rate limit on it stops the run,
+never another model. BLOCK: do not open or merge; report the blockers. PASS: open the PR and hand it
+to `/flow:finish-prs <PR>`.
 
 Report: the layer plan, what each specialist delivered, the decisions taken and why, open risks.

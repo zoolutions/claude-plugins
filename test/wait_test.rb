@@ -44,15 +44,16 @@ class WaitTest < Minitest::Test
     assert_match(/Otherwise wait in the foreground/, waiting)
   end
 
-  # Without Takt the backgrounded run itself is bounded; the detached run's
-  # own wait ends with its job, so the timeout rule exempts only that.
+  # Without Takt the backgrounded run itself is bounded; under Takt the job's
+  # own --timeout bounds it, so the timeout rule exempts only its wait.
   def test_the_detached_run_is_bounded_and_its_wait_exempt
     waiting = phase(skill("finish-prs"), "Phase 3: Waiting")
 
-    assert_match(/without it, the run\s+itself goes `run_in_background`,\s+under `timeout`/, waiting)
+    assert_match(/without it, the run\s+itself goes `run_in_background`,\s+under `timeout <seconds>` \(or `gtimeout`\), at most 2 h/, waiting)
     assert_match(/not the detached run's own wait/, waiting)
+    assert_match(/Takt stops a job at\s+its own `--timeout`/, waiting)
     assert_match(/starts detached\s+and is waited on in the background/, waiting)
-    assert_match(/One blocking\s+command that ends with the run, not a poll/, waiting)
+    assert_match(/One blocking\s+command\s+that\s+ends\s+with\s+the\s+run, not a poll/, waiting)
   end
 
   def test_lfg_points_at_the_rule_where_it_waits
@@ -61,7 +62,7 @@ class WaitTest < Minitest::Test
     validation = phase(lfg, "Phase 6.5: Fable validation by rigor")
     assert_match(NOTIFIER, validation)
     assert_match(/otherwise spawn it in the\s+foreground/, validation)
-    assert_match(/Neither running and no answer: spawn it again/, validation)
+    assert_match(/If it is neither running nor has answered, spawn it again/, validation)
 
     finish = phase(lfg, "Phase 8: Finish the PR")
     assert_match(%r{Phase 8.*?/flow:finish-prs` Phase 3}m, finish)
@@ -125,6 +126,8 @@ class WaitTest < Minitest::Test
     architect = File.read(File.expand_path("../plugins/rails-app/skills/architect/SKILL.md", __dir__), encoding: "UTF-8")
 
     assert_match(%r{as in `/flow:lfg` 6\.5}, architect)
+    assert_match(/run no tests, builds or servers in the worktree/, architect)
+    assert_match(NOTIFIER, architect)
   end
 
   def test_the_readme_names_the_rules_and_their_test
