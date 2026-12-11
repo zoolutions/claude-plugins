@@ -128,6 +128,7 @@ class WaitTest < Minitest::Test
     assert_match(%r{as in `/flow:lfg` 6\.5}, architect)
     assert_match(/run no tests, builds or servers in the worktree/, architect)
     assert_match(NOTIFIER, architect)
+    assert_match(/usage or rate limit on it stops the run,\s+never another model/, architect)
   end
 
   def test_the_readme_names_the_rules_and_their_test
