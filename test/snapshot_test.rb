@@ -435,6 +435,43 @@ class SnapshotTest < Minitest::Test
     assert_match(/\AValidator mode: full — no validated snapshot/, FlowSnapshot.render(check))
   end
 
+  # --- a stacked branch (#54) -------------------------------------------------
+
+  # Checked against its parent's branch, a stacked branch's own fix is a delta.
+  # Once the parent squash-merges, the PR is retargeted to main and main is
+  # merged in: the next check is full once, and the one after is a delta again.
+  def test_a_stacked_branch_retargeted_after_its_parent_merged_is_full_once
+    configure_rigor
+    git("switch", "-q", "-c", "parent", "main")
+    write("app/parent.rb", "parent\n")
+    commit("parent")
+    git("update-ref", "refs/remotes/origin/parent", "HEAD")
+    git("switch", "-q", "-c", "child")
+    write("app/child.rb", "seen\n")
+    commit("child")
+    record
+    write("app/child.rb", "fixed\n")
+    commit("child fix")
+
+    assert_equal "delta", FlowSnapshot.check(root: @dir, base: "origin/parent").mode
+
+    git("switch", "-q", "main")
+    git("merge", "-q", "--squash", "parent")
+    commit("parent squashed")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "-q", "child")
+    git("merge", "-q", "--no-edit", "main")
+    retargeted = check
+
+    assert_equal "full", retargeted.mode
+    assert_match(/base was merged in/, retargeted.reason)
+
+    record
+    write("app/child.rb", "fixed again\n")
+
+    assert_equal "delta", check.mode
+  end
+
   # --- the command line -------------------------------------------------------
 
   def test_cli_record_then_check

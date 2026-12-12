@@ -83,7 +83,7 @@ class ValidatorTest < Minitest::Test
       text = File.read(File.expand_path("../plugins/flow/skills/#{skill}/SKILL.md", __dir__))
 
       assert_match(/snapshot\.rb record --tier </, text, skill)
-      assert_match(/snapshot\.rb check --base origin\/main --tier <[^>]+> --labels </, text, skill)
+      assert_match(/snapshot\.rb check --base (<review base>|origin\/<base>) --tier <[^>]+> --labels </, text, skill)
     end
   end
 

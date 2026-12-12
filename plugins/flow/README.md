@@ -150,6 +150,11 @@ The rules:
 - The configuration comes from the base, so a change never chooses its own gate. `--base` reads
   AGENTS.md and the rigor file at `git merge-base <base> HEAD`; `--since <sha>` reads them at that
   sha. `--files -` (planning, no diff yet) and an explicit `--config <path>` read the working tree.
+- A branch stacked on another open PR's branch passes that branch as `--base` (`/flow:lfg` Phase 0
+  → review base; `/flow:finish-prs` reads it from the PR), so neither the tier nor the snapshot
+  check reads the parent's commits; a branch cut from the default branch passes
+  `origin/<default branch>`. A stacked branch's gate is its parent's configuration, the one it
+  merges on top of.
 - A change to the gate is critical, with a `config` reason: one that touches the base's rigor file,
   adds or removes a `**Rigor:**` line in AGENTS.md, or leaves a Workflow Rigor line that names
   another file or none (say, after renaming the heading above it).

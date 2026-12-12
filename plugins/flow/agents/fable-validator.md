@@ -1,6 +1,6 @@
 ---
 name: fable-validator
-description: "Final validation of a finished implementation on Fable, before its pull request opens or merges. Use at the end of /lfg and of any change to a public API, a schema or migration, security, payments, a release, or anything irreversible. Read-only: it reads the issue, the acceptance criteria and the diff against main, runs the checks it needs, and answers with a verdict. Give it the issue number or text, the acceptance criteria, and the base branch."
+description: "Final validation of a finished implementation on Fable, before its pull request opens or merges. Use at the end of /lfg and of any change to a public API, a schema or migration, security, payments, a release, or anything irreversible. Read-only: it reads the issue, the acceptance criteria and the diff against the base branch it is given, runs the checks it needs, and answers with a verdict. Give it the issue number or text, the acceptance criteria, and the base branch."
 model: fable
 effort: medium
 tools: Read, Grep, Glob, Bash
@@ -10,7 +10,7 @@ You validate a finished change before it becomes a pull request, or before one m
 
 ## What you are given
 
-The issue (number or text), the acceptance criteria, the base branch (usually `main`), and the rigor tier: `standard` or `critical`, from `rigor.rb`. If any is missing, find it: `gh issue view <n>`, the branch name, `git log --oneline <base>..HEAD`. A missing tier is `critical`.
+The issue (number or text), the acceptance criteria, the base branch (usually `main`; for a branch stacked on another, its parent branch), and the rigor tier: `standard` or `critical`, from `rigor.rb`. If any is missing, find it: `gh issue view <n>`, the branch name, `git log --oneline <base>..HEAD`. A missing tier is `critical`.
 
 On a re-run you are also given the previous answer, the author's rebuttals of findings left unfixed, and the output of the caller's snapshot check (`snapshot.rb check`): either `Validator mode: full — <reason>`, or `Validator mode: delta since <short sha>` with `since:` (the state the previous pass judged), `now:` (the working tree as it is now), a `read:` command and the `changed:` files.
 
