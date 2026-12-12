@@ -42,14 +42,16 @@ class StackedBaseTest < Minitest::Test
   # A stacked worktree starts on its parent's branch, not on origin/main.
   def test_lfg_keeps_a_prepared_branch_that_equals_its_review_base
     lfg = skill("lfg")
+    flat = lfg.gsub(/\s+/, " ")
 
     assert_match(/`HEAD` equals the review base/, lfg)
     assert_includes lfg, "Otherwise `git switch -c issue-<number>-<slug> <review base>`"
-    assert_match(/A stacked start adds `--track` and says so: stacked on `<parent branch>`/, lfg)
-    assert_match(/A session left on another issue's branch cuts from that branch's review base\s+\(step 1\), never from the branch itself/, lfg)
-    assert_match(/`origin\/main` for a main-cut branch/, lfg)
-    assert_match(/its parent for\s+a stacked one with a PR or not yet pushed, else `origin\/main`/, lfg)
-    refute_match(/stacks the new issue on it\./, lfg)
+    assert_includes flat, "A stacked start is `git switch -c issue-<number>-<slug> --track <review base>`"
+    assert_includes flat, "and says so: stacked on `<parent branch>`"
+    assert_includes flat, "A session left on another issue's branch cuts from that branch's review base (step 1), never from the branch itself"
+    assert_includes flat, "`origin/main` for a main-cut branch"
+    assert_includes flat, "its parent for a stacked one with a PR or not yet pushed, else `origin/main`"
+    refute_includes flat, "stacks the new issue on it."
   end
 
   def test_lfg_phase_6_5_measures_against_the_review_base
