@@ -227,7 +227,8 @@ Not the JSON, or a `merged` the PR does not confirm → `needs-user` with that r
   **parked for its merge**: open, its base is `main` or an open PR's head branch (never a dead base,
   parked `base is <base>, not main`), and `/flow:finish-prs` 2d's default-mode gates and its gate 6
   hold, checked on GitHub here and never read from the reason, so only a human's merge or approval
-  is missing. A dependent whose only unmet prerequisite is such a PR starts
+  is missing (for a stacked parent, also its own parent's merge: each level parks `stacked on <base>`
+  and unwinds one merge at a time). A dependent whose only unmet prerequisite is such a PR starts
   **stacked** on its branch (1.1); one with any other unmet prerequisite stays blocked. A resumed run
   finds the same state: the parent's `/flow:finish-prs` parks it again, and this check runs again.
 - **upstream** entries: Phase 1.4.

@@ -228,8 +228,8 @@ Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr 
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
 `Rigor:` and `Validator:` lines. A branch that was stacked (a `Base:` line now, or one before its
 parent landed) pushes with `git push -u origin HEAD`, because its upstream is still the parent's
-branch. It opens its PR with `--base <the `Base:` line's branch>`, and with no `--base` without the
-line; a stacked PR merges after its parent (`/flow:finish-prs` 2e). The issue this run
+branch. It opens its PR with `--base <the `Base:` line's branch>` (without `origin/`), and with no
+`--base` without the line; a stacked PR merges after its parent (`/flow:finish-prs` 2e). The issue this run
 implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
 for other issues it touches. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
