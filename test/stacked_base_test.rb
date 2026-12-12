@@ -46,7 +46,9 @@ class StackedBaseTest < Minitest::Test
     assert_match(/`HEAD` equals the review base/, lfg)
     assert_includes lfg, "Otherwise `git switch -c issue-<number>-<slug> <review base>`"
     assert_match(/A stacked start adds `--track` and says so: stacked on `<parent branch>`/, lfg)
-    assert_match(/a\s+session left on another issue's stacked branch stacks the new issue on that branch's parent,\s+never on the branch itself/, lfg)
+    assert_match(/A session left on another issue's branch cuts from that branch's review base\s+\(step 1\), never from the branch itself/, lfg)
+    assert_match(/`origin\/main` for a main-cut branch/, lfg)
+    assert_match(/its parent for\s+a stacked one with a PR or not yet pushed, else `origin\/main`/, lfg)
     refute_match(/stacks the new issue on it\./, lfg)
   end
 
