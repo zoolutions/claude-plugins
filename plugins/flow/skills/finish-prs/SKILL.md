@@ -55,11 +55,14 @@ Never touch `main` directly.
 
 **The PR's base**, `<base>` below: `gh pr view <PR> --json baseRefName --jq .baseRefName`, read
 afresh each round. It is `main` for a PR on the default branch, so every command reads as it always
-has. A **stacked** PR's base is its parent's branch: it is synced, classified and validated against
-`origin/<base>`, so the parent's commits are never read as its own. A stacked PR whose parent's PR
-has merged (no open PR has `<base>` as its head, a merged one has) but still targets that branch,
-because the host retargets only when the merged branch is deleted: `gh pr edit <PR> --base main`
-first.
+has. Every PR is synced, classified and validated against `origin/<base>`, so a parent's commits are
+never read as its own. For a base other than `main`, `gh pr list --head <base> --state all --json
+number,state,baseRefName,mergedAt`: the PR is **stacked** when an open PR has `<base>` as its head
+(its parent). None open, and the latest merged one has `mergedAt` later than this PR's `createdAt`:
+the parent landed while the branch was kept (the host retargets only when it is deleted).
+`gh pr edit <PR> --base <that PR's baseRefName>`, then re-save the body (`gh pr edit <PR>
+--body-file <its body>`) so the host links its `Closes #N`, which it ignores off the default branch.
+Any other base (a release branch) is an ordinary PR on it.
 
 ### 2a. Sync with the base — merge, never rebase
 
@@ -230,7 +233,7 @@ re-read gate 2 before merging or reporting merge-ready.
     protection alone. Never `--auto` (it waits only for required checks). Judge a merge by `gh pr view <PR> --json state,mergeCommit`, never by gh's exit code
     (inside a worktree gh may fail to switch the local branch after a successful merge).
 - **Default:** report ✅ merge-ready with the URL and a one-line "what's in it", then wait (Phase 3).
-- **A stacked PR** (its base is not `main`) is never merged here: merging would land it in its
+- **A stacked PR** is never merged here: merging would land it in its
   parent's branch. Once gates 1–3 and 6 hold, `automerge` parks it (2f) with
   `stacked on <base>: merges after #<the parent's PR>`; the default mode reports it merge-ready after
   its parent. A run after the parent merged retargets it (Phase 2) and finishes it.

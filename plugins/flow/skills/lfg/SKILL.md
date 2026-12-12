@@ -21,9 +21,10 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `origin/<branch>`, resolved once: the PR's base when a PR exists
    (`gh pr view <PR> --json baseRefName --jq .baseRefName`); else HEAD's upstream
    (`git rev-parse --abbrev-ref --symbolic-full-name @{u}`) when it is `origin/<x>` and `<x>` is not
-   the current branch's name: the parent's branch a **stacked** branch was cut from; else `origin/main`.
+   the current branch's name (the branch the work was cut from); else `origin/main`.
    A branch cut from `main` gets `origin/main`, so every command below reads as it
-   always has. A stacked branch also fetches its parent's branch (`git fetch origin <parent branch>`).
+   always has. A branch is **stacked** when its review base is not `origin/main`: it was cut from
+   another open PR's branch, its parent. It also fetches that branch (`git fetch origin <parent branch>`).
 2. **Already prepared?** An orchestrator (`/flow:follow-through`) may have created the branch in a
    worktree, stacked or not. Keep it, and say so, only when all hold: `git branch --show-current` is
    `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals the review base.
@@ -138,6 +139,12 @@ on in the background (`/flow:finish-prs` Phase 3), never in the foreground until
 
 ## Phase 6.5: Fable validation by rigor
 
+**A stacked branch whose parent landed.** Here and again before Phase 7's push, a stacked branch
+looks up its parent's PR (`gh pr list --head <parent branch> --state all --json number,state`). Its
+parent's PR merged meanwhile (none open, one merged): drop the `Base:` line,
+`git fetch origin main && git merge origin/main`, and run this phase from the top as a branch cut from
+`main`. Closed unmerged: ask, or park under an orchestrator.
+
 **The tier.** Run
 `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base <review base> --summary --labels <the issue's labels, comma-separated>`.
 It prints `Rigor: <tier> — <why>`. The tier is the highest that any changed path, added-line
@@ -234,7 +241,7 @@ them.
 
 ## Phase 8: Finish the PR — never merge
 
-Run `/flow:finish-prs <PR>` (Skill tool) in its default mode: merge main in, then rounds of conflicts →
+Run `/flow:finish-prs <PR>` (Skill tool) in its default mode: merge its base in, then rounds of conflicts →
 CI → every review thread (the review bot's included), waiting on CI and the bot between rounds, until
 merge-ready. Every finding is fixed or answered in its round. `/flow:lfg` never merges: the user does.
 Only an orchestrator's brief (`/flow:follow-through`) runs this phase as

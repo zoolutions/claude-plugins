@@ -85,12 +85,8 @@ class StackedBaseTest < Minitest::Test
   def test_finish_prs_never_merges_a_stacked_pr
     finish = skill("finish-prs")
 
-    assert_match(/\*\*A stacked PR\*\* \(its base is not `main`\) is never merged here/, finish)
+    assert_match(/\*\*A stacked PR\*\* is never merged here/, finish)
     assert_includes finish, "`stacked on <base>: merges after #<the parent's PR>`"
-  end
-
-  def test_finish_prs_retargets_a_pr_whose_parent_merged
-    assert_includes skill("finish-prs"), "`gh pr edit <PR> --base main`"
   end
 
   def test_finish_prs_says_the_retarget_costs_one_full_pass
@@ -123,9 +119,55 @@ class StackedBaseTest < Minitest::Test
     assert_includes follow, "git log <review base>..HEAD"
   end
 
-  def test_follow_through_resume_counts_commits_ahead_of_the_review_base
-    refute_match(/commits ahead of `origin\/main`/, skill("follow-through"))
-  end
+def test_follow_through_resume_counts_commits_ahead_of_the_review_base
+  follow = skill("follow-through")
+
+  refute_match(/commits ahead of `origin\/main`/, follow)
+  assert_includes follow, "commits ahead of its review base"
+  assert_match(/worktree with nothing ahead of its review base is stale/, follow)
+end
+
+# GitHub links `Closes #N` only on a PR based on the default branch, so a
+# resumed run finds a stacked child's PR by its head branch.
+def test_follow_through_finds_a_stacked_pr_by_its_head_branch
+  follow = skill("follow-through")
+
+  assert_includes follow, %q{select(.baseRefName != "main") | select(.headRefName | startswith("issue-<N>-"))}
+end
+
+# --- what "stacked" means, and a parent that merges mid-run ---------------
+
+def test_lfg_defines_stacked_as_a_review_base_other_than_main
+  assert_match(/A branch is \*\*stacked\*\* when its review base is not `origin\/main`/, skill("lfg"))
+end
+
+def test_lfg_drops_the_stack_when_the_parent_merged_before_the_pr
+  lfg = skill("lfg")
+
+  assert_match(/parent's PR merged meanwhile/i, lfg)
+  assert_match(/drop the `Base:` line/, lfg)
+end
+
+def test_lfg_phase_8_merges_the_base_in
+  lfg = skill("lfg")
+
+  assert_match(/default mode: merge its base in/, lfg)
+  refute_match(/default mode: merge main in/, lfg)
+end
+
+# A long-lived branch that was once a PR head is not a parent: only a PR
+# merged after this one opened is, and the child moves to that PR's base.
+def test_finish_prs_retargets_only_after_a_parent_that_merged_after_it_opened
+  finish = skill("finish-prs")
+
+  assert_match(/`mergedAt` later than this PR's `createdAt`/, finish)
+  assert_includes finish, "`gh pr edit <PR> --base <that PR's baseRefName>`"
+  assert_match(/re-save the body/, finish)
+end
+
+def test_finish_prs_calls_a_pr_stacked_only_while_its_parent_is_open
+  assert_match(/\*\*stacked\*\* when an open PR has `<base>` as its head/, skill("finish-prs"))
+end
 
   # --- flow:fable-validator ---------------------------------------------------
 

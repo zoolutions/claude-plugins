@@ -63,7 +63,7 @@ First match wins:
 | Found | Status | Runs |
 |---|---|---|
 | issue closed | `done` | nothing |
-| an open PR closes it | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
+| an open PR closes it, or a stacked PR (below) is on its branch | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
 | worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of its review base (`/flow:lfg` Phase 0) or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0's branch steps, rebuild Phases 1–3, continue Phase 4), then finish |
 | none | `todo` | the full run |
 
@@ -73,7 +73,14 @@ Open PRs closing an issue (GitHub's own reading of `Closes #N`, so `#54` never m
 gh pr list --state open --limit 100 --json number,headRefName,closingIssuesReferences --jq '.[] | select(any(.closingIssuesReferences[]; .number == <N>)) | {number, headRefName}'
 ```
 
-A `follow-<N>` worktree with nothing ahead is stale: undo its Workflow → Worktree setup,
+GitHub links `Closes #N` only on a PR based on the default branch, so a stacked PR (1.1) is found by
+its head branch:
+
+```bash
+gh pr list --state open --limit 100 --json number,headRefName,baseRefName --jq '.[] | select(.baseRefName != "main") | select(.headRefName | startswith("issue-<N>-")) | {number, headRefName}'
+```
+
+A `follow-<N>` worktree with nothing ahead of its review base is stale: undo its Workflow → Worktree setup,
 `git worktree remove` (no `--force`), `git branch -D`, count it `todo`. If git refuses over
 uncommitted changes, it is `resume-worktree`. A dry run removes nothing (`todo (stale worktree?)`).
 
