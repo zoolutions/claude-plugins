@@ -31,7 +31,9 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
 3. Otherwise `git switch -c issue-<number>-<slug> <review base>` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
    A stacked start adds `--track` and says so: stacked on `<parent branch>`, whose PR this one
-   merges after; a session left on another issue's branch stacks the new issue on it.
+   merges after. A session left on another issue's main-cut branch cuts from `origin/main`, and a
+   session left on another issue's stacked branch stacks the new issue on that branch's parent,
+   never on the branch itself.
 4. **Start the clock.** `printf 'Started: %s (#%s)\n\n## Log\n\n## Problems\n' "$(date -u +%FT%TZ)" <n>` is the start
    of `implementation-notes.md` at the repo root (never committed; `(#<n>)` left out without an
    issue). When step 3 created the branch, any `implementation-notes.md` already there is a leftover
