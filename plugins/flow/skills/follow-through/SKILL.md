@@ -127,7 +127,8 @@ spawn checks afresh) and report the busy machine (Phase 2). Any other exit (`ok`
   (a leftover `issue-<N>-*` branch with nothing ahead and no worktree: `git branch -D` it first)
   (slug: title, lowercase kebab-case, ≤ 5 words, ASCII).
 - `todo`, **stacked** (1.3): `git fetch origin <parent branch>` and
-  `git worktree add .claude/worktrees/follow-<N> --track -b issue-<N>-<slug> origin/<parent branch>`.
+  `git worktree add .claude/worktrees/follow-<N> --track -b issue-<N>-<slug> origin/<parent branch>`,
+  after the same leftover `issue-<N>-*` branch rule as above.
   `--track` makes the parent's branch the review base `/flow:lfg` Phase 0 resolves, so its tier,
   snapshot and validator read only this issue's commits, and its PR targets that branch.
 - `resume-worktree`: use it as it is; a branch without one gets

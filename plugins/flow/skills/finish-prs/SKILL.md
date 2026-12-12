@@ -53,8 +53,8 @@ Never touch `main` directly.
 
 ## Phase 2: Per-PR loop
 
-**The PR's base**, `<base>` below: `gh pr view <PR> --json baseRefName --jq .baseRefName`, read
-afresh each round. It is `main` for a PR on the default branch, so every command reads as it always
+**The PR's base**, `<base>` below: its `baseRefName` from `gh pr view <PR> --json baseRefName,createdAt`,
+read afresh each round. It is `main` for a PR on the default branch, so every command reads as it always
 has. Every PR is synced, classified and validated against `origin/<base>`, so a parent's commits are
 never read as its own. For a base other than `main`, `gh pr list --head <base> --state all --json
 number,state,baseRefName,mergedAt`: the PR is **stacked** when an open PR has `<base>` as its head

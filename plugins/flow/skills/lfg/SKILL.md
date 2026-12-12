@@ -28,7 +28,7 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
 2. **Already prepared?** An orchestrator (`/flow:follow-through`) may have created the branch in a
    worktree, stacked or not. Keep it, and say so, only when all hold: `git branch --show-current` is
    `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals the review base.
-3. Otherwise `git switch -c issue-<number>-<slug> origin/main` (`feature/<slug>` without an issue).
+3. Otherwise `git switch -c issue-<number>-<slug> <review base>` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
 4. **Start the clock.** `printf 'Started: %s (#%s)\n\n## Log\n\n## Problems\n' "$(date -u +%FT%TZ)" <n>` is the start
    of `implementation-notes.md` at the repo root (never committed; `(#<n>)` left out without an

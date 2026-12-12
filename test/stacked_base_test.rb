@@ -41,7 +41,10 @@ class StackedBaseTest < Minitest::Test
 
   # A stacked worktree starts on its parent's branch, not on origin/main.
   def test_lfg_keeps_a_prepared_branch_that_equals_its_review_base
-    assert_match(/`HEAD` equals the review base/, skill("lfg"))
+    lfg = skill("lfg")
+
+    assert_match(/`HEAD` equals the review base/, lfg)
+    assert_includes lfg, "Otherwise `git switch -c issue-<number>-<slug> <review base>`"
   end
 
   def test_lfg_phase_6_5_measures_against_the_review_base
@@ -66,7 +69,7 @@ class StackedBaseTest < Minitest::Test
   def test_finish_prs_reads_the_base_from_the_pr_each_round
     finish = skill("finish-prs")
 
-    assert_includes finish, "gh pr view <PR> --json baseRefName --jq .baseRefName"
+    assert_includes finish, "gh pr view <PR> --json baseRefName,createdAt"
     assert_match(/read\s+afresh each round/, finish)
   end
 
@@ -109,6 +112,7 @@ class StackedBaseTest < Minitest::Test
     assert_includes follow, "**parked for its merge**"
     assert_includes follow,
                     "`git worktree add .claude/worktrees/follow-<N> --track -b issue-<N>-<slug> origin/<parent branch>`"
+    assert_includes follow, "after the same leftover `issue-<N>-*` branch rule as above"
     assert_match(/only unmet prerequisite is such a PR starts\s+\*\*stacked\*\*/, follow)
     assert_match(/its base is `main` or an open PR's head branch/, follow)
     assert_match(/for a stacked parent, also its own parent's merge/, follow)
@@ -183,5 +187,7 @@ class StackedBaseTest < Minitest::Test
 
     assert_includes description, "the diff against the base branch it is given"
     refute_includes description, "the diff against main"
+    assert_includes text, %q{git diff "origin/$base...HEAD"}
+    refute_match(/git diff "?origin\/main\.\.\.HEAD/, text)
   end
 end
