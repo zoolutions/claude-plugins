@@ -45,6 +45,7 @@ class StackedBaseTest < Minitest::Test
 
     assert_match(/`HEAD` equals the review base/, lfg)
     assert_includes lfg, "Otherwise `git switch -c issue-<number>-<slug> <review base>`"
+    assert_match(/A stacked start adds `--track` and says so: stacked on `<parent branch>`/, lfg)
   end
 
   def test_lfg_phase_6_5_measures_against_the_review_base
