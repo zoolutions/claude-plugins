@@ -335,6 +335,22 @@ class RigorTest < Minitest::Test
     assert_empty config_reasons(result)
   end
 
+  # --- a stacked branch is measured against its parent's branch (#54) --------
+
+  def test_a_stacked_branch_measured_against_its_parent_sees_only_its_own_commits
+    configure
+    git("switch", "-q", "-c", "parent", "origin/main")
+    write("app/services/payments/charge.rb", "class Charge; def call; end; end\n")
+    commit("parent")
+    git("update-ref", "refs/remotes/origin/parent", "HEAD")
+    git("switch", "-q", "-c", "child")
+    write("docs/guide.md", "child\n")
+    commit("child")
+
+    assert_equal "light", FlowRigor.classify(root: @dir, base: "origin/parent").tier
+    assert_equal "critical", classify.tier
+  end
+
   # --- path rules ------------------------------------------------------------
 
   def test_an_empty_change_is_the_default

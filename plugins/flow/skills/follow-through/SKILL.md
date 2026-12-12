@@ -64,7 +64,7 @@ First match wins:
 |---|---|---|
 | issue closed | `done` | nothing |
 | an open PR closes it | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
-| worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of `origin/main` or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0's branch steps, rebuild Phases 1–3, continue Phase 4), then finish |
+| worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of its review base (`/flow:lfg` Phase 0) or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0's branch steps, rebuild Phases 1–3, continue Phase 4), then finish |
 | none | `todo` | the full run |
 
 Open PRs closing an issue (GitHub's own reading of `Closes #N`, so `#54` never matches `#544`):
@@ -119,6 +119,10 @@ spawn checks afresh) and report the busy machine (Phase 2). Any other exit (`ok`
   `git worktree add .claude/worktrees/follow-<N> -b issue-<N>-<slug> origin/main`
   (a leftover `issue-<N>-*` branch with nothing ahead and no worktree: `git branch -D` it first)
   (slug: title, lowercase kebab-case, ≤ 5 words, ASCII).
+- `todo`, **stacked** (1.3): `git fetch origin <parent branch>` and
+  `git worktree add .claude/worktrees/follow-<N> --track -b issue-<N>-<slug> origin/<parent branch>`.
+  `--track` makes the parent's branch the review base `/flow:lfg` Phase 0 resolves, so its tier,
+  snapshot and validator read only this issue's commits, and its PR targets that branch.
 - `resume-worktree`: use it as it is; a branch without one gets
   `git worktree add .claude/worktrees/follow-<N> <branch>`.
 - `resume-pr`: the existing `follow-<N>` if it is on the PR's branch. Checked out anywhere else (the
@@ -140,7 +144,7 @@ You are running issue #<N> of a /flow:follow-through run, unattended. Nobody wil
 Issue: #<N> — <title>
 Estimate: <the issue's ## Estimate rows as written, one line, or "none": the latest comment whose table parses, else the body>
 Main working directory: <absolute repo root>
-Your worktree: <absolute repo root>/.claude/worktrees/follow-<N> (branch <branch>)
+Your worktree: <absolute repo root>/.claude/worktrees/follow-<N> (branch <branch>)<stacked>
 Start: <lfg | lfg-resume | finish-prs #<PR>>
 
 Work only inside your worktree: cd into it in every Bash call, or use absolute paths. Never touch the
@@ -148,7 +152,7 @@ main working directory, main, or another issue's worktree. AGENTS.md → Workflo
 what isolates your worktree (databases, ports, a dev server); respect it.
 
 1. Start = lfg: run /flow:lfg <N> (Skill tool). The branch is prepared; its Phase 0 keeps it.
-   Start = lfg-resume: the branch has this issue's work (git log origin/main..HEAD, git status). Run
+   Start = lfg-resume: the branch has this issue's work (git log <review base>..HEAD, git status). Run
    /flow:lfg <N> but skip Phase 0's branch steps (keep its clock and budget); rebuild the criteria and plan in Phases 1-3, continue Phase 4 where
    the work stops; never redo committed work.
    Start = finish-prs: go to step 3.
@@ -194,6 +198,9 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    when none. From Phase 7 on the body holds every problem, a stale notes file's included.
 ```
 
+`<stacked>` is empty, or for a stacked start (1.1) `, stacked on <parent branch> (PR #<parent PR>),
+which your PR targets`. `<review base>` is `origin/main`, or `origin/<parent branch>` when stacked.
+
 Wait for completion notifications; never poll an agent or GitHub.
 
 ### 1.3 Book each result
@@ -209,7 +216,12 @@ Not the JSON, or a `merged` the PR does not confirm → `needs-user` with that r
   not: `gh issue close <umbrella> -R <its owner/repo> --comment "<#N → #pr per child>"`, with the
   repository 0.2 resolved for it. Task completed.
 - **needs-user**: leave worktree and PR; task gets the reason. Every issue depending on it, directly
-  or transitively, is `blocked by parked #<N>` and never starts.
+  or transitively, is `blocked by parked #<N>` and never starts, unless its PR is
+  **parked for its merge**: open, with `/flow:finish-prs` 2d's default-mode gates and its gate 6 holding, checked on
+  GitHub here and never read from the reason, so only a human's merge or approval is missing. A
+  dependent whose only unmet prerequisite is such a PR starts
+  **stacked** on its branch (1.1); one with any other unmet prerequisite stays blocked. A resumed run
+  finds the same state: the parent's `/flow:finish-prs` parks it again, and this check runs again.
 - **upstream** entries: Phase 1.4.
 
 Then fill the freed slot (Phase 1), until nothing is runnable.

@@ -17,10 +17,16 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
 
 ## Phase 0: Branch
 
-1. `git fetch origin main`
+1. `git fetch origin main`. **The review base** is what this change is measured against, as
+   `origin/<branch>`, resolved once: the PR's base when a PR exists
+   (`gh pr view <PR> --json baseRefName --jq .baseRefName`); else HEAD's upstream
+   (`git rev-parse --abbrev-ref --symbolic-full-name @{u}`) when it is `origin/<x>` and `<x>` is not
+   the current branch's name: the parent's branch a **stacked** branch was cut from; else `origin/main`.
+   A branch cut from `main` gets `origin/main`, so every command below reads as it
+   always has. A stacked branch also fetches its parent's branch (`git fetch origin <parent branch>`).
 2. **Already prepared?** An orchestrator (`/flow:follow-through`) may have created the branch in a
-   worktree. Keep it, and say so, only when all hold: `git branch --show-current` is
-   `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals `origin/main`.
+   worktree, stacked or not. Keep it, and say so, only when all hold: `git branch --show-current` is
+   `issue-<number>-…` for this issue, `git status --porcelain` is empty, `HEAD` equals the review base.
 3. Otherwise `git switch -c issue-<number>-<slug> origin/main` (`feature/<slug>` without an issue).
    Works in a worktree too, where `git checkout main` fails.
 4. **Start the clock.** `printf 'Started: %s (#%s)\n\n## Log\n\n## Problems\n' "$(date -u +%FT%TZ)" <n>` is the start
@@ -29,7 +35,10 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    of another attempt: replace it, problems and all. On a branch that already had this issue's work
    (step 2, or a resume), keep the file: one without a stamp gets one prepended, a file missing
    `## Log` or `## Problems` gets the missing heading, `## Problems` last, and a stamp naming
-   another issue is rewritten to this one, keeping its time.
+   another issue is rewritten to this one, keeping its time. A stacked branch adds
+   `Base: <review base>` under the stamp (kept on a resume). Phases 6.5 and 7 read the review base
+   from that line, because Phase 7's push changes the upstream; a missing line
+   means `origin/main`.
 5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max <x>` when
    Workflow → Agents sets `max load <x>× cores`), now and before each heavy step: the full suite
    run locally, a system or browser test run, `flow:fable-validator`. `busy` (load more than that
@@ -130,7 +139,7 @@ on in the background (`/flow:finish-prs` Phase 3), never in the foreground until
 ## Phase 6.5: Fable validation by rigor
 
 **The tier.** Run
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base origin/main --summary --labels <the issue's labels, comma-separated>`.
+`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base <review base> --summary --labels <the issue's labels, comma-separated>`.
 It prints `Rigor: <tier> — <why>`. The tier is the highest that any changed path, added-line
 signal or label reaches in the rigor file that Workflow → Rigor names, both read at the merge base,
 so a change never chooses its own gate. A change that touches that rigor file, adds or removes a
@@ -156,8 +165,8 @@ the delta.
 | **critical** | The full loop. BLOCK or PASS WITH NOTES → fix every blocker and note (failing test first) and run it again. A factually wrong note gets a one-line rebuttal in the PR body. Nothing is accepted as a risk or deferred. |
 
 **Running it, standard and critical.**
-- Spawn `flow:fable-validator` with the issue, the acceptance criteria, the base branch and the
-  tier.
+- Spawn `flow:fable-validator` with the issue, the acceptance criteria, the base branch (the review
+  base without `origin/`) and the tier.
 - **While the validator runs,** run no tests, builds or servers in this worktree: they share its test
   database and built assets. Never end a turn waiting on it unless a background task that notifies
   on completion is running (the validator as a background agent); otherwise spawn it in the
@@ -172,7 +181,7 @@ the delta.
 - **Every run after the first** reads only the delta. Before each check, run the tier command again
   (a fix can add a critical signal): the tier in force is the higher of it and the tier so far, and
   the validator gets it. A tier lowered with `--why` stays lowered while the command prints no higher than the
-  tier it was lowered from. After the last edit, immediately before the spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
+  tier it was lowered from. After the last edit, immediately before the spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base <review base> --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
   and give the validator its output verbatim, the previous answer whole and your rebuttals (a
   disputed finding with no code change can only be withdrawn if the validator sees why). When the
   snapshot cannot stand for what was read (the tier rose, the base was merged in, a rigor-critical
@@ -208,7 +217,9 @@ about 2,000 characters of prose, 5 lines a section, one line per check, deviatio
 
 Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create` with the labels
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
-`Rigor:` and `Validator:` lines. The issue this run
+`Rigor:` and `Validator:` lines. A stacked branch (a `Base:` line) pushes with
+`git push -u origin HEAD`, because its upstream is still the parent's branch, and opens its PR with
+`--base <parent branch>`, which it merges after (`/flow:finish-prs` 2e). The issue this run
 implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
 for other issues it touches. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its

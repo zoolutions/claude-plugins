@@ -53,13 +53,21 @@ Never touch `main` directly.
 
 ## Phase 2: Per-PR loop
 
-### 2a. Sync with main — merge, never rebase
+**The PR's base**, `<base>` below: `gh pr view <PR> --json baseRefName --jq .baseRefName`, read
+afresh each round. It is `main` for a PR on the default branch, so every command reads as it always
+has. A **stacked** PR's base is its parent's branch: it is synced, classified and validated against
+`origin/<base>`, so the parent's commits are never read as its own. A stacked PR whose parent's PR
+has merged (no open PR has `<base>` as its head, a merged one has) but still targets that branch,
+because the host retargets only when the merged branch is deleted: `gh pr edit <PR> --base main`
+first.
+
+### 2a. Sync with the base — merge, never rebase
 
 ```bash
-git fetch origin main --quiet && git merge origin/main
+git fetch origin <base> --quiet && git merge origin/<base>
 ```
 
-A rebase needs a force-push, which orphans the review bot's inline comments and rewrites a shared
+Merging `main` into a stacked PR would put main's commits in its diff against the parent. A rebase needs a force-push, which orphans the review bot's inline comments and rewrites a shared
 branch. The PR is squashed on merge anyway. "Already up to date" → 2c.
 
 Conflicts: resolve by Workflow → Conflicts first, then semantically (read both sides, keep both
@@ -101,10 +109,11 @@ not `CHANGES_REQUESTED`; zero unresolved threads (gate 3). The review bot's chec
 checks, so its review of the head has posted; a new comment from it is an open thread.
 
 **`automerge` mode:** all of these, cheapest first. `reviewDecision` is ignored (bots never feed it).
+A stacked PR needs only gates 1–3 and 6: 2e parks it instead of merging.
 
 1. **Mergeable.** `gh pr view <PR> --json mergeable --jq .mergeable` is `MERGEABLE`. `UNKNOWN` →
-   `git fetch origin main`, then `git fetch origin pull/<PR>/head` (its own command, so `FETCH_HEAD`
-   is the PR head), then `git merge-tree --write-tree --name-only origin/main FETCH_HEAD`. `CONFLICTING` → 2a.
+   `git fetch origin <base>`, then `git fetch origin pull/<PR>/head` (its own command, so `FETCH_HEAD`
+   is the PR head), then `git merge-tree --write-tree --name-only origin/<base> FETCH_HEAD`. `CONFLICTING` → 2a.
 2. **Checks green.** Every bucket `pass` or `skipping` — stricter than any ruleset on purpose. Trust
    the JSON, not a condensed view (`rtk` files `SKIPPED` under "Failed"). Anything else → 2c.
 3. **No open thread, from any author.**
@@ -144,7 +153,7 @@ Still not `APPROVED` → park: `cubic did not approve <short sha>`. One trigger 
 ### 2e. Hand off
 
 **The tier.** Classify again:
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base origin/main --summary --labels <the PR's labels, comma-separated>`.
+`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base origin/<base> --summary --labels <the PR's labels, comma-separated>`.
 
 The tier only rises within a PR. Take the higher of this tier and the one on the PR body's `Rigor:`
 line, and rewrite the line when the tier rose. A line that says `lowered from <tier>: <reason>`
@@ -167,8 +176,9 @@ keeps its lower tier only while the new tier is no higher than the one it was lo
 - There is no `Validator:` line, for any reason: the tier rose from light, the PR predates tiers,
   or someone opened it by hand.
 
-**What runs.** Run `flow:fable-validator` on `git diff origin/main...HEAD`, with the PR's linked
-issue, the acceptance criteria from the PR body and the tier, as follows:
+**What runs.** Run `flow:fable-validator` on `git diff origin/<base>...HEAD`, with the PR's linked
+issue, the acceptance criteria from the PR body and the tier (a stacked PR also names its base
+branch, `<base>`), as follows:
 
 | Tier | When the validator runs | On its answer |
 |---|---|---|
@@ -186,10 +196,12 @@ After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` lin
 **Delta re-runs, as in `/flow:lfg` 6.5.** After each answer, before the first edit it causes, run
 `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. Every later
 run in this invocation gets the output of
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/main --tier <the tier in force> --labels <the PR's labels, comma-separated; "" for none>`,
+`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/<base> --tier <the tier in force> --labels <the PR's labels, comma-separated; "" for none>`,
 run after the last edit, and the previous answer whole and your rebuttals. A tier that rose since
 the last run makes the check print full. The first run of an invocation is full: it has no previous answer, and a merge
-of main since the snapshot makes the check print full anyway.
+of main since the snapshot makes the check print full anyway. When the parent merges and the PR is
+retargeted to `main`, `<base>` becomes `main`: the first check after 2a merges main in
+prints `full — the base was merged in since the snapshot` once, and later checks are delta again.
 
 A re-run after a BLOCK is always due, on standard too, including after a BLOCK you rebutted
 without a code change. The once-per-invocation limit counts only
@@ -218,6 +230,10 @@ re-read gate 2 before merging or reporting merge-ready.
     protection alone. Never `--auto` (it waits only for required checks). Judge a merge by `gh pr view <PR> --json state,mergeCommit`, never by gh's exit code
     (inside a worktree gh may fail to switch the local branch after a successful merge).
 - **Default:** report ✅ merge-ready with the URL and a one-line "what's in it", then wait (Phase 3).
+- **A stacked PR** (its base is not `main`) is never merged here: merging would land it in its
+  parent's branch. Once gates 1–3 and 6 hold, `automerge` parks it (2f) with
+  `stacked on <base>: merges after #<the parent's PR>`; the default mode reports it merge-ready after
+  its parent. A run after the parent merged retargets it (Phase 2) and finishes it.
 
 ### 2f. Park
 
