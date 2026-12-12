@@ -57,7 +57,8 @@ class StackedBaseTest < Minitest::Test
     lfg = skill("lfg")
 
     assert_includes lfg, "`git push -u origin HEAD`"
-    assert_includes lfg, "`--base <parent branch>`"
+    assert_match(/opens its PR with `--base <the `Base:` line's branch>`, and with no `--base` without the\s+line/, lfg)
+    refute_includes lfg, "`--base <parent branch>`"
   end
 
   # --- /flow:finish-prs ----------------------------------------------------
@@ -109,6 +110,7 @@ class StackedBaseTest < Minitest::Test
     assert_includes follow,
                     "`git worktree add .claude/worktrees/follow-<N> --track -b issue-<N>-<slug> origin/<parent branch>`"
     assert_match(/only unmet prerequisite is such a PR starts\s+\*\*stacked\*\*/, follow)
+    assert_match(/its base is `main` or an open PR's head branch/, follow)
   end
 
   # The brief names the base only when stacked, so a default brief is unchanged.
@@ -134,6 +136,7 @@ class StackedBaseTest < Minitest::Test
     follow = skill("follow-through")
 
     assert_includes follow, %q{select(.headRefName | startswith("issue-<N>-"))}
+    refute_includes follow, %q{select(.baseRefName != "main")}
   end
 
   # --- what "stacked" means, and a parent that merges mid-run ---------------

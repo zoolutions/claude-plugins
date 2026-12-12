@@ -226,9 +226,10 @@ about 2,000 characters of prose, 5 lines a section, one line per check, deviatio
 
 Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create` with the labels
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
-`Rigor:` and `Validator:` lines. A stacked branch (a `Base:` line, or one whose parent landed) pushes with
-`git push -u origin HEAD`, because its upstream is still the parent's branch, and opens its PR with
-`--base <parent branch>`, which it merges after (`/flow:finish-prs` 2e). The issue this run
+`Rigor:` and `Validator:` lines. A branch that was stacked (a `Base:` line now, or one before its
+parent landed) pushes with `git push -u origin HEAD`, because its upstream is still the parent's
+branch. It opens its PR with `--base <the `Base:` line's branch>`, and with no `--base` without the
+line; a stacked PR merges after its parent (`/flow:finish-prs` 2e). The issue this run
 implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
 for other issues it touches. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its

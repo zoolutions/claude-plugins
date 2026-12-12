@@ -224,8 +224,10 @@ Not the JSON, or a `merged` the PR does not confirm → `needs-user` with that r
   repository 0.2 resolved for it. Task completed.
 - **needs-user**: leave worktree and PR; task gets the reason. Every issue depending on it, directly
   or transitively, is `blocked by parked #<N>` and never starts, unless its PR is
-  **parked for its merge**: open, with `/flow:finish-prs` 2d's default-mode gates and its gate 6 holding, checked on
-  GitHub here and never read from the reason, so only a human's merge or approval is missing. A
+  **parked for its merge**: open, its base is `main` or an open PR's head branch (never a dead base,
+  parked `base is <base>, not main`), and `/flow:finish-prs` 2d's default-mode gates and its gate 6
+  hold, checked on GitHub here and never read from the reason, so only a human's merge or approval
+  is missing. A
   dependent whose only unmet prerequisite is such a PR starts
   **stacked** on its branch (1.1); one with any other unmet prerequisite stays blocked. A resumed run
   finds the same state: the parent's `/flow:finish-prs` parks it again, and this check runs again.
