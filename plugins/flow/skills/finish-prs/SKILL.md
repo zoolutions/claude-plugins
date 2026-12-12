@@ -176,6 +176,10 @@ issue, the acceptance criteria from the PR body and the tier, as follows:
 | **standard** | When code changed, at most once per `/flow:finish-prs` invocation; a re-run after a BLOCK is not counted (below). | BLOCK → fix every blocker (failing test first) and back to 2c. PASS WITH NOTES → fix or rebut each note; after fixing, append `, notes addressed at <short sha>` to the `Validator:` line. **No re-run.** |
 | **critical** | Whenever code changed. | BLOCK or PASS WITH NOTES → fix every blocker and note (failing test first for code) and back to 2c. A factually wrong note gets a one-line rebuttal in the PR body. |
 
+While the validator runs, run no tests, builds or servers in the PR's worktree; spawn it in the
+foreground or as a background agent, never ending a turn on it otherwise (Phase 3). A usage or rate limit on it is a blocker (2f), never a reason for another model
+(`/flow:lfg` 6.5).
+
 After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` line into the PR body,
 `<mode>` from the answer's `Mode:` line.
 
@@ -227,6 +231,16 @@ Leave the PR and its worktree. Next PR.
 
 **Every wait ends on its own.**
 
+- Never end a turn waiting on a check, a job or an agent unless a background task that notifies on
+  completion is running (a background agent, a `run_in_background` command): nothing else wakes a
+  spawned agent. Otherwise wait in the foreground, as below. `ScheduleWakeup` and the default
+  mode's handover to the user are not such waits.
+- A run that may outlast the Bash cap (600000 ms: a full suite, a slow directory) starts detached
+  and is waited on in the background. Under Takt: `takt run --detach …` prints the job's id, then
+  `takt wait <id>` with `run_in_background`, which notifies when the job exits (Takt stops a job at
+  its own `--timeout`, 1 h by default); without it, the run itself goes `run_in_background`,
+  under `timeout <seconds>` (or `gtimeout`), at most 2 h. One blocking command that ends with the
+  run, not a poll.
 - A foreground wait carries a Bash timeout (at most 600000) and is re-run; never a background
   polling loop. Claude Code refuses a bare `sleep` of a minute or more, so a poll is a counted
   loop (no `timeout` needed, which stock macOS lacks):
@@ -236,8 +250,8 @@ Leave the PR and its worktree. Next PR.
 - Its exit condition covers every terminal state: merged, closed, the check or review finished
   either way. Never one exact value that can stop being reachable (a head SHA, a review newer than
   a timestamp): a squash merge or a force-push makes it unreachable forever.
-- Never an `until …; do sleep …; done` with `run_in_background`. A background command that waits
-  runs under `timeout <seconds>` (or `gtimeout`), at most 2 h.
+- Never an `until …; do sleep …; done` with `run_in_background`. Any other background command that
+  waits (not the detached run's own wait) runs under `timeout <seconds>` (or `gtimeout`), at most 2 h.
 
 **CI and the review bot.** With `ScheduleWakeup` (an interactive session): wake after 300 s, re-check
 2d — never a busy sleep. Without it (a spawned agent): `gh pr checks <PR> --watch --fail-fast` in the

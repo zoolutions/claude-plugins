@@ -73,7 +73,8 @@ boundary), every error path, every branch the change adds.
    the full suite. Else the full suite is CI's. Otherwise (no CI line, or CI does not run the full
    suite), run the full suite (Workflow → Specs). Either way judged by its exit status — a load
    error can print "0 failures" while running nothing. Read the skip count: a skipped test did not
-   run.
+   run. A run that may outlast the Bash cap starts detached and is waited on in the background
+   (`/flow:finish-prs` Phase 3).
 2. Workflow → Verify, all of it.
 3. Coverage: the bar `AGENTS.md` states; with none, every branch the change adds is exercised.
 

@@ -124,6 +124,8 @@ All of Workflow → Verify, and the local gate of `/flow:tdd` → Done: the test
 (Workflow → Specs → changed, else each changed file's tests) when CI runs the full suite, else the
 full suite. **Verified** means: the request is met, every acceptance criterion holds and a test
 proves it, the fix is at the root cause, and no defect found along the way is left to a follow-up.
+A run that may outlast the Bash cap (a full suite, a slow directory) starts detached and is waited
+on in the background (`/flow:finish-prs` Phase 3), never in the foreground until the cap cancels it.
 
 ## Phase 6.5: Fable validation by rigor
 
@@ -156,6 +158,12 @@ the delta.
 **Running it, standard and critical.**
 - Spawn `flow:fable-validator` with the issue, the acceptance criteria, the base branch and the
   tier.
+- **While the validator runs,** run no tests, builds or servers in this worktree: they share its test
+  database and built assets. Never end a turn waiting on it unless a background task that notifies
+  on completion is running (the validator as a background agent); otherwise spawn it in the
+  foreground. If it is neither running nor has answered, spawn it again.
+- A usage or rate limit on `flow:fable-validator` stops the run, or parks it under an orchestrator,
+  logged as `rate-limit`: never another model in its place, never a skipped pass.
 - **Snapshot each answer.** The moment an answer arrives, before the first edit it causes, run
   `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. It records
   the working tree the validator judged, untracked files included, under
@@ -222,6 +230,9 @@ Only an orchestrator's brief (`/flow:follow-through`) runs this phase as
 `/flow:finish-prs <PR> automerge`. A blocker outside the repository ends the phase: name it and what
 removes it. Between rounds, the budget line runs with `--review <rounds so far>`. A problem met after
 the PR opened goes to `## Problems` and to the body's `### Harness problems` (replacing `None.`).
+Every wait here follows `/flow:finish-prs` Phase 3: never end a turn waiting on CI, the bot or a
+run unless a background task that notifies on completion is running, or `ScheduleWakeup` will wake
+you (an interactive session).
 
 ## Phase 9: Close-out
 

@@ -54,6 +54,11 @@ class ValidatorTest < Minitest::Test
     end
   end
 
+  # Process items are listed in step 4 of "What you do"; step 3 is the criteria.
+  def test_not_verified_points_at_the_process_items_step
+    assert_includes File.read(AGENT, encoding: "UTF-8"), "every process or contract item you noticed (step 4)"
+  end
+
   def test_a_delta_answer_carries_the_earlier_not_verified_items
     assert_match(/repeats every earlier \*\*Not verified\*\* item that still stands/, File.read(AGENT))
   end
