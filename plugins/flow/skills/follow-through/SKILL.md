@@ -63,7 +63,7 @@ First match wins:
 | Found | Status | Runs |
 |---|---|---|
 | issue closed | `done` | nothing |
-| an open PR closes it, or a stacked PR (below) is on its branch | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
+| an open PR closes it, or one is open on its branch (below) | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
 | worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of its review base (`/flow:lfg` Phase 0) or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0's branch steps, rebuild Phases 1–3, continue Phase 4), then finish |
 | none | `todo` | the full run |
 
@@ -77,7 +77,7 @@ GitHub links `Closes #N` only on a PR based on the default branch, so a stacked 
 its head branch:
 
 ```bash
-gh pr list --state open --limit 100 --json number,headRefName,baseRefName --jq '.[] | select(.baseRefName != "main") | select(.headRefName | startswith("issue-<N>-")) | {number, headRefName}'
+gh pr list --state open --limit 100 --json number,headRefName --jq '.[] | select(.headRefName | startswith("issue-<N>-")) | {number, headRefName}'
 ```
 
 A `follow-<N>` worktree with nothing ahead of its review base is stale: undo its Workflow → Worktree setup,

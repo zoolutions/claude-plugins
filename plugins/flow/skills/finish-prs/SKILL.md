@@ -62,7 +62,7 @@ number,state,baseRefName,mergedAt`: the PR is **stacked** when an open PR has `<
 the parent landed while the branch was kept (the host retargets only when it is deleted).
 `gh pr edit <PR> --base <that PR's baseRefName>`, then re-save the body (`gh pr edit <PR>
 --body-file <its body>`) so the host links its `Closes #N`, which it ignores off the default branch.
-Any other base (a release branch) is an ordinary PR on it.
+Any other base (a release branch, a parent closed unmerged) is synced with as it is, and 2e parks the PR.
 
 ### 2a. Sync with the base — merge, never rebase
 
@@ -112,7 +112,7 @@ not `CHANGES_REQUESTED`; zero unresolved threads (gate 3). The review bot's chec
 checks, so its review of the head has posted; a new comment from it is an open thread.
 
 **`automerge` mode:** all of these, cheapest first. `reviewDecision` is ignored (bots never feed it).
-A stacked PR needs only gates 1–3 and 6: 2e parks it instead of merging.
+A PR whose base is not `main` needs only gates 1–3 and 6: 2e parks it instead of merging.
 
 1. **Mergeable.** `gh pr view <PR> --json mergeable --jq .mergeable` is `MERGEABLE`. `UNKNOWN` →
    `git fetch origin <base>`, then `git fetch origin pull/<PR>/head` (its own command, so `FETCH_HEAD`
@@ -233,10 +233,11 @@ re-read gate 2 before merging or reporting merge-ready.
     protection alone. Never `--auto` (it waits only for required checks). Judge a merge by `gh pr view <PR> --json state,mergeCommit`, never by gh's exit code
     (inside a worktree gh may fail to switch the local branch after a successful merge).
 - **Default:** report ✅ merge-ready with the URL and a one-line "what's in it", then wait (Phase 3).
-- **A stacked PR** is never merged here: merging would land it in its
-  parent's branch. Once gates 1–3 and 6 hold, `automerge` parks it (2f) with
-  `stacked on <base>: merges after #<the parent's PR>`; the default mode reports it merge-ready after
-  its parent. A run after the parent merged retargets it (Phase 2) and finishes it.
+- **A PR whose base is not `main`** is never merged here: merging would land it in that branch, a
+  parent's or a dead one. Once gates 1–3 and 6 hold, `automerge` parks it (2f): a stacked PR with
+  `stacked on <base>: merges after #<the parent's PR>`, any other with `base is <base>, not main`;
+  the default mode reports it merge-ready on that base. A run after the parent merged retargets it
+  (Phase 2) and finishes it.
 
 ### 2f. Park
 

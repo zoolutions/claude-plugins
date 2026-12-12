@@ -140,10 +140,12 @@ on in the background (`/flow:finish-prs` Phase 3), never in the foreground until
 ## Phase 6.5: Fable validation by rigor
 
 **A stacked branch whose parent landed.** Here and again before Phase 7's push, a stacked branch
-looks up its parent's PR (`gh pr list --head <parent branch> --state all --json number,state`). Its
-parent's PR merged meanwhile (none open, one merged): drop the `Base:` line,
-`git fetch origin main && git merge origin/main`, and run this phase from the top as a branch cut from
-`main`. Closed unmerged: ask, or park under an orchestrator.
+looks up its parent's PR
+(`gh pr list --head <parent branch> --state all --json number,state,baseRefName,mergedAt`). Its
+parent's PR merged after the `Started:` stamp (none open): replace the `Base:` line with that PR's base
+(`origin/<its baseRefName>`; no line when that is `main`), fetch and merge it, and run this phase
+from the top against it. The branch still pushes with `git push -u origin HEAD`, because its upstream
+is still the parent's branch. Closed unmerged: ask, or park under an orchestrator.
 
 **The tier.** Run
 `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base <review base> --summary --labels <the issue's labels, comma-separated>`.
@@ -224,7 +226,7 @@ about 2,000 characters of prose, 5 lines a section, one line per check, deviatio
 
 Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create` with the labels
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
-`Rigor:` and `Validator:` lines. A stacked branch (a `Base:` line) pushes with
+`Rigor:` and `Validator:` lines. A stacked branch (a `Base:` line, or one whose parent landed) pushes with
 `git push -u origin HEAD`, because its upstream is still the parent's branch, and opens its PR with
 `--base <parent branch>`, which it merges after (`/flow:finish-prs` 2e). The issue this run
 implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
