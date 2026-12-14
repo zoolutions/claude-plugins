@@ -214,9 +214,9 @@ module FlowLoad
     reasons << "memory pressure critical" if pressure == CRITICAL
     reasons << "memory pressure #{number(psi)} over #{number(PSI_LIMIT)}" if psi && psi > PSI_LIMIT
 
-    memory_known = mem || pressure || psi
+    # A pressure reading alone is no memory figure: it only ever adds a reason.
     verdict = if !reasons.empty? then "busy (#{reasons.join(', ')})"
-              elsif cpu || memory_known then "ok"
+              elsif cpu || mem then "ok"
               else "unknown"
               end
     line = [cpu_text(cpu), mem_text(mem, pressure, psi), load_text(load, cores)].join(" · ")

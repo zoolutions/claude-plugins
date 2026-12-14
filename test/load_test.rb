@@ -122,6 +122,16 @@ class LoadTest < Minitest::Test
                  check(cpu: 41, mem: nil, pressure: 4, load: 6.0)
   end
 
+  # A pressure reading alone is no memory figure: below critical it gates
+  # nothing, so with no CPU either the verdict stays unknown.
+  def test_a_lone_pressure_reading_below_critical_is_unknown
+    assert_equal ["cpu unknown · mem unknown (warn) · load 3.2/12 — unknown", 0],
+                 check(cpu: nil, mem: nil, pressure: 2, load: 3.2)
+    assert_equal ["cpu unknown · mem unknown · load 3.2/12 — unknown", 0],
+                 check(cpu: nil, mem: nil, pressure: 1, psi: 0.0, load: 3.2)
+    assert_equal 3, check(cpu: nil, mem: nil, psi: 12.0).last
+  end
+
   def test_a_zero_psi_is_not_printed
     assert_equal "cpu 57% · mem 45% free · load 39.5/12 — ok", check(psi: 0.0).first
   end
@@ -240,6 +250,11 @@ class LoadTest < Minitest::Test
                             cpu_stat: ["usage_usec 0\n", "usage_usec 1500000\n"], cpu_max: "200000 100000\n")
       assert_in_delta 75.0, cpu
     end
+    Dir.mktmpdir do |dir|
+      cpu, = linux_cpu(dir, stat: ["cpu  100 0 100 700 100 0 0 0\n", "cpu  150 0 150 850 150 0 0 0\n"],
+                            cpu_stat: ["usage_usec 0\n", "usage_usec 200000\n"], cpu_max: "200000 100000\n")
+      assert_in_delta 33.33, cpu, 0.01
+    end
   end
 
   def test_linux_cpu_unreadable_is_nil
@@ -328,6 +343,14 @@ class LoadTest < Minitest::Test
       assert_in_delta 10.0, mem[:mem]
       assert_in_delta 14.2, mem[:psi]
       assert_nil mem[:pressure]
+    end
+    Dir.mktmpdir do |dir|
+      mem = linux_mem(dir, meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "100\n",
+                           memory_stat_path: "inactive_file 0\n",
+                           proc_pressure_path: "some avg10=14.20 avg60=0 avg300=0 total=1\n",
+                           cgroup_pressure_path: "some avg10=2.50 avg60=0 avg300=0 total=1\n")
+      assert_in_delta 25.0, mem[:mem]
+      assert_in_delta 14.2, mem[:psi]
     end
   end
 
