@@ -1,44 +1,407 @@
 # frozen_string_literal: true
 
-# ruby test/load_test.rb — the flow load check against a stubbed load average
-# and core count. Stdlib only, like the script.
+# ruby test/load_test.rb — the flow load check against stubbed CPU samples,
+# memory figures, a load average and a core count. Stdlib only, like the
+# script. Nothing here reads the live system or sleeps: the platform, the
+# paths, the command runner, the sleep and the clock are injected.
 require "minitest/autorun"
+require "fileutils"
 require "tmpdir"
 require_relative "../plugins/flow/skills/follow-through/load"
 
 class LoadTest < Minitest::Test
-  def check(load, cores: 12, max: FlowLoad::DEFAULT_MAX)
-    FlowLoad.check(load: load, cores: cores, max: max)
+  def check(cpu: 56.5, mem: 45.0, pressure: nil, psi: nil, load: 39.5, cores: 12, **thresholds)
+    FlowLoad.check(cpu: cpu, mem: mem, pressure: pressure, psi: psi, load: load, cores: cores, **thresholds)
   end
 
-  def test_ok_under_the_threshold
-    assert_equal ["load 2.4 / 12 cores (0.20×) — ok", 0], check(2.44)
+  def write(dir, name, text)
+    path = File.join(dir, name)
+    File.binwrite(path, text)
+    path
   end
 
-  def test_busy_over_the_threshold
-    assert_equal ["load 28.2 / 12 cores (2.35×) — busy", 3], check(28.2)
+  # A runner that answers each command from a table: a missing entry fails
+  # the command, as a missing tool or an unknown sysctl name does.
+  def runner(table)
+    ->(*command) { table[command.join(" ")] }
   end
 
-  def test_exactly_at_the_threshold_is_ok
-    assert_equal ["load 18.0 / 12 cores (1.50×) — ok", 0], check(18.0)
+  # --- check: the issue's example lines, exactly -----------------------------
+
+  def test_the_acceptance_line
+    assert_equal ["cpu 57% · mem 45% free · load 39.5/12 — ok", 0],
+                 FlowLoad.check(cpu: 56.5, mem: 45, pressure: 1, load: 39.5, cores: 12)
   end
 
-  def test_just_over_the_threshold_is_busy
-    assert_equal 3, check(18.1).last
+  def test_a_warn_level_is_reported_not_gated
+    assert_equal ["cpu 45% · mem 44% free (warn) · load 33.1/12 — ok", 0],
+                 check(cpu: 45, mem: 44, pressure: 2, load: 33.1)
   end
 
-  def test_a_custom_max_load
-    assert_equal ["load 28.2 / 12 cores (2.35×) — ok", 0], check(28.2, max: 2.5)
-    assert_equal 3, check(28.2, max: 2.0).last
+  def test_a_saturated_cpu_is_busy
+    assert_equal ["cpu 93% · mem 45% free · load 14.2/12 — busy (cpu over 85%)", 3],
+                 check(cpu: 93, load: 14.2)
   end
 
-  def test_unreadable_load_is_unknown_and_never_blocks
-    assert_equal ["load unknown / 12 cores — unknown", 0], check(nil)
+  def test_short_memory_is_busy
+    assert_equal ["cpu 41% · mem 12% free · load 6.0/12 — busy (memory under 20% free)", 3],
+                 check(cpu: 41, mem: 12, load: 6.0)
   end
 
-  def test_unknown_core_count_is_unknown
-    assert_equal ["load 2.4 / ? cores — unknown", 0], check(2.44, cores: nil)
+  def test_critical_pressure_is_busy
+    assert_equal ["cpu 41% · mem 31% free (critical) · load 6.0/12 — busy (memory pressure critical)", 3],
+                 check(cpu: 41, mem: 31, pressure: 4, load: 6.0)
   end
+
+  def test_psi_over_the_limit_is_busy
+    assert_equal ["cpu 41% · mem 38% free (psi 14.2) · load 6.0/12 — busy (memory pressure 14.2 over 10)", 3],
+                 check(cpu: 41, mem: 38, psi: 14.2, load: 6.0)
+  end
+
+  def test_both_reasons
+    assert_equal ["cpu 93% · mem 12% free · load 30.1/12 — busy (cpu over 85%, memory under 20% free)", 3],
+                 check(cpu: 93, mem: 12, load: 30.1)
+  end
+
+  def test_unknown_cpu_lets_memory_decide
+    assert_equal ["cpu unknown · mem 45% free · load 39.5/12 — ok", 0], check(cpu: nil)
+    assert_equal 3, check(cpu: nil, mem: 12).last
+  end
+
+  def test_unknown_memory_lets_cpu_decide
+    assert_equal ["cpu 93% · mem unknown · load 39.5/12 — busy (cpu over 85%)", 3], check(cpu: 93, mem: nil)
+    assert_equal 0, check(cpu: 41, mem: nil).last
+  end
+
+  def test_both_unknown_is_unknown_whatever_the_load
+    assert_equal ["cpu unknown · mem unknown · load 3.2/12 — unknown", 0], check(cpu: nil, mem: nil, load: 3.2)
+    assert_equal 0, check(cpu: nil, mem: nil, load: 400.0).last
+  end
+
+  # --- check: boundaries, rounding and the load average ----------------------
+
+  def test_exactly_at_a_threshold_is_ok_and_just_past_it_is_busy
+    assert_equal 0, check(cpu: 85.0).last
+    assert_equal 3, check(cpu: 85.01).last
+    assert_equal 0, check(mem: 20.0).last
+    assert_equal 3, check(mem: 19.99).last
+    assert_equal 0, check(psi: 10.0).last
+    assert_equal 3, check(psi: 10.01).last
+  end
+
+  def test_thresholds_compare_the_unrounded_value
+    line, code = check(cpu: 85.4)
+    assert_equal 3, code
+    assert_match(/\Acpu 85% /, line)
+  end
+
+  def test_custom_thresholds
+    assert_equal 0, check(cpu: 93, max_cpu: 95).last
+    assert_equal 3, check(cpu: 60, max_cpu: 50).last
+    assert_equal 3, check(mem: 30, min_mem: 35).last
+    assert_equal 0, check(mem: 12, min_mem: 10).last
+  end
+
+  def test_a_fractional_threshold_prints_as_given
+    assert_match(/busy \(cpu over 72\.5%\)\z/, check(cpu: 80, max_cpu: 72.5).first)
+    assert_match(/busy \(memory under 30\.5% free\)\z/, check(mem: 30, min_mem: 30.5).first)
+  end
+
+  def test_the_load_average_never_changes_the_exit
+    assert_equal 0, check(load: 0.1).last
+    assert_equal 0, check(load: 1_000.0).last
+    assert_equal 3, check(cpu: 99, load: 0.1).last
+  end
+
+  def test_an_unknown_load_or_core_count_prints_unknown
+    assert_match(/ · load unknown — ok\z/, check(load: nil).first)
+    assert_match(/ · load 39\.5\/\? — ok\z/, check(cores: nil).first)
+  end
+
+  def test_memory_free_unknown_with_critical_pressure_is_still_busy
+    assert_equal ["cpu 41% · mem unknown (critical) · load 6.0/12 — busy (memory pressure critical)", 3],
+                 check(cpu: 41, mem: nil, pressure: 4, load: 6.0)
+  end
+
+  # A pressure reading alone is no memory figure: below critical it gates
+  # nothing, so with no CPU either the verdict stays unknown.
+  def test_a_lone_pressure_reading_below_critical_is_unknown
+    assert_equal ["cpu unknown · mem unknown (warn) · load 3.2/12 — unknown", 0],
+                 check(cpu: nil, mem: nil, pressure: 2, load: 3.2)
+    assert_equal ["cpu unknown · mem unknown · load 3.2/12 — unknown", 0],
+                 check(cpu: nil, mem: nil, pressure: 1, psi: 0.0, load: 3.2)
+    assert_equal 3, check(cpu: nil, mem: nil, psi: 12.0).last
+  end
+
+  def test_a_zero_psi_is_not_printed
+    assert_equal "cpu 57% · mem 45% free · load 39.5/12 — ok", check(psi: 0.0).first
+  end
+
+  # --- the macOS CPU sample: iostat -n 0 -c 2 -w 1 ---------------------------
+
+  IOSTAT = <<~OUT
+          cpu    load average
+     us sy id   1m   5m   15m
+     21 14 66  44.18 39.95 38.76
+     40 50 11  44.18 39.95 38.76
+  OUT
+
+  def test_iostat_last_row_wins
+    assert_in_delta 89.0, FlowLoad.parse_iostat(IOSTAT)
+  end
+
+  # The first row is the average since boot, not a sample.
+  def test_iostat_one_row_is_no_sample
+    assert_nil FlowLoad.parse_iostat(IOSTAT.lines[0, 3].join)
+  end
+
+  def test_iostat_without_an_id_column
+    assert_nil FlowLoad.parse_iostat("     cpu\n us sy\n 21 14\n 40 50\n")
+  end
+
+  def test_iostat_garbage
+    assert_nil FlowLoad.parse_iostat("")
+    assert_nil FlowLoad.parse_iostat(nil)
+    assert_nil FlowLoad.parse_iostat("\xff\xfe".dup.force_encoding("UTF-8"))
+    assert_nil FlowLoad.parse_iostat(" us sy id\n 21 14 66\n 40 50 x\n")
+  end
+
+  def test_macos_cpu_reads_iostat_without_sleeping
+    slept = []
+    cpu = FlowLoad.read_cpu(platform: "arm64-darwin27", run: runner("iostat -n 0 -c 2 -w 1" => IOSTAT),
+                            sleep: ->(s) { slept << s })
+    assert_in_delta 89.0, cpu
+    assert_empty slept
+  end
+
+  def test_macos_cpu_with_a_failing_iostat_is_nil
+    assert_nil FlowLoad.read_cpu(platform: "arm64-darwin27", run: runner({}), sleep: ->(_) {})
+  end
+
+  # --- the Linux CPU sample: /proc/stat and the cgroup quota -----------------
+
+  def test_proc_stat_counts_iowait_as_idle
+    before = "cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 1 2 3\n"
+    after  = "cpu  150 0 150 850 150 0 0 0 0 0\ncpu0 1 2 3\n"
+    # Δtotal 300, Δ(idle + iowait) 200: one third busy.
+    assert_in_delta 33.33, FlowLoad.proc_stat_cpu(before, after), 0.01
+  end
+
+  def test_proc_stat_zero_delta_is_nil
+    line = "cpu  100 0 100 700 100 0 0 0\n"
+    assert_nil FlowLoad.proc_stat_cpu(line, line)
+  end
+
+  def test_proc_stat_short_or_bad_line_is_nil
+    assert_nil FlowLoad.proc_stat_cpu("cpu 1 2 3\n", "cpu 2 3 4\n")
+    assert_nil FlowLoad.proc_stat_cpu("intr 1 2 3 4 5 6 7 8\n", "intr 2 3 4 5 6 7 8 9\n")
+    assert_nil FlowLoad.proc_stat_cpu(nil, nil)
+  end
+
+  def test_quota_cpu_half_used
+    # 2-core quota, 1 s elapsed, 1 core-second used.
+    assert_in_delta 50.0, FlowLoad.quota_cpu("200000 100000\n", 0, 1_000_000, 1.0)
+  end
+
+  def test_quota_cpu_over_the_quota_caps_at_100
+    assert_in_delta 100.0, FlowLoad.quota_cpu("100000 100000\n", 0, 3_000_000, 1.0)
+  end
+
+  def test_quota_cpu_without_a_quota_is_nil
+    assert_nil FlowLoad.quota_cpu("max 100000\n", 0, 1_000_000, 1.0)
+    assert_nil FlowLoad.quota_cpu(nil, 0, 1_000_000, 1.0)
+    assert_nil FlowLoad.quota_cpu("200000 100000\n", nil, 1_000_000, 1.0)
+    assert_nil FlowLoad.quota_cpu("200000 100000\n", 0, 1_000_000, 0.0)
+  end
+
+  def test_usage_usec
+    assert_equal 1234, FlowLoad.usage_usec("usage_usec 1234\nuser_usec 1000\n")
+    assert_nil FlowLoad.usage_usec("user_usec 1000\n")
+    assert_nil FlowLoad.usage_usec(nil)
+  end
+
+  # Writes the "after" files inside the injected sleep, so one sample spans it.
+  # `levels`: the cgroup and its ancestors, innermost first, each with an
+  # optional `cpu_stat: [before, after]` and `cpu_max:`.
+  def linux_cpu(dir, stat:, cpu_stat: nil, cpu_max: nil, levels: [{ cpu_stat: cpu_stat, cpu_max: cpu_max }])
+    proc_stat = write(dir, "stat", stat.first)
+    cgroups = levels.each_index.map { |i| File.join(dir, "cg", *Array.new(levels.size - 1 - i, "child")) }
+    cgroups.each { |cg| FileUtils.mkdir_p(cg) }
+    levels.zip(cgroups).each do |level, cg|
+      File.write(File.join(cg, "cpu.stat"), level[:cpu_stat].first) if level[:cpu_stat]
+      File.write(File.join(cg, "cpu.max"), level[:cpu_max]) if level[:cpu_max]
+    end
+    clock = [10.0, 11.0]
+    slept = []
+    sleeper = lambda do |seconds|
+      slept << seconds
+      File.write(proc_stat, stat.last)
+      levels.zip(cgroups).each { |level, cg| File.write(File.join(cg, "cpu.stat"), level[:cpu_stat].last) if level[:cpu_stat] }
+    end
+    cpu = FlowLoad.read_cpu(platform: "x86_64-linux", sleep: sleeper, clock: -> { clock.shift },
+                            proc_stat_path: proc_stat, cgroups: cgroups)
+    [cpu, slept]
+  end
+
+  def test_linux_cpu_reads_a_quota_set_on_an_ancestor
+    Dir.mktmpdir do |dir|
+      cpu, = linux_cpu(dir, stat: ["cpu  100 0 100 700 100 0 0 0\n", "cpu  150 0 150 850 150 0 0 0\n"],
+                            levels: [{ cpu_stat: ["usage_usec 0\n", "usage_usec 100000\n"], cpu_max: "max 100000\n" },
+                                     { cpu_stat: ["usage_usec 0\n", "usage_usec 900000\n"], cpu_max: "100000 100000\n" },
+                                     {}])
+      assert_in_delta 90.0, cpu
+    end
+  end
+
+  def test_linux_cpu_host_only_sleeps_once
+    Dir.mktmpdir do |dir|
+      cpu, slept = linux_cpu(dir, stat: ["cpu  100 0 100 700 100 0 0 0\n", "cpu  150 0 150 850 150 0 0 0\n"])
+      assert_in_delta 33.33, cpu, 0.01
+      assert_equal [1], slept
+    end
+  end
+
+  def test_linux_cpu_takes_the_higher_of_host_and_quota
+    Dir.mktmpdir do |dir|
+      cpu, = linux_cpu(dir, stat: ["cpu  100 0 100 700 100 0 0 0\n", "cpu  150 0 150 850 150 0 0 0\n"],
+                            cpu_stat: ["usage_usec 0\n", "usage_usec 1500000\n"], cpu_max: "200000 100000\n")
+      assert_in_delta 75.0, cpu
+    end
+    Dir.mktmpdir do |dir|
+      cpu, = linux_cpu(dir, stat: ["cpu  100 0 100 700 100 0 0 0\n", "cpu  150 0 150 850 150 0 0 0\n"],
+                            cpu_stat: ["usage_usec 0\n", "usage_usec 200000\n"], cpu_max: "200000 100000\n")
+      assert_in_delta 33.33, cpu, 0.01
+    end
+  end
+
+  def test_linux_cpu_unreadable_is_nil
+    assert_nil FlowLoad.read_cpu(platform: "x86_64-linux", proc_stat_path: "/nonexistent/stat",
+                                 cgroups: ["/nonexistent/cg"], sleep: ->(_) { flunk "slept" }, clock: -> { 0.0 })
+  end
+
+  def test_an_unsupported_platform_reads_no_cpu_or_memory
+    assert_nil FlowLoad.read_cpu(platform: "x64-mingw32", sleep: ->(_) { flunk "slept" })
+    assert_equal({ mem: nil, pressure: nil, psi: nil }, FlowLoad.read_mem(platform: "x64-mingw32"))
+  end
+
+  # --- memory: macOS sysctl --------------------------------------------------
+
+  def macos_mem(level:, pressure:)
+    table = {}
+    table["sysctl -n kern.memorystatus_level"] = "#{level}\n" if level
+    table["sysctl -n kern.memorystatus_vm_pressure_level"] = "#{pressure}\n" if pressure
+    FlowLoad.read_mem(platform: "arm64-darwin27", run: runner(table))
+  end
+
+  def test_macos_memory_level_and_pressure
+    assert_equal({ mem: 45.0, pressure: 1, psi: nil }, macos_mem(level: 45, pressure: 1))
+    assert_equal({ mem: 45.0, pressure: 2, psi: nil }, macos_mem(level: 45, pressure: 2))
+    assert_equal({ mem: 45.0, pressure: 4, psi: nil }, macos_mem(level: 45, pressure: 4))
+  end
+
+  def test_macos_a_failing_sysctl_reads_nil_for_that_figure
+    assert_equal({ mem: nil, pressure: 4, psi: nil }, macos_mem(level: nil, pressure: 4))
+    assert_equal({ mem: 45.0, pressure: nil, psi: nil }, macos_mem(level: 45, pressure: nil))
+    assert_equal({ mem: nil, pressure: nil, psi: nil }, macos_mem(level: nil, pressure: nil))
+  end
+
+  def test_macos_garbage_sysctl_output_reads_nil
+    assert_equal({ mem: nil, pressure: nil, psi: nil }, macos_mem(level: "unknown oid", pressure: "x"))
+    assert_equal({ mem: nil, pressure: nil, psi: nil }, macos_mem(level: 140, pressure: 3))
+  end
+
+  # --- memory: Linux /proc/meminfo, the cgroup and PSI -----------------------
+
+  MEMINFO = "MemTotal:       16000000 kB\nMemFree:         1000000 kB\nMemAvailable:    4000000 kB\n"
+
+  def test_meminfo_available_share
+    assert_in_delta 25.0, FlowLoad.meminfo_free(MEMINFO)
+    assert_nil FlowLoad.meminfo_free("MemTotal: 16000000 kB\n")
+    assert_nil FlowLoad.meminfo_free("MemTotal: 0 kB\nMemAvailable: 0 kB\n")
+    assert_nil FlowLoad.meminfo_free(nil)
+  end
+
+  def test_cgroup_memory_share
+    # 1000 max, 700 current, 200 of it reclaimable page cache: 500 free of 1000.
+    assert_in_delta 50.0, FlowLoad.cgroup_free("1000\n", "700\n", "anon 500\ninactive_file 200\n")
+    assert_nil FlowLoad.cgroup_free("max\n", "700\n", "inactive_file 200\n")
+    assert_nil FlowLoad.cgroup_free("1000\n", nil, "inactive_file 200\n")
+    assert_nil FlowLoad.cgroup_free("1000\n", "700\n", "anon 500\n")
+    assert_nil FlowLoad.cgroup_free("garbage", "700\n", "inactive_file 200\n")
+  end
+
+  def test_cgroup_memory_share_stays_within_0_and_100
+    assert_in_delta 0.0, FlowLoad.cgroup_free("1000\n", "1500\n", "inactive_file 0\n")
+    assert_in_delta 100.0, FlowLoad.cgroup_free("1000\n", "100\n", "inactive_file 200\n")
+  end
+
+  def test_psi_some_avg10
+    assert_in_delta 14.2, FlowLoad.psi("some avg10=14.20 avg60=3.00 avg300=1.00 total=12345\nfull avg10=2.00 avg60=0.00 avg300=0.00 total=1\n")
+    assert_nil FlowLoad.psi("full avg10=2.00 avg60=0.00\n")
+    assert_nil FlowLoad.psi("some avg10=nope\n")
+    assert_nil FlowLoad.psi(nil)
+  end
+
+  CGROUP_FILES = { memory_max_path: "memory.max", memory_current_path: "memory.current",
+                   memory_stat_path: "memory.stat", cgroup_pressure_path: "memory.pressure" }.freeze
+
+  # `files`: /proc text by key, plus the cgroup's own files; `parent:` the same
+  # cgroup keys for its parent, which the process's cgroup sits under.
+  def linux_mem(dir, files, parent: {})
+    parent_dir = File.join(dir, "cg")
+    cgroup = File.join(parent_dir, "child")
+    FileUtils.mkdir_p(cgroup)
+    [[cgroup, files], [parent_dir, parent]].each do |cg, texts|
+      CGROUP_FILES.each { |key, name| write(cg, name, texts[key]) if texts.key?(key) }
+    end
+    proc_paths = { meminfo_path: "meminfo", proc_pressure_path: "proc.pressure" }
+    proc_paths = proc_paths.to_h { |key, name| [key, files.key?(key) ? write(dir, name, files[key]) : File.join(dir, name)] }
+    FlowLoad.read_mem(platform: "x86_64-linux", cgroups: [cgroup, parent_dir], **proc_paths)
+  end
+
+  def test_linux_memory_reads_a_limit_and_pressure_set_on_an_ancestor
+    Dir.mktmpdir do |dir|
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "max\n" },
+                      parent: { memory_max_path: "1000\n", memory_current_path: "950\n",
+                                memory_stat_path: "inactive_file 0\n",
+                                cgroup_pressure_path: "some avg10=12.00 avg60=0 avg300=0 total=1\n" })
+      assert_in_delta 5.0, mem[:mem]
+      assert_in_delta 12.0, mem[:psi]
+    end
+  end
+
+  def test_linux_memory_takes_the_lower_share_and_the_higher_psi
+    Dir.mktmpdir do |dir|
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "900\n",
+                           memory_stat_path: "inactive_file 0\n",
+                           proc_pressure_path: "some avg10=2.50 avg60=0 avg300=0 total=1\n",
+                           cgroup_pressure_path: "some avg10=14.20 avg60=0 avg300=0 total=1\n" })
+      assert_in_delta 10.0, mem[:mem]
+      assert_in_delta 14.2, mem[:psi]
+      assert_nil mem[:pressure]
+    end
+    Dir.mktmpdir do |dir|
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "100\n",
+                           memory_stat_path: "inactive_file 0\n",
+                           proc_pressure_path: "some avg10=14.20 avg60=0 avg300=0 total=1\n",
+                           cgroup_pressure_path: "some avg10=2.50 avg60=0 avg300=0 total=1\n" })
+      assert_in_delta 25.0, mem[:mem]
+      assert_in_delta 14.2, mem[:psi]
+    end
+  end
+
+  def test_linux_memory_with_missing_and_malformed_files
+    Dir.mktmpdir do |dir|
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "max\n",
+                           proc_pressure_path: "garbage", cgroup_pressure_path: "\xff\xfe" })
+      assert_equal({ mem: 25.0, pressure: nil, psi: nil }, mem)
+    end
+    Dir.mktmpdir do |dir|
+      assert_equal({ mem: nil, pressure: nil, psi: nil }, linux_mem(dir, {}))
+    end
+  end
+
+  # --- the load average and cores (unchanged) --------------------------------
 
   def test_parses_the_macos_sysctl_shape
     assert_in_delta 2.44, FlowLoad.parse("{ 2.44 9.86 15.56 }")
@@ -58,31 +421,7 @@ class LoadTest < Minitest::Test
 
   def test_odd_bytes_in_proc_loadavg_read_nil
     Dir.mktmpdir do |dir|
-      path = File.join(dir, "loadavg")
-      File.binwrite(path, "\xff\xfe\n")
-      assert_nil FlowLoad.read_load(platform: "x86_64-linux", proc_path: path)
-    end
-  end
-
-  def cpu_max(dir, text)
-    path = File.join(dir, "cpu.max")
-    File.write(path, text)
-    path
-  end
-
-  def test_a_cgroup_cpu_quota_lowers_the_core_count
-    Dir.mktmpdir do |dir|
-      assert_equal 2, FlowLoad.cores(nprocessors: 64, cpu_max_path: cpu_max(dir, "200000 100000\n"))
-      assert_equal 2, FlowLoad.cores(nprocessors: 64, cpu_max_path: cpu_max(dir, "150000 100000\n"))
-      assert_equal 4, FlowLoad.cores(nprocessors: 4, cpu_max_path: cpu_max(dir, "800000 100000\n"))
-    end
-  end
-
-  def test_no_cgroup_quota_keeps_the_core_count
-    Dir.mktmpdir do |dir|
-      assert_equal 12, FlowLoad.cores(nprocessors: 12, cpu_max_path: cpu_max(dir, "max 100000\n"))
-      assert_equal 12, FlowLoad.cores(nprocessors: 12, cpu_max_path: cpu_max(dir, "garbage"))
-      assert_equal 12, FlowLoad.cores(nprocessors: 12, cpu_max_path: File.join(dir, "missing"))
+      assert_nil FlowLoad.read_load(platform: "x86_64-linux", proc_path: write(dir, "loadavg", "\xff\xfe\n"))
     end
   end
 
@@ -92,11 +431,14 @@ class LoadTest < Minitest::Test
     assert_nil FlowLoad.parse("sysctl: unknown oid")
   end
 
+  def test_reads_the_load_through_the_runner_on_macos
+    assert_in_delta 2.44, FlowLoad.read_load(platform: "arm64-darwin27", run: runner("sysctl -n vm.loadavg" => "{ 2.44 9.86 15.56 }\n"))
+    assert_nil FlowLoad.read_load(platform: "arm64-darwin27", run: runner({}))
+  end
+
   def test_reads_a_proc_loadavg_file_on_linux
     Dir.mktmpdir do |dir|
-      path = File.join(dir, "loadavg")
-      File.write(path, "3.25 1.00 0.50 2/400 999\n")
-      assert_in_delta 3.25, FlowLoad.read_load(platform: "x86_64-linux", proc_path: path)
+      assert_in_delta 3.25, FlowLoad.read_load(platform: "x86_64-linux", proc_path: write(dir, "loadavg", "3.25 1.00 0.50 2/400 999\n"))
     end
   end
 
@@ -104,22 +446,118 @@ class LoadTest < Minitest::Test
     assert_nil FlowLoad.read_load(platform: "x86_64-linux", proc_path: "/nonexistent/loadavg")
   end
 
-  def test_an_unsupported_platform_reads_nil
+  def test_an_unsupported_platform_reads_no_load
     assert_nil FlowLoad.read_load(platform: "x64-mingw32")
   end
 
-  def test_max_option
-    assert_in_delta 2.0, FlowLoad.max_from(["--max", "2"])
-    assert_in_delta 2.5, FlowLoad.max_from(["--max=2.5"])
-    assert_output("", "") { assert_in_delta FlowLoad::DEFAULT_MAX, FlowLoad.max_from([]) }
+  # A cgroup directory holding one cpu.max.
+  def cpu_max(dir, name, text)
+    cg = File.join(dir, name)
+    FileUtils.mkdir_p(cg)
+    write(cg, "cpu.max", text)
+    cg
   end
 
-  def test_a_bad_max_warns_and_uses_the_default
-    ["nope", "0", "-1", "Infinity", nil].each do |bad|
-      argv = ["--max", bad].compact
-      assert_output("", /\Aload\.rb: ignoring --max .*; using 1\.5\n\z/) do
-        assert_in_delta FlowLoad::DEFAULT_MAX, FlowLoad.max_from(argv)
+  def test_a_cgroup_cpu_quota_lowers_the_core_count
+    Dir.mktmpdir do |dir|
+      assert_equal 2, FlowLoad.cores(nprocessors: 64, cgroups: [cpu_max(dir, "a", "200000 100000\n")])
+      assert_equal 2, FlowLoad.cores(nprocessors: 64, cgroups: [cpu_max(dir, "b", "150000 100000\n")])
+      assert_equal 4, FlowLoad.cores(nprocessors: 4, cgroups: [cpu_max(dir, "c", "800000 100000\n")])
+    end
+  end
+
+  def test_the_tightest_quota_on_any_ancestor_sets_the_core_count
+    Dir.mktmpdir do |dir|
+      cgroups = [cpu_max(dir, "child", "max 100000\n"), cpu_max(dir, "parent", "300000 100000\n"),
+                 cpu_max(dir, "root", "800000 100000\n")]
+      assert_equal 3, FlowLoad.cores(nprocessors: 64, cgroups: cgroups)
+    end
+  end
+
+  def test_no_cgroup_quota_keeps_the_core_count
+    Dir.mktmpdir do |dir|
+      assert_equal 12, FlowLoad.cores(nprocessors: 12, cgroups: [cpu_max(dir, "a", "max 100000\n")])
+      assert_equal 12, FlowLoad.cores(nprocessors: 12, cgroups: [cpu_max(dir, "b", "garbage")])
+      assert_equal 12, FlowLoad.cores(nprocessors: 12, cgroups: [File.join(dir, "missing")])
+    end
+  end
+
+  def test_the_process_cgroup_and_its_ancestors_innermost_first
+    assert_equal ["/cg/user.slice/session-1.scope", "/cg/user.slice", "/cg"],
+                 FlowLoad.cgroup_dirs("0::/user.slice/session-1.scope\n", root: "/cg")
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs("0::/\n", root: "/cg")
+  end
+
+  def test_no_cgroup_v2_line_or_an_escaping_path_reads_the_root_only
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs("12:memory:/docker/abc\n", root: "/cg")
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs(nil, root: "/cg")
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs("0::/../../host.slice\n", root: "/cg")
+  end
+
+  # --- flags -----------------------------------------------------------------
+
+  def test_defaults_without_flags
+    assert_output("", "") { assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options([])) }
+  end
+
+  def test_new_flags_in_both_forms
+    assert_output("", "") do
+      assert_equal({ max_cpu: 90.0, min_mem: 15.0 }, FlowLoad.options(["--max-cpu", "90", "--min-mem", "15"]))
+      assert_equal({ max_cpu: 72.5, min_mem: 0.0 }, FlowLoad.options(["--max-cpu=72.5", "--min-mem=0"]))
+      assert_equal({ max_cpu: 100.0, min_mem: 20.0 }, FlowLoad.options(["--max-cpu", "100"]))
+    end
+  end
+
+  def test_bad_values_warn_and_use_the_default
+    { "--max-cpu" => ["0", "-1", "100.5", "nope", "NaN", "Infinity"],
+      "--min-mem" => ["-1", "100", "nope", "NaN"] }.each do |flag, values|
+      values.each do |bad|
+        [[flag, bad], ["#{flag}=#{bad}"]].each do |argv|
+          assert_output("", /\Aload\.rb: ignoring #{flag} "#{Regexp.escape(bad)}" \(want a number in .+\); using \d+\n\z/) do
+            assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options(argv))
+          end
+        end
       end
+    end
+  end
+
+  def test_a_flag_without_a_value_warns
+    assert_output("", /\Aload\.rb: ignoring --max-cpu nil .*; using 85\n\z/) do
+      assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options(["--max-cpu"]))
+    end
+  end
+
+  RETIRED = "load.rb: --max no longer gates; the load average is reported only (see --max-cpu, --min-mem)\n"
+
+  def test_the_retired_max_warns_once_and_changes_nothing
+    [["--max", "2"], ["--max=2"], ["--max"], ["--max", "2", "--max=3"]].each do |argv|
+      assert_output("", RETIRED) { assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options(argv)) }
+    end
+  end
+
+  # The skills pass the Workflow fact's thresholds as the new flags, and no
+  # text still names the load average as a threshold.
+  def test_the_skills_and_readmes_name_the_new_fact
+    root = File.expand_path("..", __dir__)
+    flow = File.join(root, "plugins/flow")
+    fact = "busy over <p>% CPU"
+    %w[skills/follow-through/SKILL.md skills/lfg/SKILL.md].each do |path|
+      text = File.read(File.join(flow, path), encoding: "UTF-8")
+      assert_includes text, "`--max-cpu <p>`", path
+      assert_includes text, "`--min-mem <p>`", path
+      assert_includes text, "`#{fact}`", path
+      refute_match(/max load|--max <x>/, text, path)
+    end
+    readme = File.read(File.join(flow, "README.md"), encoding: "UTF-8")
+    assert_includes readme, "- **Agents:** at most <n> at once (missing: 3); #{fact} (missing: 85) or under <p>% memory free (missing: 20)"
+    assert_equal 1, readme.scan(/max load/).size, "only the sentence retiring the old fact"
+    assert_includes File.read(File.join(root, "README.md"), encoding: "UTF-8"), "`ruby test/load_test.rb`"
+  end
+
+  def test_the_new_flags_never_read_as_the_retired_one
+    assert_output("", "") { FlowLoad.options(["--max-cpu", "90", "--max-cpu=91"]) }
+    assert_output("", RETIRED) do
+      assert_equal({ max_cpu: 90.0, min_mem: 20.0 }, FlowLoad.options(["--max", "2", "--max-cpu", "90"]))
     end
   end
 end
