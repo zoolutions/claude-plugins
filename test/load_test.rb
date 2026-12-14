@@ -5,6 +5,7 @@
 # script. Nothing here reads the live system or sleeps: the platform, the
 # paths, the command runner, the sleep and the clock are injected.
 require "minitest/autorun"
+require "fileutils"
 require "tmpdir"
 require_relative "../plugins/flow/skills/follow-through/load"
 
@@ -220,20 +221,36 @@ class LoadTest < Minitest::Test
   end
 
   # Writes the "after" files inside the injected sleep, so one sample spans it.
-  def linux_cpu(dir, stat:, cpu_stat: nil, cpu_max: nil)
-    paths = { proc_stat_path: write(dir, "stat", stat.first),
-              cpu_stat_path: File.join(dir, "cpu.stat"), cpu_max_path: File.join(dir, "cpu.max") }
-    File.write(paths[:cpu_stat_path], cpu_stat.first) if cpu_stat
-    File.write(paths[:cpu_max_path], cpu_max) if cpu_max
+  # `levels`: the cgroup and its ancestors, innermost first, each with an
+  # optional `cpu_stat: [before, after]` and `cpu_max:`.
+  def linux_cpu(dir, stat:, cpu_stat: nil, cpu_max: nil, levels: [{ cpu_stat: cpu_stat, cpu_max: cpu_max }])
+    proc_stat = write(dir, "stat", stat.first)
+    cgroups = levels.each_index.map { |i| File.join(dir, "cg", *Array.new(levels.size - 1 - i, "child")) }
+    cgroups.each { |cg| FileUtils.mkdir_p(cg) }
+    levels.zip(cgroups).each do |level, cg|
+      File.write(File.join(cg, "cpu.stat"), level[:cpu_stat].first) if level[:cpu_stat]
+      File.write(File.join(cg, "cpu.max"), level[:cpu_max]) if level[:cpu_max]
+    end
     clock = [10.0, 11.0]
     slept = []
     sleeper = lambda do |seconds|
       slept << seconds
-      File.write(paths[:proc_stat_path], stat.last)
-      File.write(paths[:cpu_stat_path], cpu_stat.last) if cpu_stat
+      File.write(proc_stat, stat.last)
+      levels.zip(cgroups).each { |level, cg| File.write(File.join(cg, "cpu.stat"), level[:cpu_stat].last) if level[:cpu_stat] }
     end
-    cpu = FlowLoad.read_cpu(platform: "x86_64-linux", sleep: sleeper, clock: -> { clock.shift }, **paths)
+    cpu = FlowLoad.read_cpu(platform: "x86_64-linux", sleep: sleeper, clock: -> { clock.shift },
+                            proc_stat_path: proc_stat, cgroups: cgroups)
     [cpu, slept]
+  end
+
+  def test_linux_cpu_reads_a_quota_set_on_an_ancestor
+    Dir.mktmpdir do |dir|
+      cpu, = linux_cpu(dir, stat: ["cpu  100 0 100 700 100 0 0 0\n", "cpu  150 0 150 850 150 0 0 0\n"],
+                            levels: [{ cpu_stat: ["usage_usec 0\n", "usage_usec 100000\n"], cpu_max: "max 100000\n" },
+                                     { cpu_stat: ["usage_usec 0\n", "usage_usec 900000\n"], cpu_max: "100000 100000\n" },
+                                     {}])
+      assert_in_delta 90.0, cpu
+    end
   end
 
   def test_linux_cpu_host_only_sleeps_once
@@ -259,8 +276,7 @@ class LoadTest < Minitest::Test
 
   def test_linux_cpu_unreadable_is_nil
     assert_nil FlowLoad.read_cpu(platform: "x86_64-linux", proc_stat_path: "/nonexistent/stat",
-                                 cpu_stat_path: "/nonexistent/cpu.stat", cpu_max_path: "/nonexistent/cpu.max",
-                                 sleep: ->(_) {}, clock: -> { 0.0 })
+                                 cgroups: ["/nonexistent/cg"], sleep: ->(_) { flunk "slept" }, clock: -> { 0.0 })
   end
 
   def test_an_unsupported_platform_reads_no_cpu_or_memory
@@ -326,29 +342,49 @@ class LoadTest < Minitest::Test
     assert_nil FlowLoad.psi(nil)
   end
 
-  def linux_mem(dir, files)
-    paths = { meminfo_path: "meminfo", memory_max_path: "memory.max", memory_current_path: "memory.current",
-              memory_stat_path: "memory.stat", proc_pressure_path: "proc.pressure",
-              cgroup_pressure_path: "memory.pressure" }
-    paths = paths.to_h { |key, name| [key, files.key?(key) ? write(dir, name, files[key]) : File.join(dir, name)] }
-    FlowLoad.read_mem(platform: "x86_64-linux", **paths)
+  CGROUP_FILES = { memory_max_path: "memory.max", memory_current_path: "memory.current",
+                   memory_stat_path: "memory.stat", cgroup_pressure_path: "memory.pressure" }.freeze
+
+  # `files`: /proc text by key, plus the cgroup's own files; `parent:` the same
+  # cgroup keys for its parent, which the process's cgroup sits under.
+  def linux_mem(dir, files, parent: {})
+    parent_dir = File.join(dir, "cg")
+    cgroup = File.join(parent_dir, "child")
+    FileUtils.mkdir_p(cgroup)
+    [[cgroup, files], [parent_dir, parent]].each do |cg, texts|
+      CGROUP_FILES.each { |key, name| write(cg, name, texts[key]) if texts.key?(key) }
+    end
+    proc_paths = { meminfo_path: "meminfo", proc_pressure_path: "proc.pressure" }
+    proc_paths = proc_paths.to_h { |key, name| [key, files.key?(key) ? write(dir, name, files[key]) : File.join(dir, name)] }
+    FlowLoad.read_mem(platform: "x86_64-linux", cgroups: [cgroup, parent_dir], **proc_paths)
+  end
+
+  def test_linux_memory_reads_a_limit_and_pressure_set_on_an_ancestor
+    Dir.mktmpdir do |dir|
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "max\n" },
+                      parent: { memory_max_path: "1000\n", memory_current_path: "950\n",
+                                memory_stat_path: "inactive_file 0\n",
+                                cgroup_pressure_path: "some avg10=12.00 avg60=0 avg300=0 total=1\n" })
+      assert_in_delta 5.0, mem[:mem]
+      assert_in_delta 12.0, mem[:psi]
+    end
   end
 
   def test_linux_memory_takes_the_lower_share_and_the_higher_psi
     Dir.mktmpdir do |dir|
-      mem = linux_mem(dir, meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "900\n",
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "900\n",
                            memory_stat_path: "inactive_file 0\n",
                            proc_pressure_path: "some avg10=2.50 avg60=0 avg300=0 total=1\n",
-                           cgroup_pressure_path: "some avg10=14.20 avg60=0 avg300=0 total=1\n")
+                           cgroup_pressure_path: "some avg10=14.20 avg60=0 avg300=0 total=1\n" })
       assert_in_delta 10.0, mem[:mem]
       assert_in_delta 14.2, mem[:psi]
       assert_nil mem[:pressure]
     end
     Dir.mktmpdir do |dir|
-      mem = linux_mem(dir, meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "100\n",
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "1000\n", memory_current_path: "100\n",
                            memory_stat_path: "inactive_file 0\n",
                            proc_pressure_path: "some avg10=14.20 avg60=0 avg300=0 total=1\n",
-                           cgroup_pressure_path: "some avg10=2.50 avg60=0 avg300=0 total=1\n")
+                           cgroup_pressure_path: "some avg10=2.50 avg60=0 avg300=0 total=1\n" })
       assert_in_delta 25.0, mem[:mem]
       assert_in_delta 14.2, mem[:psi]
     end
@@ -356,8 +392,8 @@ class LoadTest < Minitest::Test
 
   def test_linux_memory_with_missing_and_malformed_files
     Dir.mktmpdir do |dir|
-      mem = linux_mem(dir, meminfo_path: MEMINFO, memory_max_path: "max\n",
-                           proc_pressure_path: "garbage", cgroup_pressure_path: "\xff\xfe")
+      mem = linux_mem(dir, { meminfo_path: MEMINFO, memory_max_path: "max\n",
+                           proc_pressure_path: "garbage", cgroup_pressure_path: "\xff\xfe" })
       assert_equal({ mem: 25.0, pressure: nil, psi: nil }, mem)
     end
     Dir.mktmpdir do |dir|
@@ -414,20 +450,48 @@ class LoadTest < Minitest::Test
     assert_nil FlowLoad.read_load(platform: "x64-mingw32")
   end
 
+  # A cgroup directory holding one cpu.max.
+  def cpu_max(dir, name, text)
+    cg = File.join(dir, name)
+    FileUtils.mkdir_p(cg)
+    write(cg, "cpu.max", text)
+    cg
+  end
+
   def test_a_cgroup_cpu_quota_lowers_the_core_count
     Dir.mktmpdir do |dir|
-      assert_equal 2, FlowLoad.cores(nprocessors: 64, cpu_max_path: write(dir, "a", "200000 100000\n"))
-      assert_equal 2, FlowLoad.cores(nprocessors: 64, cpu_max_path: write(dir, "b", "150000 100000\n"))
-      assert_equal 4, FlowLoad.cores(nprocessors: 4, cpu_max_path: write(dir, "c", "800000 100000\n"))
+      assert_equal 2, FlowLoad.cores(nprocessors: 64, cgroups: [cpu_max(dir, "a", "200000 100000\n")])
+      assert_equal 2, FlowLoad.cores(nprocessors: 64, cgroups: [cpu_max(dir, "b", "150000 100000\n")])
+      assert_equal 4, FlowLoad.cores(nprocessors: 4, cgroups: [cpu_max(dir, "c", "800000 100000\n")])
+    end
+  end
+
+  def test_the_tightest_quota_on_any_ancestor_sets_the_core_count
+    Dir.mktmpdir do |dir|
+      cgroups = [cpu_max(dir, "child", "max 100000\n"), cpu_max(dir, "parent", "300000 100000\n"),
+                 cpu_max(dir, "root", "800000 100000\n")]
+      assert_equal 3, FlowLoad.cores(nprocessors: 64, cgroups: cgroups)
     end
   end
 
   def test_no_cgroup_quota_keeps_the_core_count
     Dir.mktmpdir do |dir|
-      assert_equal 12, FlowLoad.cores(nprocessors: 12, cpu_max_path: write(dir, "a", "max 100000\n"))
-      assert_equal 12, FlowLoad.cores(nprocessors: 12, cpu_max_path: write(dir, "b", "garbage"))
-      assert_equal 12, FlowLoad.cores(nprocessors: 12, cpu_max_path: File.join(dir, "missing"))
+      assert_equal 12, FlowLoad.cores(nprocessors: 12, cgroups: [cpu_max(dir, "a", "max 100000\n")])
+      assert_equal 12, FlowLoad.cores(nprocessors: 12, cgroups: [cpu_max(dir, "b", "garbage")])
+      assert_equal 12, FlowLoad.cores(nprocessors: 12, cgroups: [File.join(dir, "missing")])
     end
+  end
+
+  def test_the_process_cgroup_and_its_ancestors_innermost_first
+    assert_equal ["/cg/user.slice/session-1.scope", "/cg/user.slice", "/cg"],
+                 FlowLoad.cgroup_dirs("0::/user.slice/session-1.scope\n", root: "/cg")
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs("0::/\n", root: "/cg")
+  end
+
+  def test_no_cgroup_v2_line_or_an_escaping_path_reads_the_root_only
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs("12:memory:/docker/abc\n", root: "/cg")
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs(nil, root: "/cg")
+    assert_equal ["/cg"], FlowLoad.cgroup_dirs("0::/../../host.slice\n", root: "/cg")
   end
 
   # --- flags -----------------------------------------------------------------

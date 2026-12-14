@@ -26,6 +26,7 @@ module FlowLoad
   DEFAULT_MIN_MEM = 20.0
   PSI_LIMIT = 10.0
   SAMPLE_SECONDS = 1
+  CGROUP_ROOT = "/sys/fs/cgroup"
   BUSY = 3
   PRESSURE_WORDS = { 2 => "warn", 4 => "critical" }.freeze
   CRITICAL = 4
@@ -57,14 +58,29 @@ module FlowLoad
     nil
   end
 
-  # A cgroup v2 CPU quota (a container) caps the cores this machine can use.
-  def cores(nprocessors: Etc.nprocessors, cpu_max_path: "/sys/fs/cgroup/cpu.max")
-    quota, period = File.read(cpu_max_path).split.map { |field| Integer(field, exception: false) }
-    return nprocessors unless quota && period && quota.positive? && period.positive?
-
-    [nprocessors, (quota.to_f / period).ceil].min
+  # A cgroup v2 CPU quota (a container, a systemd slice) on the process's cgroup
+  # or any ancestor caps the cores this machine can use.
+  def cores(nprocessors: Etc.nprocessors, cgroups: nil)
+    limits = (cgroups || cgroup_dirs).map { |dir| quota_cores(read(File.join(dir, "cpu.max"))) }.compact
+    ([nprocessors] + limits.map(&:ceil)).min
   rescue StandardError
     nprocessors
+  end
+
+  # The process's cgroup v2 directory and its ancestors up to the mount root,
+  # innermost first: a limit set on any of them applies. In a container with its
+  # own cgroup namespace the path is `/`, so only the root is read.
+  def cgroup_dirs(proc_cgroup = read("/proc/self/cgroup"), root: CGROUP_ROOT)
+    parts = proc_cgroup.to_s.b[%r{^0::(/\S*)$}, 1].to_s.split("/").reject(&:empty?)
+    return [root] if parts.include?("..") || parts.include?(".")
+
+    parts.size.downto(0).map { |n| File.join(root, *parts[0, n]) }
+  end
+
+  # The cores a `cpu.max` quota allows, or nil for `max` and anything unreadable.
+  def quota_cores(cpu_max)
+    quota, period = cpu_max.to_s.b.split.map { |field| Integer(field, exception: false) }
+    quota && period && quota.positive? && period.positive? ? quota.to_f / period : nil
   end
 
   # --- CPU ---------------------------------------------------------------------
@@ -112,39 +128,39 @@ module FlowLoad
 
   # The share of a cgroup v2 CPU quota used over `elapsed` seconds, capped at 100.
   def quota_cpu(cpu_max, before_usec, after_usec, elapsed)
-    quota, period = cpu_max.to_s.split.map { |field| Integer(field, exception: false) }
-    return nil unless quota && period && quota.positive? && period.positive?
-    return nil unless before_usec && after_usec && elapsed && elapsed.positive?
+    cores = quota_cores(cpu_max)
+    return nil unless cores && before_usec && after_usec && elapsed && elapsed.positive?
 
     used = (after_usec - before_usec) / 1_000_000.0 / elapsed
-    (100.0 * used / (quota.to_f / period)).clamp(0.0, 100.0)
+    (100.0 * used / cores).clamp(0.0, 100.0)
   end
 
   def read_cpu(platform: RUBY_PLATFORM, run: RUN, sleep: Kernel.method(:sleep), clock: CLOCK,
-               proc_stat_path: "/proc/stat", cpu_stat_path: "/sys/fs/cgroup/cpu.stat",
-               cpu_max_path: "/sys/fs/cgroup/cpu.max")
+               proc_stat_path: "/proc/stat", cgroups: nil)
     if platform.include?("darwin")
       parse_iostat(run.call("iostat", "-n", "0", "-c", "2", "-w", SAMPLE_SECONDS.to_s))
     elsif platform.include?("linux")
-      read_linux_cpu(sleep, clock, proc_stat_path, cpu_stat_path, cpu_max_path)
+      read_linux_cpu(sleep, clock, proc_stat_path, cgroups || cgroup_dirs)
     end
   rescue StandardError
     nil
   end
 
-  # The worst of the host figure and, under a quota, the cgroup's own figure.
-  def read_linux_cpu(sleep, clock, proc_stat_path, cpu_stat_path, cpu_max_path)
+  # The worst of the host figure and the figure of each cgroup with a quota.
+  def read_linux_cpu(sleep, clock, proc_stat_path, cgroups)
+    quotas = cgroups.map { |dir| [read(File.join(dir, "cpu.max")), File.join(dir, "cpu.stat")] }
+                    .select { |cpu_max, _| quota_cores(cpu_max) }
     stat_before = read(proc_stat_path)
-    usage_before = usage_usec(read(cpu_stat_path))
+    usage_before = quotas.map { |_, cpu_stat| usage_usec(read(cpu_stat)) }
     started = clock.call
-    return nil unless proc_stat_fields(stat_before) || usage_before
+    return nil unless proc_stat_fields(stat_before) || usage_before.any?
 
     sleep.call(SAMPLE_SECONDS)
     stat_after = read(proc_stat_path)
-    usage_after = usage_usec(read(cpu_stat_path))
+    usage_after = quotas.map { |_, cpu_stat| usage_usec(read(cpu_stat)) }
     elapsed = clock.call - started
-    [proc_stat_cpu(stat_before, stat_after),
-     quota_cpu(read(cpu_max_path), usage_before, usage_after, elapsed)].compact.max
+    figures = quotas.each_index.map { |i| quota_cpu(quotas[i].first, usage_before[i], usage_after[i], elapsed) }
+    ([proc_stat_cpu(stat_before, stat_after)] + figures).compact.max
   end
 
   # --- memory --------------------------------------------------------------------
@@ -181,17 +197,17 @@ module FlowLoad
 
   # { mem: percent still available, pressure: macOS level, psi: Linux some avg10 }
   def read_mem(platform: RUBY_PLATFORM, run: RUN, meminfo_path: "/proc/meminfo",
-               memory_max_path: "/sys/fs/cgroup/memory.max", memory_current_path: "/sys/fs/cgroup/memory.current",
-               memory_stat_path: "/sys/fs/cgroup/memory.stat", proc_pressure_path: "/proc/pressure/memory",
-               cgroup_pressure_path: "/sys/fs/cgroup/memory.pressure")
+               proc_pressure_path: "/proc/pressure/memory", cgroups: nil)
     if platform.include?("darwin")
       level = Integer(run.call("sysctl", "-n", "kern.memorystatus_vm_pressure_level").to_s.b.strip, exception: false)
       { mem: percent(run.call("sysctl", "-n", "kern.memorystatus_level")),
         pressure: [1, 2, 4].include?(level) ? level : nil, psi: nil }
     elsif platform.include?("linux")
-      free = [meminfo_free(read(meminfo_path)),
-              cgroup_free(read(memory_max_path), read(memory_current_path), read(memory_stat_path))].compact.min
-      { mem: free, pressure: nil, psi: [psi(read(proc_pressure_path)), psi(read(cgroup_pressure_path))].compact.max }
+      dirs = cgroups || cgroup_dirs
+      limits = dirs.map { |dir| cgroup_free(*%w[memory.max memory.current memory.stat].map { |f| read(File.join(dir, f)) }) }
+      pressures = dirs.map { |dir| psi(read(File.join(dir, "memory.pressure"))) }
+      { mem: ([meminfo_free(read(meminfo_path))] + limits).compact.min, pressure: nil,
+        psi: ([psi(read(proc_pressure_path))] + pressures).compact.max }
     else
       { mem: nil, pressure: nil, psi: nil }
     end

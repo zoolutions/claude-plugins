@@ -84,9 +84,9 @@ alive; before each spawn, and before `/flow:lfg`'s heavy steps, `load.rb` sample
 second and reads the memory still available (and the kernel's memory pressure): busy slows a run
 down, never stops it. The load average is printed, never gated on: it counts queued work, not CPU
 use, so a `max load <x>× cores` fact is no longer read and can be deleted. Beside it, `budget.rb`
-prints what the run has spent against its estimate (`Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`,
-`(over)` past a high end; time is wall clock), from the `Started:` stamp `/flow:lfg` writes at the top of
-`implementation-notes.md`: a signal to finish the smallest complete change, never a stop. The same
+prints what the run has spent against its estimate
+(`Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, `(over)` past a high end; time is
+wall clock), from the `Started:` stamp `/flow:lfg` writes at the top of `implementation-notes.md`: a signal to finish the smallest complete change, never a stop. The same
 file keeps a `## Problems` log of what got in the run's way (a failed tool, a missing credential, a
 denied hook, a long wait, a rate limit); it reaches the PR body as `### Harness problems` and a
 `/flow:follow-through` close-out lists them across its PRs, most frequent first.

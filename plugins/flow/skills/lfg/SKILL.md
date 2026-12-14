@@ -45,12 +45,12 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `Base: <review base>` under the stamp (kept on a resume). Phases 6.5 and 7 read the review base
    from that line, because Phase 7's push changes the upstream; a missing line
    means `origin/main`.
-5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add `--max-cpu <p>`
-   and `--min-mem <p>` when Workflow → Agents sets `busy over <p>% CPU` or `under <p>% memory free`),
-   now and before each heavy step: the full suite run locally, a system or browser test run,
-   `flow:fable-validator`. `busy` (the CPU is saturated or memory is short) → say so once, run tests one file at a time, never two test commands at
-   once, and go on: load slows this run down, never stops it. Any exit but 3 (no `ruby`, a crash)
-   counts as ok.
+5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add
+   `--max-cpu <p>` and `--min-mem <p>` when Workflow → Agents sets `busy over <p>% CPU` or
+   `under <p>% memory free`), now and before each heavy step: the full suite run locally, a system
+   or browser test run, `flow:fable-validator`. `busy` (the CPU is saturated or memory is short) →
+   say so once, run tests one file at a time, never two test commands at once, and go on: load
+   slows this run down, never stops it. Any exit but 3 (no `ruby`, a crash) counts as ok.
 6. **Budget.** At each phase boundary and with every load check, run
    `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/budget.rb --issue <n> --validator <passes so far> --review <rounds so far>`
    (`--estimate <plan file>` for a plan file). It prints one line, such as
