@@ -11,11 +11,16 @@
 #   machine.rb govern [--dry-run]
 #   machine.rb status
 #   machine.rb run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...]
+#   machine.rb log [--cpu PERCENT] [--keep MB]
+#   machine.rb log --show [--since DUR]
 #
 # `reap --notify` ends with a desktop notification (osascript on macOS,
 # notify-send on Linux, silent without either) when it killed something or
 # something is left to review: the scheduled job's form. The process is named
 # `machine <command>` in `ps`, so a schedule is told from a leftover.
+#
+# `log` is one load sample for a schedule: it writes a line to
+# $XDG_STATE_HOME/machine/load.jsonl only when the machine is busy.
 #
 # `run` is the wrapper an agent's tool call goes through: the command runs in a
 # process group of its own, and what it left behind dies with it.
@@ -28,6 +33,7 @@ require "fileutils"
 require "json"
 require "open3"
 require "optparse"
+require "time"
 
 module Machine
   # class => [minimum age in seconds, killed by `reap --auto`]
@@ -88,6 +94,14 @@ module Machine
   EXIT_TIMEOUT = 124
   EXIT_MEMORY = 125
   EXIT_NOT_FOUND = 127
+  LOG_FILE = "load.jsonl"
+  LOG_CPU = 85.0
+  LOG_KEEP_MB = 5
+  LOG_LOW_MEMORY = 10.0 # percent available
+  LOG_TOP = 10
+  LOG_COMMAND = 100
+  LOG_SINCE = 86_400
+  LOG_PRESSURE = { "1" => "normal", "2" => "warn", "4" => "critical" }.freeze
   REPORT_WIDTH = 80
 
   Row = Struct.new(:pid, :ppid, :pgid, :uid, :age, :tty, :command) do
@@ -104,7 +118,7 @@ module Machine
   end
 
   Context = Struct.new(:table, :uid, :self_pid, :platform, :signals, :runner, :state_dir, :config_dir, :now, :out,
-                       :load, :cores, :dir_exists, keyword_init: true)
+                       :load, :cores, :dir_exists, :log_dir, :read_file, :sleeper, keyword_init: true)
 
   module_function
 
@@ -633,6 +647,160 @@ module Machine
     (number.to_f * SIZE_UNITS.fetch(unit.downcase)).to_i
   end
 
+  # --- logging load ---------------------------------------------------------
+
+  Sample = Struct.new(:cpu, :mem_pct, :mem_mb, :pressure, :load, :procs) do
+    def busy?(cpu_limit)
+      cpu > cpu_limit || %w[warn critical].include?(pressure) || (mem_pct && mem_pct < LOG_LOW_MEMORY)
+    end
+
+    def top
+      procs.sort_by { |p| [-p[:cpu], -p[:rss_kb]] }.first(LOG_TOP)
+    end
+  end
+
+  # One reading of the machine in well under 2 s, without `top`. CPU: the sum
+  # of `ps` %cpu over the cores on macOS (a decaying average); on Linux the
+  # change in /proc/stat over half a second. A reading that cannot be had is nil.
+  class Sampler
+    def initialize(platform:, runner:, read_file:, sleeper:, cores:)
+      @platform = platform
+      @runner = runner
+      @read_file = read_file
+      @sleeper = sleeper
+      @cores = cores
+    end
+
+    def call
+      procs = processes
+      mem_pct, mem_mb = memory
+      Sample.new(cpu(procs), mem_pct, mem_mb, pressure, loadavg, procs)
+    end
+
+    private
+
+    def processes
+      select = @platform == :macos ? ["-axww"] : ["-e", "-ww"]
+      @runner.call("ps", *select, "-o", "pid=,pcpu=,rss=,etime=,command=").to_s.each_line.map do |line|
+        pid, pcpu, rss, etime, command = line.strip.split(/\s+/, 5)
+        next unless command
+
+        { pid: pid.to_i, cpu: pcpu.to_f, rss_kb: rss.to_i, age: Machine.parse_etime(etime), command: command }
+      end.compact
+    end
+
+    def cpu(procs)
+      return [procs.sum { |p| p[:cpu] } / [@cores, 1].max, 100.0].min.round(1) unless @platform == :linux
+
+      first = proc_stat
+      @sleeper.call(0.5)
+      second = proc_stat
+      total = second[0] - first[0]
+      total.positive? ? ((1 - (second[1] - first[1]).to_f / total) * 100).round(1) : 0.0
+    end
+
+    # [total, idle] jiffies from the first line of /proc/stat.
+    def proc_stat
+      fields = read("/proc/stat").lines.first.to_s.split.drop(1).map(&:to_i)
+      [fields.sum, fields[3].to_i + fields[4].to_i]
+    end
+
+    def memory
+      return linux_memory unless @platform == :macos
+
+      text = @runner.call("memory_pressure", "-Q").to_s
+      pct = text[/free percentage:\s*(\d+)/, 1]&.to_f
+      total = text[/system has (\d+)/, 1]&.to_i
+      [pct, pct && total ? (total * pct / 100 / 1_048_576).round : nil]
+    end
+
+    def linux_memory
+      info = read("/proc/meminfo")
+      total = info[/^MemTotal:\s+(\d+)/, 1]&.to_f
+      free = info[/^MemAvailable:\s+(\d+)/, 1]&.to_f
+      return [nil, nil] unless total&.positive? && free
+
+      [(free / total * 100).round(1), (free / 1024).round]
+    end
+
+    # macOS's kernel level; Linux has none that maps onto warn and critical.
+    def pressure
+      return nil unless @platform == :macos
+
+      LOG_PRESSURE[@runner.call("sysctl", "-n", "kern.memorystatus_vm_pressure_level").to_s.strip]
+    end
+
+    def loadavg
+      text = @platform == :macos ? @runner.call("sysctl", "-n", "vm.loadavg") : read("/proc/loadavg")
+      text.to_s.scan(/\d+(?:\.\d+)?/).first(3).map(&:to_f)
+    end
+
+    def read(path)
+      @read_file.call(path)
+    rescue SystemCallError
+      ""
+    end
+  end
+
+  # The executable plus the first meaningful argument: `ruby /app/bin/rails
+  # server -p 3000` is `ruby rails`, a macOS app is its executable's name.
+  def normalise(command)
+    head = command.split(" -", 2).first.to_s
+    return File.basename(head) if head.include?(".app/Contents/MacOS/")
+
+    name, *args = command.split(" ")
+    arg = args.find { |a| !a.start_with?("-") && !a.include?("=") && a != "exec" }
+    [File.basename(name.to_s).chomp(":"), arg && File.basename(arg)].compact.join(" ")
+  end
+
+  # The line one busy sample adds to the log.
+  def log_entry(sample, cwds, now)
+    top = sample.top.map do |p|
+      { "pid" => p[:pid], "cpu" => p[:cpu], "rss_mb" => p[:rss_kb] / 1024, "elapsed_seconds" => p[:age],
+        "command" => truncate(p[:command], LOG_COMMAND), "cwd" => cwds[p[:pid]] }
+    end
+    { "time" => now.utc.iso8601, "cpu" => sample.cpu, "mem_available_pct" => sample.mem_pct,
+      "mem_available_mb" => sample.mem_mb, "memory_pressure" => sample.pressure, "load" => sample.load, "top" => top }
+  end
+
+  # Appends to load.jsonl, moving it to load.jsonl.1 first once it is past
+  # `keep_mb` (the older .1 goes).
+  def append_log(dir, entry, keep_mb)
+    FileUtils.mkdir_p(dir)
+    path = File.join(dir, LOG_FILE)
+    File.rename(path, "#{path}.1") if File.exist?(path) && File.size(path) > keep_mb * 1_048_576
+    File.open(path, "a") { |f| f.puts(JSON.generate(entry)) }
+  end
+
+  # The busy samples since `cutoff`, oldest file first; unreadable lines are skipped.
+  def read_log(dir, cutoff)
+    path = File.join(dir, LOG_FILE)
+    ["#{path}.1", path].flat_map do |file|
+      File.readlines(file).map do |line|
+        entry = JSON.parse(line)
+        entry if entry.is_a?(Hash) && Time.iso8601(entry["time"]) >= cutoff
+      rescue JSON::ParserError, ArgumentError, TypeError
+        nil
+      end.compact
+    rescue SystemCallError
+      []
+    end
+  end
+
+  def log_summary(entries, since_text)
+    return "no busy samples in the last #{since_text}" if entries.empty?
+
+    hours = entries.group_by { |e| Time.iso8601(e["time"]).utc.strftime("%Y-%m-%d %H:00") }
+    tops = entries.map { |e| normalise(e["top"].first["command"]) if e["top"].is_a?(Array) && e["top"].first }.compact
+    lines = ["#{entries.size} busy samples in the last #{since_text}", "per hour (UTC):"]
+    hours.sort.each { |hour, list| lines << format("  %s  %d", hour, list.size) }
+    lines << "most often on top:"
+    tops.group_by { |c| c }.map { |c, list| [c, list.size] }.sort_by { |c, n| [-n, c] }.first(5).each do |command, n|
+      lines << format("  %3d%%  %s (%d of %d)", (n * 100.0 / entries.size).round, command, n, entries.size)
+    end
+    lines.join("\n")
+  end
+
   # --- governing ------------------------------------------------------------
 
   # Test processes to background QoS, once each; the pids done are remembered
@@ -785,10 +953,11 @@ module Machine
 
   USAGE = "usage: machine.rb report [--json] [--older-than AGE] | reap (--auto | --kill CLASS...) [--dry-run] " \
           "[--older-than AGE] [--notify] | govern [--dry-run] | status | " \
-          "run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...]"
+          "run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...] | " \
+          "log [--cpu PERCENT] [--keep MB] | log --show [--since DUR]"
 
   FLAGS = { "report" => %i[json older_than], "reap" => %i[auto kill dry_run older_than notify],
-            "govern" => %i[dry_run] }.freeze
+            "govern" => %i[dry_run], "log" => %i[cpu keep show since] }.freeze
 
   def default_context
     platform = RUBY_PLATFORM.include?("darwin") ? :macos : :linux
@@ -798,7 +967,9 @@ module Machine
                 state_dir: File.join(ENV.fetch("XDG_CACHE_HOME", File.join(home, ".cache")), "machine"),
                 config_dir: ENV.fetch("XDG_CONFIG_HOME", File.join(home, ".config")), now: Time.now, out: $stdout,
                 load: -> { load_average(platform, method(:run)) }, cores: Etc.nprocessors,
-                dir_exists: ->(path) { File.directory?(path) })
+                dir_exists: ->(path) { File.directory?(path) },
+                log_dir: File.join(ENV.fetch("XDG_STATE_HOME", File.join(home, ".local", "state")), "machine"),
+                read_file: ->(path) { File.read(path) }, sleeper: ->(seconds) { sleep(seconds) })
   end
 
   def options(argv)
@@ -810,6 +981,10 @@ module Machine
       o.on("--dry-run") { opts[:dry_run] = true }
       o.on("--older-than AGE") { |v| opts[:older_than] = duration(v) }
       o.on("--notify") { opts[:notify] = true }
+      o.on("--cpu PERCENT", Float) { |v| opts[:cpu] = v }
+      o.on("--keep MB", Integer) { |v| opts[:keep] = v }
+      o.on("--show") { opts[:show] = true }
+      o.on("--since DUR") { |v| opts[:since] = duration(v) }
     end.parse(argv)
     opts[:classes].concat(rest) if opts[:classes].any?
     opts[:rest] = opts[:classes].any? ? [] : rest
@@ -838,6 +1013,7 @@ module Machine
     when "report" then report(ctx, opts)
     when "reap" then reap(ctx, opts)
     when "govern" then govern(ctx, opts)
+    when "log" then log(ctx, opts)
     else raise OptionParser::InvalidArgument, command.to_s
     end
   rescue OptionParser::ParseError, ArgumentError => e
@@ -913,6 +1089,36 @@ module Machine
     timeout = opts.fetch(:timeout, RUN_TIMEOUT)
     Supervisor.new(argv, signals: ctx.signals, err: $stderr, timeout: timeout.positive? ? timeout : nil,
                          max_mem: opts[:max_mem], rss: ->(pgid) { group_rss(ctx.platform, ctx.runner, pgid) }).call
+  end
+
+  def log(ctx, opts)
+    if opts[:show]
+      raise ArgumentError, "log --show takes no --#{(opts.keys & %i[cpu keep]).first}" if (opts.keys & %i[cpu keep]).any?
+
+      since = opts.fetch(:since, LOG_SINCE)
+      ctx.out.puts(log_summary(read_log(ctx.log_dir, ctx.now - since), age(since)))
+      return 0
+    end
+    raise ArgumentError, "log takes --since only with --show" if opts[:since]
+
+    limit = opts.fetch(:cpu, LOG_CPU)
+    keep = opts.fetch(:keep, LOG_KEEP_MB)
+    raise ArgumentError, "--cpu is a percentage from 0 to 100" unless limit.between?(0, 100)
+    raise ArgumentError, "--keep is a size in MB, at least 1" if keep < 1
+
+    sampler = Sampler.new(platform: ctx.platform, runner: ctx.runner, read_file: ctx.read_file, sleeper: ctx.sleeper,
+                          cores: ctx.cores)
+    sample = sampler.call
+    return 0 unless sample.busy?(limit)
+
+    sample.procs.reject! { |p| p[:pid] == ctx.self_pid }
+    cwds = begin
+      ctx.table.cwds(sample.top.map { |p| p[:pid] })
+    rescue StandardError
+      {}
+    end
+    append_log(ctx.log_dir, log_entry(sample, cwds, ctx.now), keep)
+    0
   end
 
   def govern(ctx, opts)

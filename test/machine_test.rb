@@ -933,3 +933,226 @@ class MachineRunTest < Minitest::Test
     end
   end
 end
+
+# `log` against fixture output of ps, sysctl, memory_pressure and /proc.
+class MachineLogTest < Minitest::Test
+  NOW = Time.utc(2026, 12, 17, 12, 0, 0)
+
+  # pid pcpu rss etime command
+  PS_BUSY = <<~PS
+    10  250.0 3800000 06:00:00 grep -rn PATTERN -- bin config .claude
+    11   90.5  500000 01:00:00 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer) --type=renderer
+    12   10.0   40000    05:00 ruby /app/bin/rails server -p 3000
+    13    0.5    1000    00:30 ruby machine.rb log
+    14    0.0    1000    00:30 zsh
+  PS
+  PS_IDLE = "10 1.0 1000 01:00 ruby a.rb\n11 2.0 1000 01:00 ruby b.rb\n"
+
+  MEMORY_OK = "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 62%\n"
+  MEMORY_LOW = MEMORY_OK.sub("62%", "7%")
+
+  def macos_runner(ps: PS_BUSY, memory: MEMORY_OK, pressure: "1")
+    lambda do |*argv|
+      case argv.first
+      when "ps" then ps
+      when "memory_pressure" then memory
+      when "sysctl" then argv.include?("vm.loadavg") ? "{ 5.50 4.00 3.25 }\n" : "#{pressure}\n"
+      else ""
+      end
+    end
+  end
+
+  def context(dir, platform: :macos, runner: macos_runner, files: {}, self_pid: 13, cwds: { 10 => "/work/app" })
+    table = Struct.new(:map) do
+      def cwds(pids)
+        map.select { |pid, _| pids.include?(pid) }
+      end
+    end.new(cwds)
+    Machine::Context.new(table: table, uid: 501, self_pid: self_pid, platform: platform, runner: runner, now: NOW,
+                         out: StringIO.new, cores: 4, log_dir: dir, sleeper: ->(_s) {},
+                         read_file: ->(path) { files.fetch(path) { raise Errno::ENOENT } })
+  end
+
+  def log(*argv, **opts)
+    Dir.mktmpdir do |dir|
+      ctx = context(dir, **opts)
+      code = nil
+      _, err = capture_io { code = Machine.main(["log", *argv], ctx) }
+      path = File.join(dir, "load.jsonl")
+      lines = File.exist?(path) ? File.readlines(path).map { |l| JSON.parse(l) } : []
+      yield(lines, code, err, dir) if block_given?
+      lines
+    end
+  end
+
+  def test_a_quiet_machine_writes_nothing
+    log(runner: macos_runner(ps: PS_IDLE)) do |lines, code, _err, dir|
+      assert_equal 0, code
+      assert_empty lines
+      refute File.exist?(File.join(dir, "load.jsonl"))
+    end
+  end
+
+  def test_cpu_over_the_limit_writes_one_line_with_the_top_ten_by_cpu
+    log do |lines, code|
+      assert_equal 0, code
+      assert_equal 1, lines.size
+      entry = lines.first
+      assert_equal "2026-12-17T12:00:00Z", entry["time"]
+      assert_equal 87.8, entry["cpu"] # (250 + 90.5 + 10 + 0.5) / 4 cores
+      assert_equal 62.0, entry["mem_available_pct"]
+      assert_equal 10_158, entry["mem_available_mb"]
+      assert_equal "normal", entry["memory_pressure"]
+      assert_equal [5.5, 4.0, 3.25], entry["load"]
+      assert_equal [10, 11, 12], entry["top"].first(3).map { |p| p["pid"] }
+      first = entry["top"].first
+      assert_equal 250.0, first["cpu"]
+      assert_equal 3_710, first["rss_mb"]
+      assert_equal 6 * 3600, first["elapsed_seconds"]
+      assert_equal "grep -rn PATTERN -- bin config .claude", first["command"]
+      assert_equal "/work/app", first["cwd"]
+      assert_nil entry["top"][1]["cwd"]
+    end
+  end
+
+  def test_the_log_never_lists_itself_and_keeps_ten_processes
+    ps = (1..14).map { |i| "#{100 + i} #{10 + i}.0 1000 01:00 ruby p#{i}.rb\n" }.join + "13 99.0 1000 00:01 ruby machine.rb log\n"
+    log(runner: macos_runner(ps: ps), self_pid: 13) do |lines|
+      pids = lines.first["top"].map { |p| p["pid"] }
+      assert_equal 10, pids.size
+      refute_includes pids, 13
+      assert_equal 114, pids.first
+    end
+  end
+
+  def test_the_cpu_threshold_is_an_option
+    quiet = macos_runner(ps: "10 120.0 1000 01:00 ruby a.rb\n") # 30% of four cores
+    assert_empty log(runner: quiet)
+    assert_equal 1, log("--cpu", "20", runner: quiet).size
+  end
+
+  def test_memory_pressure_or_low_memory_writes_a_line_whatever_the_cpu
+    assert_equal "warn", log(runner: macos_runner(ps: PS_IDLE, pressure: "2")).first["memory_pressure"]
+    assert_equal "critical", log(runner: macos_runner(ps: PS_IDLE, pressure: "4")).first["memory_pressure"]
+    low = log(runner: macos_runner(ps: PS_IDLE, memory: MEMORY_LOW))
+    assert_equal 7.0, low.first["mem_available_pct"]
+    assert_empty log(runner: macos_runner(ps: PS_IDLE, memory: MEMORY_OK))
+  end
+
+  LINUX_PS = "10 5.0 2048 01:00:00 grep -r x /\n"
+  STAT1 = "cpu  100 0 100 800 0 0 0 0 0 0\n"
+  STAT2 = "cpu  190 0 190 820 0 0 0 0 0 0\n" # +180 busy, +20 idle: 90%
+
+  def test_on_linux_cpu_is_the_change_in_proc_stat_and_memory_comes_from_meminfo
+    reads = [STAT1, STAT2]
+    slept = []
+    files = { "/proc/loadavg" => "1.00 2.00 3.00 1/100 5\n",
+              "/proc/meminfo" => "MemTotal: 16000000 kB\nMemFree: 100 kB\nMemAvailable: 1280000 kB\n" }
+    reader = ->(path) { path == "/proc/stat" ? reads.shift : files.fetch(path) }
+    Dir.mktmpdir do |dir|
+      ctx = context(dir, platform: :linux, runner: ->(*_argv) { LINUX_PS })
+      ctx.read_file = reader
+      ctx.sleeper = ->(s) { slept << s }
+      capture_io { assert_equal 0, Machine.main(["log"], ctx) }
+      entry = JSON.parse(File.read(File.join(dir, "load.jsonl")))
+      assert_equal 90.0, entry["cpu"]
+      assert_equal 8.0, entry["mem_available_pct"]
+      assert_equal 1250, entry["mem_available_mb"]
+      assert_nil entry["memory_pressure"]
+      assert_equal [1.0, 2.0, 3.0], entry["load"]
+      assert_equal [0.5], slept
+    end
+  end
+
+  def test_a_log_past_keep_mb_moves_to_dot_one_and_a_new_one_starts
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "load.jsonl")
+      File.write(path, "x" * 1_100_000)
+      File.write("#{path}.1", "older")
+      ctx = context(dir)
+      capture_io { Machine.main(["log", "--keep", "1"], ctx) }
+      assert_equal 1_100_000, File.size("#{path}.1")
+      assert_equal 1, File.readlines(path).size
+      capture_io { Machine.main(["log", "--keep", "1"], ctx) }
+      assert_equal 2, File.readlines(path).size, "under the limit: appended"
+    end
+  end
+
+  def test_the_log_directory_is_created_and_a_failed_sample_is_not_a_crash
+    Dir.mktmpdir do |dir|
+      nested = File.join(dir, "a", "b")
+      ctx = context(nested)
+      capture_io { Machine.main(["log"], ctx) }
+      assert File.exist?(File.join(nested, "load.jsonl"))
+      silent = context(File.join(dir, "c"), runner: ->(*_argv) { nil })
+      code = nil
+      capture_io { code = Machine.main(["log"], silent) }
+      assert_equal 0, code
+    end
+  end
+
+  def test_log_refuses_options_it_does_not_take
+    [%w[--since 1h], %w[--show --cpu 50], %w[--show --keep 3], %w[--cpu 120], %w[--keep 0], %w[--cpu lots]].each do |args|
+      code = nil
+      _, err = capture_io { code = Machine.main(["log", *args], context(Dir.tmpdir)) }
+      assert_equal 2, code, args.inspect
+      assert_match(/usage: machine\.rb/, err)
+    end
+  end
+
+  # --- --show ---------------------------------------------------------------
+
+  def entry(time, *commands)
+    { "time" => time.utc.iso8601, "cpu" => 90.0,
+      "top" => commands.map { |c| { "pid" => 1, "cpu" => 50.0, "command" => c } } }
+  end
+
+  def show(entries, *argv, older: [])
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "load.jsonl"), (entries.map { |e| JSON.generate(e) } + ["not json", "{}"]).join("\n"))
+      File.write(File.join(dir, "load.jsonl.1"), older.map { |e| JSON.generate(e) }.join("\n"))
+      ctx = context(dir)
+      capture_io { assert_equal 0, Machine.main(["log", "--show", *argv], ctx) }
+      ctx.out.string
+    end
+  end
+
+  def test_show_counts_busy_samples_per_hour_and_the_commands_on_top
+    rails = "ruby /app/bin/rails server -p 3000"
+    entries = [
+      entry(NOW - 60, rails), entry(NOW - 120, rails, "grep x"), entry(NOW - 3700, "grep -rn y ."),
+      entry(NOW - 7300, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper --type=gpu"),
+      entry(NOW - 3 * 86_400, "old")
+    ]
+    out = show(entries, older: [entry(NOW - 7400, rails)])
+    assert_match(/5 busy samples in the last 1d/, out)
+    assert_match(/2026-12-17 11:00  2$/, out)
+    assert_match(/2026-12-17 10:00  1$/, out)
+    assert_match(/2026-12-17 09:00  2$/, out)
+    assert_match(/ 60%  ruby rails \(3 of 5\)/, out)
+    assert_match(/ 20%  grep y \(1 of 5\)/, out)
+    assert_match(/20%  Google Chrome Helper \(1 of 5\)/, out)
+    refute_match(/old/, out)
+  end
+
+  def test_show_since_narrows_the_window_and_an_empty_log_says_so
+    entries = [entry(NOW - 60, "ruby a.rb"), entry(NOW - 7200, "ruby b.rb")]
+    assert_match(/1 busy samples in the last 1h/, show(entries, "--since", "1h"))
+    assert_match(/no busy samples in the last 1d/, show([]))
+    Dir.mktmpdir do |dir|
+      ctx = context(File.join(dir, "missing"))
+      capture_io { Machine.main(["log", "--show"], ctx) }
+      assert_match(/no busy samples/, ctx.out.string)
+    end
+  end
+
+  def test_normalise_keeps_the_executable_and_the_first_meaningful_argument
+    assert_equal "ruby rails", Machine.normalise("/opt/homebrew/bin/ruby /app/bin/rails server -p 3000")
+    assert_equal "bundle rspec", Machine.normalise("bundle exec rspec spec/x_spec.rb")
+    assert_equal "grep PATTERN", Machine.normalise("grep -rn PATTERN -- bin")
+    assert_equal "ruby foo.rb", Machine.normalise("ruby -w RAILS_ENV=test foo.rb")
+    assert_equal "zsh", Machine.normalise("zsh")
+    assert_equal "Google Chrome Helper (Renderer)",
+                 Machine.normalise("/A/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer) --type=renderer")
+  end
+end

@@ -23,6 +23,8 @@ touches this session's own ancestors, PID 1's system daemons, or anything anothe
 | `reap --kill <class>… [--dry-run]` | Kills the named classes |
 | `govern [--dry-run]` | Moves running test processes to background QoS, once each |
 | `run [--timeout DUR] [--max-mem SIZE] -- <command> [args…]` | Runs the command in a process group of its own and kills whatever is left in the group when it exits; see below |
+| `log [--cpu PERCENT] [--keep MB]` | One load sample; appends a line to `load.jsonl` only when the machine is busy: the scheduled job's form |
+| `log --show [--since DUR]` | Summarises the log: busy samples per hour, the commands most often on top |
 | `status` | One line when there is something (`load 28/12 · 2 auto-reapable, 3 to review · /machine:reap`), nothing otherwise; always exits 0 |
 
 A kill is SIGTERM to the process group (only when every process in the group is a target or a
@@ -46,6 +48,18 @@ signalled), with three of its own:
 
 SIGINT and SIGTERM sent to `run` go on to the group. A process that starts its own session or
 group (`setsid`, a daemon) leaves the group and is not covered. Its title in `ps` is `machine run`.
+
+## The load log
+
+`log` takes one sample in well under 2 s (no `top`): CPU use, available memory, memory pressure
+(macOS), the load average. When CPU is above `--cpu` (default 85), memory pressure is `warn` or
+`critical`, or less than 10% of memory is available, it appends one JSON line to
+`$XDG_STATE_HOME/machine/load.jsonl` (default `~/.local/state/machine/`): the time (UTC), the
+readings, and the top 10 processes by CPU with pid, %cpu, rss, elapsed time, command and working
+directory. Otherwise it writes nothing. Past `--keep` MB (default 5) the file becomes `load.jsonl.1`.
+`log --show` answers "what keeps the machine busy": samples per hour and the normalised commands
+(executable plus first argument) that most often topped the list, for the last `--since` (default 24 h).
+Use it when the user asks why the machine is slow and `report` finds nothing.
 
 ## The classes
 
@@ -93,6 +107,6 @@ A runner is a process that runs the pattern (`rspec`, `bundle exec rspec`, `pyth
    and ask the user about any other. On macOS `taskpolicy -B` on a process that was never demoted
    changes nothing.
 
-The schedule (`govern` every 60 s, `reap --auto --notify` every 30 min) and the SessionStart `status`
+The schedule (`govern` and `log` every 60 s, `reap --auto --notify` every 30 min) and the SessionStart `status`
 line are wired per machine, not by this plugin: see the plugin's README. Every run is named
 `machine <command>` in `ps`.
