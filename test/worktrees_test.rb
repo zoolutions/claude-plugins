@@ -1100,6 +1100,16 @@ class WorktreesTest < Minitest::Test
     assert_includes out.string, "Not at the canonical path:"
   end
 
+  # A path argument that is not UTF-8 is a usage error, never a backtrace.
+  def test_a_path_that_is_not_utf8_exits_2
+    %w[--root --repo --cwd].each do |flag|
+      argv = ["--all", flag, "/tmp/caf\xE9".b].reject { |a| a == "--all" && flag != "--root" }
+      err = StringIO.new
+      assert_equal 2, Worktrees::CLI.run(argv, system: FakeSystem.new, out: StringIO.new, err: err), flag
+      assert_includes err.string, "Usage", flag
+    end
+  end
+
   def test_a_usage_error_exits_2
     out = StringIO.new
     err = StringIO.new

@@ -743,6 +743,9 @@ module Worktrees
       opts
     rescue OptionParser::ParseError => e
       e.message
+    rescue ArgumentError
+      # OptionParser matches its patterns on an argument that is not UTF-8.
+      "an argument is not valid UTF-8"
     end
 
     def usage(err, message)
