@@ -10,8 +10,13 @@ require "tmpdir"
 require_relative "../plugins/flow/skills/follow-through/load"
 
 class LoadTest < Minitest::Test
-  def check(cpu: 56.5, mem: 45.0, pressure: nil, psi: nil, load: 39.5, cores: 12, **thresholds)
-    FlowLoad.check(cpu: cpu, mem: mem, pressure: pressure, psi: psi, load: load, cores: cores, **thresholds)
+  HEALTHY_DISK = { pct: 61.0, gb: 300.0 }.freeze
+
+  # The disk defaults to a healthy one, so the other signals' lines read as before
+  # plus `disk 61% free`.
+  def check(cpu: 56.5, mem: 45.0, pressure: nil, psi: nil, load: 39.5, cores: 12, disk: HEALTHY_DISK, **thresholds)
+    FlowLoad.check(cpu: cpu, mem: mem, pressure: pressure, psi: psi, load: load, cores: cores, disk: disk,
+                   **thresholds)
   end
 
   def write(dir, name, text)
@@ -29,52 +34,52 @@ class LoadTest < Minitest::Test
   # --- check: the issue's example lines, exactly -----------------------------
 
   def test_the_acceptance_line
-    assert_equal ["cpu 57% · mem 45% free · load 39.5/12 — ok", 0],
-                 FlowLoad.check(cpu: 56.5, mem: 45, pressure: 1, load: 39.5, cores: 12)
+    assert_equal ["cpu 57% · mem 45% free · disk 61% free · load 39.5/12 — ok", 0],
+                 FlowLoad.check(cpu: 56.5, mem: 45, pressure: 1, load: 39.5, cores: 12, disk: HEALTHY_DISK)
   end
 
   def test_a_warn_level_is_reported_not_gated
-    assert_equal ["cpu 45% · mem 44% free (warn) · load 33.1/12 — ok", 0],
+    assert_equal ["cpu 45% · mem 44% free (warn) · disk 61% free · load 33.1/12 — ok", 0],
                  check(cpu: 45, mem: 44, pressure: 2, load: 33.1)
   end
 
   def test_a_saturated_cpu_is_busy
-    assert_equal ["cpu 93% · mem 45% free · load 14.2/12 — busy (cpu over 85%)", 3],
+    assert_equal ["cpu 93% · mem 45% free · disk 61% free · load 14.2/12 — busy (cpu over 85%)", 3],
                  check(cpu: 93, load: 14.2)
   end
 
   def test_short_memory_is_busy
-    assert_equal ["cpu 41% · mem 12% free · load 6.0/12 — busy (memory under 20% free)", 3],
+    assert_equal ["cpu 41% · mem 12% free · disk 61% free · load 6.0/12 — busy (memory under 20% free)", 3],
                  check(cpu: 41, mem: 12, load: 6.0)
   end
 
   def test_critical_pressure_is_busy
-    assert_equal ["cpu 41% · mem 31% free (critical) · load 6.0/12 — busy (memory pressure critical)", 3],
+    assert_equal ["cpu 41% · mem 31% free (critical) · disk 61% free · load 6.0/12 — busy (memory pressure critical)", 3],
                  check(cpu: 41, mem: 31, pressure: 4, load: 6.0)
   end
 
   def test_psi_over_the_limit_is_busy
-    assert_equal ["cpu 41% · mem 38% free (psi 14.2) · load 6.0/12 — busy (memory pressure 14.2 over 10)", 3],
+    assert_equal ["cpu 41% · mem 38% free (psi 14.2) · disk 61% free · load 6.0/12 — busy (memory pressure 14.2 over 10)", 3],
                  check(cpu: 41, mem: 38, psi: 14.2, load: 6.0)
   end
 
   def test_both_reasons
-    assert_equal ["cpu 93% · mem 12% free · load 30.1/12 — busy (cpu over 85%, memory under 20% free)", 3],
+    assert_equal ["cpu 93% · mem 12% free · disk 61% free · load 30.1/12 — busy (cpu over 85%, memory under 20% free)", 3],
                  check(cpu: 93, mem: 12, load: 30.1)
   end
 
   def test_unknown_cpu_lets_memory_decide
-    assert_equal ["cpu unknown · mem 45% free · load 39.5/12 — ok", 0], check(cpu: nil)
+    assert_equal ["cpu unknown · mem 45% free · disk 61% free · load 39.5/12 — ok", 0], check(cpu: nil)
     assert_equal 3, check(cpu: nil, mem: 12).last
   end
 
   def test_unknown_memory_lets_cpu_decide
-    assert_equal ["cpu 93% · mem unknown · load 39.5/12 — busy (cpu over 85%)", 3], check(cpu: 93, mem: nil)
+    assert_equal ["cpu 93% · mem unknown · disk 61% free · load 39.5/12 — busy (cpu over 85%)", 3], check(cpu: 93, mem: nil)
     assert_equal 0, check(cpu: 41, mem: nil).last
   end
 
   def test_both_unknown_is_unknown_whatever_the_load
-    assert_equal ["cpu unknown · mem unknown · load 3.2/12 — unknown", 0], check(cpu: nil, mem: nil, load: 3.2)
+    assert_equal ["cpu unknown · mem unknown · disk unknown · load 3.2/12 — unknown", 0], check(cpu: nil, mem: nil, disk: nil, load: 3.2)
     assert_equal 0, check(cpu: nil, mem: nil, load: 400.0).last
   end
 
@@ -114,27 +119,27 @@ class LoadTest < Minitest::Test
   end
 
   def test_an_unknown_load_or_core_count_prints_unknown
-    assert_match(/ · load unknown — ok\z/, check(load: nil).first)
-    assert_match(/ · load 39\.5\/\? — ok\z/, check(cores: nil).first)
+    assert_match(/ · disk 61% free · load unknown — ok\z/, check(load: nil).first)
+    assert_match(/ · disk 61% free · load 39\.5\/\? — ok\z/, check(cores: nil).first)
   end
 
   def test_memory_free_unknown_with_critical_pressure_is_still_busy
-    assert_equal ["cpu 41% · mem unknown (critical) · load 6.0/12 — busy (memory pressure critical)", 3],
+    assert_equal ["cpu 41% · mem unknown (critical) · disk 61% free · load 6.0/12 — busy (memory pressure critical)", 3],
                  check(cpu: 41, mem: nil, pressure: 4, load: 6.0)
   end
 
   # A pressure reading alone is no memory figure: below critical it gates
   # nothing, so with no CPU either the verdict stays unknown.
   def test_a_lone_pressure_reading_below_critical_is_unknown
-    assert_equal ["cpu unknown · mem unknown (warn) · load 3.2/12 — unknown", 0],
-                 check(cpu: nil, mem: nil, pressure: 2, load: 3.2)
-    assert_equal ["cpu unknown · mem unknown · load 3.2/12 — unknown", 0],
-                 check(cpu: nil, mem: nil, pressure: 1, psi: 0.0, load: 3.2)
+    assert_equal ["cpu unknown · mem unknown (warn) · disk unknown · load 3.2/12 — unknown", 0],
+                 check(cpu: nil, mem: nil, disk: nil, pressure: 2, load: 3.2)
+    assert_equal ["cpu unknown · mem unknown · disk unknown · load 3.2/12 — unknown", 0],
+                 check(cpu: nil, mem: nil, disk: nil, pressure: 1, psi: 0.0, load: 3.2)
     assert_equal 3, check(cpu: nil, mem: nil, psi: 12.0).last
   end
 
   def test_a_zero_psi_is_not_printed
-    assert_equal "cpu 57% · mem 45% free · load 39.5/12 — ok", check(psi: 0.0).first
+    assert_equal "cpu 57% · mem 45% free · disk 61% free · load 39.5/12 — ok", check(psi: 0.0).first
   end
 
   # --- the macOS CPU sample: iostat -n 0 -c 2 -w 1 ---------------------------
@@ -494,17 +499,124 @@ class LoadTest < Minitest::Test
     assert_equal ["/cg"], FlowLoad.cgroup_dirs("0::/../../host.slice\n", root: "/cg")
   end
 
+  # --- disk: df -Pk, the two floors, the line -------------------------------
+
+  MACOS_DF = <<~DF
+    Filesystem   1024-blocks      Used Available Capacity  Mounted on
+    /dev/disk3s5   971350180 520000000 400000000    57%    /System/Volumes/Data
+  DF
+  LINUX_DF = <<~DF
+    Filesystem     1024-blocks      Used Available Capacity Mounted on
+    /dev/nvme0n1p2   102400000  92160000  10240000      91% /
+  DF
+  WRAPPED_DF = <<~DF
+    Filesystem                                                1024-blocks     Used Available Capacity Mounted on
+    //user@some-very-long-network-host.example.com/share/path
+                                                                 1000000   400000    600000      40% /Volumes/My Share
+  DF
+
+  def test_parse_df_macos
+    disk = FlowLoad.parse_df(MACOS_DF)
+    assert_in_delta 100.0 * 400_000_000 / 920_000_000, disk[:pct], 0.001
+    assert_in_delta 400_000_000 / 1024.0 / 1024, disk[:gb], 0.001
+  end
+
+  def test_parse_df_linux
+    disk = FlowLoad.parse_df(LINUX_DF)
+    assert_in_delta 10.0, disk[:pct], 0.001
+    assert_in_delta 9.766, disk[:gb], 0.001
+  end
+
+  def test_parse_df_with_a_wrapped_device_name_and_a_mount_with_a_space
+    disk = FlowLoad.parse_df(WRAPPED_DF)
+    assert_in_delta 60.0, disk[:pct], 0.001
+    assert_in_delta 600_000 / 1024.0 / 1024, disk[:gb], 0.001
+  end
+
+  def test_parse_df_garbage_is_nil
+    [nil, "", "Filesystem 1024-blocks Used Available Capacity Mounted on\n", "no such file\n",
+     "Filesystem a b c d e\n/dev/x 0 0 0 0% /\n"].each { |text| assert_nil FlowLoad.parse_df(text), text.inspect }
+  end
+
+  def test_read_disk_runs_df_on_the_path
+    seen = nil
+    run = ->(*command) { seen = command; LINUX_DF }
+    assert_in_delta 10.0, FlowLoad.read_disk(path: "/work/tree", run: run)[:pct], 0.001
+    assert_equal ["df", "-Pk", "--", "/work/tree"], seen
+  end
+
+  def test_read_disk_defaults_to_the_current_directory
+    seen = nil
+    FlowLoad.read_disk(run: ->(*command) { seen = command; nil })
+    assert_equal ["df", "-Pk", "--", Dir.pwd], seen
+  end
+
+  def test_a_failing_df_reads_nil
+    assert_nil FlowLoad.read_disk(path: "/x", run: runner({}))
+    assert_nil FlowLoad.read_disk(path: "/x", run: ->(*) { raise Errno::ENOENT })
+  end
+
+  def test_a_disk_under_the_percent_floor_is_busy_and_prints_the_gigabytes
+    assert_equal ["cpu 57% · mem 45% free · disk 4% free (180 GB) · load 39.5/12 — busy (disk under 10% free)", 3],
+                 check(disk: { pct: 4.0, gb: 180.2 })
+  end
+
+  def test_a_disk_under_the_gigabyte_floor_is_busy
+    assert_equal ["cpu 57% · mem 45% free · disk 30% free (18 GB) · load 39.5/12 — busy (disk under 20 GB free)", 3],
+                 check(disk: { pct: 30.0, gb: 18.4 })
+  end
+
+  def test_both_disk_floors_give_both_reasons
+    assert_equal ["cpu 57% · mem 45% free · disk 4% free (18 GB) · load 39.5/12 — " \
+                  "busy (disk under 10% free, disk under 20 GB free)", 3],
+                 check(disk: { pct: 4.0, gb: 18.9 })
+  end
+
+  def test_the_gigabytes_round_down_so_they_never_read_as_the_floor
+    assert_match(/disk 30% free \(19 GB\)/, check(disk: { pct: 30.0, gb: 19.99 }).first)
+  end
+
+  def test_the_percent_rounds_down_when_it_gates_so_it_never_reads_as_the_floor
+    line = check(disk: { pct: 9.6, gb: 100.0 }).first
+    assert_match(/disk 9% free \(100 GB\)/, line)
+    assert_match(/disk under 10% free/, line)
+  end
+
+  def test_exactly_at_a_disk_floor_is_ok_and_just_under_it_is_busy
+    assert_equal 0, check(disk: { pct: 10.0, gb: 20.0 }).last
+    assert_equal 3, check(disk: { pct: 9.99, gb: 500.0 }).last
+    assert_equal 3, check(disk: { pct: 50.0, gb: 19.99 }).last
+  end
+
+  def test_custom_disk_floors
+    assert_equal 0, check(disk: { pct: 5.0, gb: 100.0 }, min_disk: 4).last
+    assert_equal 3, check(disk: { pct: 5.0, gb: 100.0 }, min_disk: 6).last
+    assert_equal 0, check(disk: { pct: 50.0, gb: 8.0 }, min_disk_gb: 5).last
+    assert_equal 3, check(disk: { pct: 50.0, gb: 8.0 }, min_disk_gb: 9.5).last
+    assert_match(/busy \(disk under 9\.5 GB free\)\z/, check(disk: { pct: 50.0, gb: 8.0 }, min_disk_gb: 9.5).first)
+  end
+
+  def test_an_unknown_disk_never_gates
+    assert_equal ["cpu 57% · mem 45% free · disk unknown · load 39.5/12 — ok", 0], check(disk: nil)
+    assert_equal 3, check(disk: nil, cpu: 99).last
+  end
+
+  def test_a_readable_disk_alone_is_ok
+    assert_equal 0, check(cpu: nil, mem: nil).last
+    assert_equal 3, check(cpu: nil, mem: nil, disk: { pct: 2.0, gb: 5.0 }).last
+  end
+
   # --- flags -----------------------------------------------------------------
 
   def test_defaults_without_flags
-    assert_output("", "") { assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options([])) }
+    assert_output("", "") { assert_equal({ max_cpu: 85.0, min_mem: 20.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options([])) }
   end
 
   def test_new_flags_in_both_forms
     assert_output("", "") do
-      assert_equal({ max_cpu: 90.0, min_mem: 15.0 }, FlowLoad.options(["--max-cpu", "90", "--min-mem", "15"]))
-      assert_equal({ max_cpu: 72.5, min_mem: 0.0 }, FlowLoad.options(["--max-cpu=72.5", "--min-mem=0"]))
-      assert_equal({ max_cpu: 100.0, min_mem: 20.0 }, FlowLoad.options(["--max-cpu", "100"]))
+      assert_equal({ max_cpu: 90.0, min_mem: 15.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(["--max-cpu", "90", "--min-mem", "15"]))
+      assert_equal({ max_cpu: 72.5, min_mem: 0.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(["--max-cpu=72.5", "--min-mem=0"]))
+      assert_equal({ max_cpu: 100.0, min_mem: 20.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(["--max-cpu", "100"]))
     end
   end
 
@@ -514,7 +626,7 @@ class LoadTest < Minitest::Test
       values.each do |bad|
         [[flag, bad], ["#{flag}=#{bad}"]].each do |argv|
           assert_output("", /\Aload\.rb: ignoring #{flag} "#{Regexp.escape(bad)}" \(want a number in .+\); using \d+\n\z/) do
-            assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options(argv))
+            assert_equal({ max_cpu: 85.0, min_mem: 20.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(argv))
           end
         end
       end
@@ -523,7 +635,7 @@ class LoadTest < Minitest::Test
 
   def test_a_flag_without_a_value_warns
     assert_output("", /\Aload\.rb: ignoring --max-cpu nil .*; using 85\n\z/) do
-      assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options(["--max-cpu"]))
+      assert_equal({ max_cpu: 85.0, min_mem: 20.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(["--max-cpu"]))
     end
   end
 
@@ -531,7 +643,7 @@ class LoadTest < Minitest::Test
 
   def test_the_retired_max_warns_once_and_changes_nothing
     [["--max", "2"], ["--max=2"], ["--max"], ["--max", "2", "--max=3"]].each do |argv|
-      assert_output("", RETIRED) { assert_equal({ max_cpu: 85.0, min_mem: 20.0 }, FlowLoad.options(argv)) }
+      assert_output("", RETIRED) { assert_equal({ max_cpu: 85.0, min_mem: 20.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(argv)) }
     end
   end
 
@@ -545,19 +657,59 @@ class LoadTest < Minitest::Test
       text = File.read(File.join(flow, path), encoding: "UTF-8")
       assert_includes text, "`--max-cpu <p>`", path
       assert_includes text, "`--min-mem <p>`", path
+      assert_includes text, "`--min-disk <p>`", path
+      assert_includes text, "`under <p>% disk free`", path
       assert_includes text, "`#{fact}`", path
       refute_match(/max load|--max <x>/, text, path)
     end
     readme = File.read(File.join(flow, "README.md"), encoding: "UTF-8")
-    assert_includes readme, "- **Agents:** at most <n> at once (missing: 3); #{fact} (missing: 85) or under <p>% memory free (missing: 20)"
+    assert_includes readme, "- **Agents:** at most <n> at once (missing: 3); #{fact} (missing: 85), under <p>% memory free (missing: 20) or under <p>% disk free (missing: 10)"
     assert_equal 1, readme.scan(/max load/).size, "only the sentence retiring the old fact"
     assert_includes File.read(File.join(root, "README.md"), encoding: "UTF-8"), "`ruby test/load_test.rb`"
+  end
+
+  def test_disk_flags_in_both_forms
+    assert_output("", "") do
+      opts = FlowLoad.options(["--min-disk", "5", "--min-disk-gb=50"])
+      assert_equal [5.0, 50.0], [opts[:min_disk], opts[:min_disk_gb]]
+      opts = FlowLoad.options(["--min-disk-gb", "0", "--min-disk=0"])
+      assert_equal [0.0, 0.0], [opts[:min_disk], opts[:min_disk_gb]]
+    end
+  end
+
+  def test_bad_disk_flags_warn_and_use_the_default
+    [%w[--min-disk 100], %w[--min-disk -1], %w[--min-disk-gb -5], %w[--min-disk-gb many]].each do |argv|
+      _, err = capture_io { FlowLoad.options(argv) }
+      assert_match(/ignoring #{argv[0]}/, err)
+    end
+  end
+
+  def test_the_disk_path_flag
+    assert_equal "/data", FlowLoad.disk_path(["--disk-path", "/data"])
+    assert_equal "/data", FlowLoad.disk_path(["--disk-path=/data"])
+    assert_equal Dir.pwd, FlowLoad.disk_path([])
+    assert_equal Dir.pwd, FlowLoad.disk_path(["--disk-path"])
+  end
+
+  def test_a_disk_path_that_is_missing_or_an_option_warns_and_uses_the_current_directory
+    [["--disk-path"], ["--disk-path", "--min-disk", "5"], ["--disk-path", "-x"]].each do |argv|
+      path = nil
+      _, err = capture_io { path = FlowLoad.disk_path(argv) }
+      assert_equal Dir.pwd, path
+      assert_match(/ignoring --disk-path/, err)
+    end
+  end
+
+  def test_df_gets_the_path_after_a_separator
+    seen = nil
+    FlowLoad.read_disk(path: "-x", run: ->(*args) { seen = args; "" })
+    assert_equal ["df", "-Pk", "--", "-x"], seen
   end
 
   def test_the_new_flags_never_read_as_the_retired_one
     assert_output("", "") { FlowLoad.options(["--max-cpu", "90", "--max-cpu=91"]) }
     assert_output("", RETIRED) do
-      assert_equal({ max_cpu: 90.0, min_mem: 20.0 }, FlowLoad.options(["--max", "2", "--max-cpu", "90"]))
+      assert_equal({ max_cpu: 90.0, min_mem: 20.0, min_disk: 10.0, min_disk_gb: 20.0 }, FlowLoad.options(["--max", "2", "--max-cpu", "90"]))
     end
   end
 end

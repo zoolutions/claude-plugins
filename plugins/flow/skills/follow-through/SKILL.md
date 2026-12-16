@@ -120,9 +120,11 @@ spawn, prepare (1.1), spawn (1.2); those that fit go in one message. Each comple
 frees a slot: book it (1.3), fill it. The next wave starts once this one is booked. An issue not
 spawned yet has no worktree: a resumed run counts it `todo` (0.4).
 
-**Load check**: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb`, plus `--max-cpu <p>`
-and `--min-mem <p>` when Workflow → Agents sets `busy over <p>% CPU` or `under <p>% memory free`.
-Exit 3 (`busy`: the CPU is saturated or memory is short; the line says which) → spawn nothing;
+**Load check**: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb`, plus `--max-cpu <p>`,
+`--min-mem <p>` and `--min-disk <p>` when Workflow → Agents sets `busy over <p>% CPU`,
+`under <p>% memory free` or `under <p>% disk free` (it also gates below 20 GB free; `--min-disk-gb <GB>`
+changes that, `--disk-path <path>` picks the filesystem, default the current directory).
+Exit 3 (`busy`: the CPU is saturated, memory is short or the disk is nearly full; the line says which) → spawn nothing;
 re-check every minute in a foreground counted loop (`/flow:finish-prs` Phase 3, its check
 "load.rb's exit is not 3"; Bash timeout 600000), re-run, booking any notification that arrives in
 between; after 30 min busy, spawn **one** into the free slot anyway (never above n; the next spawn
