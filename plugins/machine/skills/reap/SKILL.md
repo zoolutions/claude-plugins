@@ -38,15 +38,18 @@ selects a live session's wait loop that started a minute ago. Never pair it with
 a test run): `ruby <base>/machine.rb run --timeout 10m -- <command> [args…]`. Everything after `--` is
 the command. It runs in a process group of its own; when it exits, any process still left in the
 group is killed (SIGTERM, SIGKILL after 5 s). Its exit code is the command's own (128+signal when
-signalled), with three of its own:
+signalled), with four of its own:
 
 | Code | Means |
 |---|---|
 | 124 | `--timeout DUR` passed (default `1h`, `0` for none): the group was killed |
 | 125 | `--max-mem SIZE` (`512M`, `8G`; default none): the group's summed memory passed it, checked every 3 s: the group was killed |
-| 127 | the command could not be started |
+| 126 | the command was found but cannot be executed (no permission, a directory) |
+| 127 | the command could not be found or started |
 
-SIGINT and SIGTERM sent to `run` go on to the group. A process that starts its own session or
+SIGINT, SIGTERM and SIGHUP sent to `run` go on to the group. SIGKILL cannot be caught: if `run` is
+killed that way, the command keeps running. The command's stdin is `/dev/null` when `run`'s is a
+terminal (a background group that reads it would stop), so `run` is not for interactive commands. A process that starts its own session or
 group (`setsid`, a daemon) leaves the group and is not covered. Its title in `ps` is `machine run`.
 
 ## The load log

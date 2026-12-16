@@ -93,6 +93,7 @@ module Machine
   RUN_MEM_EVERY = 3
   EXIT_TIMEOUT = 124
   EXIT_MEMORY = 125
+  EXIT_NOT_EXECUTABLE = 126
   EXIT_NOT_FOUND = 127
   LOG_FILE = "load.jsonl"
   LOG_CPU = 85.0
@@ -533,9 +534,11 @@ module Machine
   # or the memory limit the whole group is. Says what it did on `err`; the
   # command's own output is untouched. Returns the exit code: the command's
   # (128+signal when signalled), 124 on a timeout, 125 over the memory limit,
-  # 127 when the command cannot be started.
+  # 126 when it cannot be executed, 127 when it cannot be found. A terminal is
+  # not handed on: the group is in the background and a read would stop it, so
+  # the command reads end-of-file instead.
   class Supervisor
-    def initialize(argv, signals:, err:, timeout: nil, max_mem: nil, rss: ->(_pgid) { 0 }, grace: GRACE,
+    def initialize(argv, signals:, err:, timeout: nil, max_mem: nil, rss: ->(_pgid) { 0 }, tty: -> { $stdin.tty? }, grace: GRACE,
                    clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, sleeper: ->(s) { sleep(s) })
       @argv = argv
       @signals = signals
@@ -543,6 +546,7 @@ module Machine
       @timeout = timeout
       @max_mem = max_mem
       @rss = rss
+      @tty = tty
       @grace = grace
       @clock = clock
       @sleeper = sleeper
@@ -550,12 +554,14 @@ module Machine
 
     def call
       begin
-        @pid = Process.spawn(*@argv, pgroup: true)
+        options = { pgroup: true }
+        options[:in] = File::NULL if @tty.call
+        @pid = Process.spawn(*@argv, **options)
       rescue SystemCallError => e
         @err.puts("machine: run: #{@argv.first}: #{e.message}")
-        return EXIT_NOT_FOUND
+        return e.is_a?(Errno::EACCES) || e.is_a?(Errno::ENOEXEC) ? EXIT_NOT_EXECUTABLE : EXIT_NOT_FOUND
       end
-      previous = %w[INT TERM].map { |name| [name, Signal.trap(name) { |_n| @pending = name }] }
+      previous = %w[INT TERM HUP].map { |name| [name, Signal.trap(name) { |_n| @pending = name }] }
       begin
         watch
       ensure
@@ -577,7 +583,7 @@ module Machine
         return stop(EXIT_TIMEOUT, "timed out after #{@timeout}s") if @timeout && now - started >= @timeout
         if @max_mem && now >= next_mem
           used = @rss.call(@pid)
-          return stop(EXIT_MEMORY, "over its memory limit (#{used / 1_048_576} MB of #{@max_mem / 1_048_576} MB)") if used > @max_mem
+          return stop(EXIT_MEMORY, "over its memory limit (#{size(used, @max_mem)} of #{size(@max_mem, @max_mem)})") if used > @max_mem
 
           next_mem = now + RUN_MEM_EVERY
         end
@@ -585,7 +591,7 @@ module Machine
       end
     end
 
-    # A TERM or INT sent to the wrapper goes to the group; a group that
+    # A TERM, INT or HUP sent to the wrapper goes to the group; a group that
     # ignores it is killed after the grace period.
     def forward(now)
       if @pending && !@forwarded_at
@@ -621,6 +627,11 @@ module Machine
         @sleeper.call(RUN_POLL)
       end
       send_signal("KILL") if @signals.alive?(-@pid)
+    end
+
+    # Megabytes, or kilobytes when the limit is under one.
+    def size(bytes, limit)
+      limit >= 1_048_576 ? "#{bytes / 1_048_576} MB" : "#{bytes / 1024} KB"
     end
 
     def send_signal(name)

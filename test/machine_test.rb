@@ -914,6 +914,40 @@ class MachineRunTest < Minitest::Test
     end
   end
 
+  def test_a_hangup_sent_to_the_wrapper_reaches_the_group
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      pid = wrapper("--", "sh", "-c", "echo $$ > #{path}; exec sleep 60")
+      child = read_pid(path)
+      Process.kill("HUP", pid)
+      _, status = Process.wait2(pid)
+      assert_equal 129, status.exitstatus
+      assert wait_gone(child), "the command outlived a hangup"
+    end
+  end
+
+  def test_a_command_reading_a_terminal_gets_no_input_instead_of_stopping
+    code, = supervise("cat", timeout: 5, tty: -> { true })
+    assert_equal 0, code
+  end
+
+  def test_a_command_that_cannot_be_executed_exits_126
+    code, err = supervise("/etc/hosts")
+    assert_equal 126, code
+    assert_match(/machine: run: \/etc\/hosts/, err)
+  end
+
+  def test_a_memory_limit_under_a_megabyte_reads_in_kilobytes
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      clock = [0.0]
+      _, err = supervise("sh", "-c", "sleep 60 & echo $! > #{path}; wait", max_mem: 100 * 1024,
+                         rss: ->(_pgid) { 300 * 1024 }, clock: -> { clock[0] += Machine::RUN_MEM_EVERY },
+                         sleeper: ->(_s) { sleep 0.05 })
+      assert_match(/memory limit \(300 KB of 100 KB\)/, err)
+    end
+  end
+
   def test_the_command_line_takes_a_timeout_and_the_command_after_two_dashes
     pid = wrapper("--timeout", "1", "--", "sleep", "60")
     _, status = Process.wait2(pid)
