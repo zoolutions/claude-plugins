@@ -7,33 +7,46 @@
 # implementation. /flow:worktrees prints the report, and the flow skills'
 # sweeps read --json and run only the commands of `removable` entries.
 #
-#   worktrees.rb [--repo <path>] [--cwd <dir>] [--json]
-#   worktrees.rb --all [--root <dir>] [--cwd <dir>] [--json]
+#   worktrees.rb [--repo <path>] [--cwd <dir>] [--json] [--no-size]
+#   worktrees.rb --all [--root <dir>] [--cwd <dir>] [--json] [--no-size]
 #
 # Verdicts, first match wins: current (holds --cwd), in-use (a process works
 # in it), prunable (registered, directory gone), locked, fresh (made under an
 # hour ago: an agent may be starting in it), dirty (untracked files count, and
 # so does a rebase, merge, cherry-pick, revert or bisect stopped in it),
 # open-pr, unpushed (HEAD not on origin/<default>, and no merged or closed
-# PR whose head is or holds HEAD), unknown (gh failed or git
-# could not compare, and nothing proves it finished), removable (a merged or
-# closed PR's head is HEAD or holds it, or HEAD is already on
-# origin/<default>). A detached worktree is matched to its PR by head, a
-# branch by name. A removable worktree turns unknown when the process list
+# PR whose head is or holds HEAD, and its changes are not on origin/<default>
+# under other hashes), ignored-files (a removable worktree holds a gitignored
+# file that is not regenerable and differs from the primary checkout's copy),
+# unknown (gh failed or git could not compare, and nothing proves it
+# finished), removable (a merged or closed PR's head is HEAD or holds it, or
+# HEAD is already on origin/<default>, or its changes are: a squash or rebase
+# merge, found by patch-id without gh). A detached worktree is matched to its
+# PR by head, a branch by name.
+#
+# The table also gives each worktree's size (du -sk, a few at a time, each
+# under a time limit; "?" when it fails or times out; --no-size skips it, and
+# the total that Safe to remove frees) and its last activity: the newest of
+# its last commit, its index and its uncommitted or untracked files, never
+# walking an ignored tree. A removable worktree turns unknown when the process list
 # cannot be read. Only a worktree under
 # <main>/.claude/worktrees gets removal commands; one elsewhere is reported.
 #
-# Read-only. It runs git worktree list, status, log, merge-base --is-ancestor,
-# rev-parse, remote get-url and symbolic-ref (status with --no-optional-locks,
-# so it never takes the index lock), gh pr list, and lsof (macOS) or
-# /proc (Linux), and prints the removal commands without running one.
+# Read-only. It runs git worktree list, status, log, merge-base, cherry, diff,
+# patch-id, ls-files, rev-parse, remote get-url and symbolic-ref (status with
+# --no-optional-locks, so it never takes the index lock), du, gh pr list, and
+# lsof (macOS) or /proc (Linux), and prints the removal commands without
+# running one.
 # --all finds clones at <root>/*/.git and <root>/*/*/.git only, never inside
 # a checkout, and works through the clones on a few threads. Exit 0, or 2
 # for a usage error. Stdlib only, Ruby >= 2.6.
 
 require "json"
 require "open3"
+require "find"
+require "fileutils"
 require "optparse"
+require "time"
 require "shellwords"
 
 module Worktrees
@@ -41,6 +54,17 @@ module Worktrees
   FRESH = 3600
   PR_LIMIT = 1000
   WORKERS = 8
+  SIZE_WORKERS = 4
+  SIZE_TIMEOUT = 30
+  # Uncommitted files whose mtime is read, and files compared with the
+  # primary checkout's copy, per worktree: a bound, not a count.
+  STAT_LIMIT = 200
+  PATCH_COMMITS = 300
+  PATCH_BYTES = 8 * 1024 * 1024
+  # Ignored paths a build or a install makes again; anything else ignored may
+  # be a local .env or a credentials file.
+  REGENERABLE = %w[node_modules tmp log logs coverage build DerivedData .bundle .gradle Pods dist .next .cache
+                   .DS_Store].freeze
   SNAPSHOT = File.expand_path("../lfg/snapshot.rb", __dir__)
   LSOF = %w[lsof -n -P -w -b -O -d cwd -Fpn].freeze
   # Under a C locale lsof prints every non-ASCII byte as \xNN.
@@ -62,13 +86,62 @@ module Worktrees
 
   # The machine: commands, files and the clock. Tests pass a fake.
   class System
-    def run(argv, chdir: nil, env: nil)
+    def run(argv, chdir: nil, env: nil, stdin: nil, timeout: nil)
       opts = { err: File::NULL }
       opts[:chdir] = chdir if chdir
+      return run_timed(argv, opts, env, timeout) if timeout
+
+      opts[:stdin_data] = stdin.to_s
       out, status = Open3.capture2(*[env].compact, *argv, opts)
       Result.new(out.dup.force_encoding(Encoding::UTF_8).scrub, status.exitstatus || 1)
     rescue SystemCallError
       Result.new("", 127)
+    end
+
+    # Killed after `timeout` seconds: status 124, what it printed dropped.
+    def run_timed(argv, opts, env, timeout)
+      Open3.popen2(*[env].compact, *argv, opts) do |input, out, wait|
+        input.close
+        reader = Thread.new do
+          out.read
+        rescue IOError
+          ""
+        end
+        reader.report_on_exception = false
+        if reader.join(timeout)
+          Result.new(reader.value.to_s.dup.force_encoding(Encoding::UTF_8).scrub, wait.value.exitstatus || 1)
+        else
+          begin
+            Process.kill("KILL", wait.pid)
+          rescue SystemCallError
+            nil
+          end
+          Result.new("", 124)
+        end
+      end
+    rescue SystemCallError
+      Result.new("", 127)
+    end
+
+    # The files below `dir` (links and folders left out), at most limit + 1 of
+    # them: the caller only needs to know there are more.
+    def files_under(dir, limit)
+      found = []
+      Find.find(dir) do |path|
+        next unless File.file?(path) && !File.symlink?(path)
+
+        found << Worktrees.utf8(path)
+        break if found.size > limit
+      end
+      found
+    rescue SystemCallError
+      found || []
+    end
+
+    def same_file?(left, right)
+      File.file?(left) && File.file?(right) && FileUtils.compare_file(left, right)
+    rescue SystemCallError
+      false
     end
 
     def directory?(path)
@@ -262,8 +335,10 @@ module Worktrees
   # One clone: its worktrees classified, the dangling directories, the
   # commands that remove what is finished.
   class Repository
-    def initialize(path, system:, cwd:, processes:)
+    def initialize(path, system:, cwd:, processes:, size: true)
       @path = path
+      @size = size
+      @patched = {}
       @system = system
       @cwd = system.realpath(cwd)
       @processes = processes
@@ -282,8 +357,10 @@ module Worktrees
       @prs = trees.empty? ? [] : pull_requests
       @setup = worktree_setup
       worktrees = trees.map { |tree| classify(tree) }
+      measure(worktrees) if @size
       { repo: @main, default_branch: @default, worktrees: worktrees, manual: dangling(trees),
-        commands: worktrees.any? { |e| e[:commands].any? || e[:verdict] == "prunable" } ? repository_commands : [] }
+        commands: worktrees.any? { |e| e[:commands].any? || e[:verdict] == "prunable" } ? repository_commands : [],
+        freed_kb: @size ? freed(worktrees) : nil }
     end
 
     private
@@ -334,12 +411,37 @@ module Worktrees
       line unless line.nil? || line.delete("`").strip.match?(/\Anone\b/i)
     end
 
+    # du per existing worktree, a few at a time; nil is "?".
+    def measure(worktrees)
+      present = worktrees.select { |entry| @system.directory?(entry[:path]) }
+      sizes = Worktrees.in_parallel(present, workers: SIZE_WORKERS) { |entry| size_kb(entry[:path]) }
+      present.zip(sizes).each { |entry, kb| entry[:size_kb] = kb }
+    end
+
+    def size_kb(path)
+      result = @system.run(["du", "-sk", path], timeout: SIZE_TIMEOUT)
+      return nil if result.status == 124 || result.status == 127
+
+      result.out[/\A(\d+)/, 1]&.to_i
+    end
+
+    # What Safe to remove frees: the sum, and how many removals it could not
+    # measure.
+    def freed(worktrees)
+      removed = worktrees.select { |entry| entry[:commands].any? }
+      { total: removed.sum { |entry| entry[:size_kb].to_i }, unknown: removed.count { |entry| entry[:size_kb].nil? } }
+    end
+
     def classify(tree)
       path = tree[:path]
       exists = @system.directory?(path)
       status = exists ? git_status(path) : nil
+      committed = exists ? commit_time(path) : nil
+      active = exists ? last_activity(path, status, committed) : nil
       entry = { path: path, repo: @main, branch: tree[:branch], pr: nil,
-                dirty: status&.ok? ? !status.out.strip.empty? : nil, age_days: exists ? age(path) : nil,
+                dirty: status&.ok? ? !status.out.strip.empty? : nil, age_days: days_since(committed),
+                last_activity: active&.utc&.iso8601, idle_seconds: active ? [(@system.now - active).to_i, 0].max : nil,
+                size_kb: nil, ignored: [],
                 pids: @processes.inside(@system.realpath(path)), verdict: nil, reason: nil, commands: [] }
       entry[:verdict], entry[:reason] = verdict(tree, entry, exists, status)
       if entry[:verdict] == "removable"
@@ -357,6 +459,9 @@ module Worktrees
       return kept if kept
 
       decided = by_pull_request(tree, entry) || by_ancestry(tree)
+      return decided unless decided.first == "removable"
+
+      decided = holds_ignored_work(tree, entry) || decided
       return decided unless decided.first == "removable" && !@processes.readable?
 
       ["unknown", "the process list could not be read"]
@@ -411,6 +516,9 @@ module Worktrees
                                                    "nothing ahead of origin/#{@default}"])
       end
 
+      merged = squashed(tree)
+      return record(entry, latest, ["removable", "PR ##{latest['number']} #{latest['state'].downcase}; #{merged}"]) if merged
+
       record(entry, latest, ["unpushed", "PR ##{latest['number']} #{latest['state'].downcase} at " \
                                          "#{latest['headRefOid'].to_s[0, 7]}, but HEAD is #{tree[:head].to_s[0, 7]}"])
     end
@@ -426,6 +534,8 @@ module Worktrees
       when true
         ["removable", tree[:branch] ? "no PR; nothing ahead of #{on}" : "detached at a commit already on #{on}"]
       when false
+        merged = squashed(tree)
+        return ["removable", "#{tree[:branch] ? 'no PR; ' : ''}#{merged}"] if merged
         return ["unknown", "gh pr list failed and HEAD is not on #{on}"] if @prs.nil?
 
         ["unpushed", "#{tree[:branch] ? 'no PR, and ' : ''}HEAD is not on #{on}"]
@@ -451,11 +561,95 @@ module Worktrees
       git(@main, "merge-base", "--is-ancestor", ancestor, target).status.zero?
     end
 
-    def age(path)
+    def commit_time(path)
       stamp = git(path, "log", "-1", "--format=%ct")
-      return nil unless stamp.ok? && stamp.out.strip =~ /\A\d+\z/
+      stamp.ok? && stamp.out.strip =~ /\A\d+\z/ ? Time.at(stamp.out.to_i) : nil
+    end
 
-      ((@system.now - Time.at(stamp.out.to_i)) / DAY).floor
+    def days_since(time)
+      time && ((@system.now - time) / DAY).floor
+    end
+
+    # The newest of the last commit, the index and the files git status lists
+    # (a bounded few: an ignored tree is never walked).
+    def last_activity(path, status, committed)
+      dot_git = @system.read(File.join(path, ".git")).to_s[/\Agitdir:\s*(.+)$/, 1]
+      index = dot_git && @system.mtime(File.join(File.expand_path(dot_git.strip, path), "index"))
+      changed = status&.ok? ? status.out.lines.first(STAT_LIMIT).map { |line| @system.mtime(File.join(path, changed_path(line))) } : []
+      ([committed, index] + changed).compact.max
+    end
+
+    # The path in a porcelain line, the new name of a rename.
+    def changed_path(line)
+      name = line.chomp[3..-1].to_s.split(" -> ").last.to_s
+      name.start_with?('"') && name.end_with?('"') ? name[1..-2] : name
+    end
+
+    # "merged by squash" or "merged by rebase" when HEAD's changes are on
+    # origin/<default> under other hashes, found without gh.
+    def squashed(tree)
+      return nil unless tree[:head]
+
+      @patched.fetch(tree[:head]) do
+        how = merged_by_patch(tree[:head])
+        @patched[tree[:head]] = how && "merged by #{how}: its changes are on origin/#{@default}"
+      end
+    end
+
+    def merged_by_patch(head)
+      on = "origin/#{@default}"
+      base = git(@main, "merge-base", on, head)
+      return nil unless base.ok? && !base.out.strip.empty?
+
+      cherry = git(@main, "cherry", on, head)
+      marks = cherry.ok? ? cherry.out.lines.map { |line| line[0] } : []
+      return "rebase" if marks.any? && marks.all? { |mark| mark == "-" }
+
+      mine = patch_ids(git(@main, "diff", "--no-ext-diff", base.out.strip, head))
+      return nil if mine.empty?
+
+      theirs = patch_ids(git(@main, "log", "-p", "--no-ext-diff", "--no-merges", "-n", PATCH_COMMITS.to_s,
+                             "#{base.out.strip}..#{on}"))
+      (mine & theirs).any? ? "squash" : nil
+    end
+
+    def patch_ids(diff)
+      return [] unless diff.ok? && !diff.out.empty? && diff.out.bytesize <= PATCH_BYTES
+
+      ids = @system.run(["git", "-C", @main, "patch-id", "--stable"], stdin: diff.out)
+      ids.ok? ? ids.out.lines.map { |line| line.split.first }.compact : []
+    end
+
+    # Ignored files outside the regenerable folders that differ from the
+    # primary checkout's copy: a copy made by worktree setup is not work, a
+    # local .env or credentials file is.
+    def holds_ignored_work(tree, entry)
+      listing = git(tree[:path], "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+      return ["unknown", "git could not list the ignored files"] unless listing.ok?
+
+      work = listing.out.split("\0").map { |name| Worktrees.utf8(name) }.reject { |name| regenerable?(name) }
+                    .select { |name| differs_from_primary?(tree[:path], name) }
+      return nil if work.empty?
+
+      entry[:ignored] = work
+      shown = work.first(3).join(", ")
+      more = work.size > 3 ? " and #{work.size - 3} more" : ""
+      ["ignored-files", "holds ignored files the primary checkout lacks or has different: #{shown}#{more}"]
+    end
+
+    def regenerable?(name)
+      parts = name.split("/")
+      parts.any? { |part| REGENERABLE.include?(part) } || name.start_with?("vendor/bundle") || name.end_with?(".log")
+    end
+
+    def differs_from_primary?(path, name)
+      here = File.join(path, name)
+      return !@system.same_file?(here, File.join(@main, name)) unless name.end_with?("/")
+
+      files = @system.files_under(here.chomp("/"), STAT_LIMIT)
+      files.size > STAT_LIMIT || files.any? do |file|
+        !@system.same_file?(file, File.join(@main, file[(path.size + 1)..-1]))
+      end
     end
 
     # One line, so a refused removal never deletes the branch.
@@ -517,10 +711,10 @@ module Worktrees
     end
   end
 
-  def scan(cwd:, system:, repo: nil)
+  def scan(cwd:, system:, repo: nil, size: true)
     path = repo || toplevel(cwd, system)
     processes = Processes.load(system)
-    { repos: [Repository.new(path, system: system, cwd: cwd, processes: processes).report] }
+    { repos: [Repository.new(path, system: system, cwd: cwd, processes: processes, size: size).report] }
   end
 
   def toplevel(cwd, system)
@@ -530,14 +724,14 @@ module Worktrees
     top.out.chomp
   end
 
-  def scan_all(root:, cwd:, system:)
+  def scan_all(root:, cwd:, system:, size: true)
     processes = Processes.load(system)
     pattern = glob_escape(root)
     clones = (system.glob(File.join(pattern, "*", ".git")) + system.glob(File.join(pattern, "*", "*", ".git")))
              .select { |dot_git| system.directory?(dot_git) }.map { |dot_git| File.dirname(dot_git) }.uniq.sort
     origins = clones.zip(in_parallel(clones) { |clone| origin(clone, system) }).to_h
     repos = in_parallel(clones) do |clone|
-      Repository.new(clone, system: system, cwd: cwd, processes: processes).report
+      Repository.new(clone, system: system, cwd: cwd, processes: processes, size: size).report
     rescue NotARepository
       nil
     end
@@ -633,7 +827,7 @@ module Worktrees
 
   # --- output ------------------------------------------------------------------
 
-  COLUMNS = %w[Path Branch PR Dirty Age Processes Verdict].freeze
+  COLUMNS = %w[Path Branch PR Dirty Age Active Size Processes Verdict].freeze
 
   def format(result)
     sections = result[:repos].map { |repo| format_repo(repo) }
@@ -653,9 +847,10 @@ module Worktrees
 
     parts = [head]
     parts << table(repo[:worktrees].map { |entry| row(repo, entry) }) unless repo[:worktrees].empty?
+    title = "Safe to remove#{freeing(repo[:freed_kb])}:"
     safe = repo[:worktrees].flat_map { |entry| entry[:commands] } + repo[:commands]
     safe = safe.each_with_index.reject { |line, i| line.start_with?("#") && safe.index(line) < i }.map(&:first)
-    parts << block("Safe to remove:", safe) unless safe.empty?
+    parts << block(title, safe) unless safe.empty?
     parts << block("Manual:", repo[:manual].map { |m| visible("#{m[:path]}: #{m[:reason]}") }) unless repo[:manual].empty?
     parts.join("\n")
   end
@@ -666,8 +861,36 @@ module Worktrees
     dirty = { true => "yes", false => "no" }.fetch(entry[:dirty], "?")
     age = entry[:age_days] ? "#{entry[:age_days]}d" : "?"
     pids = entry[:pids].empty? ? "—" : entry[:pids].join(",")
-    cells = [path, entry[:branch] || "(detached)", pr, dirty, age, pids, "#{entry[:verdict]}: #{entry[:reason]}"]
+    active = entry[:idle_seconds] ? idle(entry[:idle_seconds]) : "?"
+    size = if entry[:size_kb] then bytes(entry[:size_kb])
+           else repo[:freed_kb] && entry[:idle_seconds] ? "?" : "—"
+           end
+    cells = [path, entry[:branch] || "(detached)", pr, dirty, age, active, size, pids,
+             "#{entry[:verdict]}: #{entry[:reason]}"]
     cells.map { |cell| visible(cell) }
+  end
+
+  # "3d", "5h", "12m": the age of the newest sign of work.
+  def idle(seconds)
+    return "#{seconds / DAY}d" if seconds >= DAY
+    return "#{seconds / 3600}h" if seconds >= 3600
+
+    "#{seconds / 60}m"
+  end
+
+  def bytes(kb)
+    return "#{kb}K" if kb < 1024
+    return "#{(kb / 1024.0).round}M" if kb < 1024 * 1024
+
+    "%.1fG" % (kb / 1024.0 / 1024)
+  end
+
+  # " (frees 1.2G)" after Safe to remove; "at least" when a size is unknown.
+  def freeing(freed)
+    return "" unless freed && (freed[:total].positive? || freed[:unknown].positive?)
+
+    unknown = freed[:unknown].positive?
+    " (frees #{unknown ? 'at least ' : ''}#{bytes(freed[:total])}#{unknown ? ", #{freed[:unknown]} unmeasured" : ''})"
   end
 
   # A newline or tab in a name or lock reason is shown escaped, so a row stays
@@ -690,8 +913,8 @@ module Worktrees
   module CLI
     module_function
 
-    USAGE = "Usage: worktrees.rb [--repo <path>] [--cwd <dir>] [--json]\n" \
-            "       worktrees.rb --all [--root <dir>] [--cwd <dir>] [--json]"
+    USAGE = "Usage: worktrees.rb [--repo <path>] [--cwd <dir>] [--json] [--no-size]\n" \
+            "       worktrees.rb --all [--root <dir>] [--cwd <dir>] [--json] [--no-size]"
 
     # Under a C locale a non-ASCII argument arrives untagged (ASCII-8BIT or
     # US-ASCII): every path is tagged UTF-8 like the names the system reads.
@@ -701,9 +924,9 @@ module Worktrees
 
       cwd = path(opts[:cwd] || Dir.pwd)
       result = if opts[:all]
-                 Worktrees.scan_all(root: path(opts[:root] || "~/Code"), cwd: cwd, system: system)
+                 Worktrees.scan_all(root: path(opts[:root] || "~/Code"), cwd: cwd, system: system, size: opts[:size])
                else
-                 Worktrees.scan(repo: opts[:repo] && path(opts[:repo]), cwd: cwd, system: system)
+                 Worktrees.scan(repo: opts[:repo] && path(opts[:repo]), cwd: cwd, system: system, size: opts[:size])
                end
       result = Worktrees.printable(result)
       out.puts(opts[:json] ? JSON.pretty_generate(result) : Worktrees.format(result))
@@ -728,13 +951,14 @@ module Worktrees
     end
 
     def parse(argv)
-      opts = {}
+      opts = { size: true }
       rest = OptionParser.new do |o|
         o.on("--repo PATH") { |v| opts[:repo] = v }
         o.on("--all") { opts[:all] = true }
         o.on("--root DIR") { |v| opts[:root] = v }
         o.on("--cwd DIR") { |v| opts[:cwd] = v }
         o.on("--json") { opts[:json] = true }
+        o.on("--no-size") { opts[:size] = false }
       end.parse(argv)
       return "unexpected argument: #{rest.join(' ')}" unless rest.empty?
       return "--root needs --all" if opts[:root] && !opts[:all]
