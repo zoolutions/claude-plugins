@@ -88,7 +88,12 @@ class WorktreesTest < Minitest::Test
     end
 
     def directory?(path)
+      (@checked ||= []) << path
       @dirs.include?(path)
+    end
+
+    def checked
+      @checked || []
     end
 
     def file?(path)
@@ -770,6 +775,20 @@ class WorktreesTest < Minitest::Test
     assert_equal [], verdict(sys, "x")[:pids]
   end
 
+  # Only a cwd the kernel marked " (deleted)" is checked on disk: a stat on a
+  # hung network mount would block the sweep.
+  def test_proc_checks_the_disk_only_for_a_deleted_cwd
+    sys = repo([tree("x", "a" * 40, ancestor: 0)], platform: :linux)
+    sys.glob_result("/proc/[0-9]*", ["/proc/#{SELF}", "/proc/95", "/proc/96"])
+    sys.link("/proc/#{SELF}/cwd", "/elsewhere")
+    sys.link("/proc/95/cwd", "/mnt/nfs/app")
+    sys.link("/proc/96/cwd", "#{TREES}/x (deleted)")
+    entries(sys)
+
+    assert_empty(sys.checked & ["/elsewhere", "/mnt/nfs/app"])
+    assert_includes sys.checked, "#{TREES}/x (deleted)"
+  end
+
   # lsof exits nonzero when it could not read every process: a partial list
   # cannot prove a worktree unused.
   def test_a_failed_lsof_makes_the_process_list_unreadable
@@ -796,9 +815,23 @@ class WorktreesTest < Minitest::Test
     Worktrees.scan_all(root: "/code/[x]", cwd: "/elsewhere", system: sys)
     assert_includes sys.globbed, "/code/\\[x\\]/*/.git"
 
-    sys = repo([])
-    Worktrees.scan(repo: MAIN, cwd: "/elsewhere", system: sys)
-    assert_includes sys.globbed, "#{TREES}/*"
+  end
+
+  # Each level below .claude/worktrees is escaped too: a grouping folder
+  # named with a glob character is still looked into.
+  def test_a_grouping_folder_with_a_glob_character_is_looked_into
+    sys = repo([tree("w1", "a" * 40, ancestor: 0, path: "#{TREES}/[g]/w1")])
+    sys.glob_result("#{TREES}/*", ["#{TREES}/[g]"])
+    sys.glob_result("#{TREES}/\\[g\\]/*", ["#{TREES}/[g]/w1", "#{TREES}/[g]/stray"])
+    sys.dir("#{TREES}/[g]", "#{TREES}/[g]/stray")
+
+    assert_equal ["#{TREES}/[g]/stray"], report(sys)[:repos].first[:manual].map { |m| m[:path] }
+  end
+
+  def test_glob_escape_keeps_a_name_that_is_not_utf8
+    name = "/home/caf\xE9[x]".dup.force_encoding(Encoding::UTF_8)
+    assert_equal "/home/caf\xE9\\[x\\]".b, Worktrees.glob_escape(name).b
+    assert_equal Encoding::UTF_8, Worktrees.glob_escape(name).encoding
   end
 
   # A broken link under .claude/worktrees is still reported, with its target.

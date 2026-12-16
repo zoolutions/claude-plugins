@@ -130,7 +130,7 @@ module Worktrees
 
   # A path as a glob pattern that matches only itself.
   def glob_escape(path)
-    path.gsub(/[\\\[\]{}*?]/) { |char| "\\#{char}" }
+    utf8(path.b.gsub(/[\\\[\]{}*?]/n) { |char| "\\#{char}" })
   end
 
   def utf8(text)
@@ -236,7 +236,9 @@ module Worktrees
         next unless link
 
         cwd = link.dup.force_encoding(Encoding::UTF_8).scrub
-        cwd = cwd.sub(/ \(deleted\)\z/, "") unless system.directory?(cwd)
+        # Only a marked cwd is checked on disk: a stat on a hung network mount
+        # would block the sweep, which lsof's -b avoids on macOS.
+        cwd = cwd.sub(/ \(deleted\)\z/, "") if cwd.end_with?(" (deleted)") && !system.directory?(cwd)
         map[File.basename(dir).to_i] = cwd
       end
     end
