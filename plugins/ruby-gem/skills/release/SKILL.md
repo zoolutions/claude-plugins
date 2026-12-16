@@ -34,10 +34,16 @@ clone; every command below runs there (`cd <clone> && …` when the shell does n
 ```bash
 clone="$(mktemp -d)/$(basename "$(git rev-parse --show-toplevel)")"
 gh repo clone "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" "$clone" -- --branch main
+echo "clone: $clone"
 cd "$clone" && bundle install --quiet && bin/release list
 ```
 
 `bin/release list` prints the gemspec version, the last tags and what each bump gives.
+
+The clone is removed (`rm -rf`) on every exit, `needs-user` included: `rm -rf <clone>`, the path the
+block printed, in Phase 5 and before each early `needs-user` end. A later Bash call is a new shell,
+so never `"$clone"` (unset there) or a `trap … EXIT` (it fires when its own call ends). A resume
+clones afresh.
 
 - **Resume.** An open roll PR (`gh pr list --state open --json number,headRefName --jq '.[] |
   select(.headRefName | startswith("release/v"))'`): its branch names the target → Phase 3 on it. A
