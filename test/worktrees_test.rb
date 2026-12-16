@@ -1437,6 +1437,43 @@ class WorktreesTest < Minitest::Test
     end
   end
 
+  def test_real_activity_reads_files_in_an_untracked_directory_and_a_non_ascii_name
+    Dir.mktmpdir do |dir|
+      app, wt = merged_repo(File.realpath(dir), nil)
+      old = Time.now - 10 * DAY
+      ENV["GIT_COMMITTER_DATE"] = old.iso8601
+      git!(wt, "commit", "-q", "--amend", "--no-edit", "--date", old.iso8601)
+      ENV.delete("GIT_COMMITTER_DATE")
+      FileUtils.mkdir_p(File.join(wt, "newdir"))
+      File.write(File.join(wt, "newdir", "a.txt"), "x")
+      File.write(File.join(wt, "\u00e4.txt"), "x")
+      index = File.join(app, ".git", "worktrees", "feature", "index")
+      ([index, File.join(wt, "one.txt"), File.join(wt, "two.txt")] + Dir.glob(File.join(wt, "{newdir/*,newdir,\u00e4.txt}")))
+        .each { |f| File.utime(old, old, f) if File.exist?(f) }
+      assert_operator real_entry(app)[:idle_seconds], :>, 5 * DAY
+
+      File.utime(Time.now, Time.now, File.join(wt, "newdir", "a.txt"))
+      File.utime(old, old, File.join(wt, "newdir"))
+      assert_operator real_entry(app)[:idle_seconds], :<, 60
+
+      File.utime(old, old, File.join(wt, "newdir", "a.txt"))
+      File.utime(Time.now, Time.now, File.join(wt, "\u00e4.txt"))
+      assert_operator real_entry(app)[:idle_seconds], :<, 60
+    end
+  end
+
+  def test_the_ignored_comparison_skips_reading_files_of_different_sizes
+    Dir.mktmpdir do |dir|
+      a = File.join(dir, "a")
+      b = File.join(dir, "b")
+      File.write(a, "short")
+      File.write(b, "longer text")
+      refute Worktrees::System.new.same_file?(a, b)
+      File.write(b, "short")
+      assert Worktrees::System.new.same_file?(a, b)
+    end
+  end
+
   # --- the command line ---------------------------------------------------------
 
   def test_human_output_has_the_table_and_the_blocks

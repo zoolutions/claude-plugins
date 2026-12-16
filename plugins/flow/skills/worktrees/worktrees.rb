@@ -64,7 +64,7 @@ module Worktrees
   # Ignored paths a build or a install makes again; anything else ignored may
   # be a local .env or a credentials file.
   REGENERABLE = %w[node_modules tmp log logs coverage build DerivedData .bundle .gradle Pods dist .next .cache
-                   .DS_Store].freeze
+                   .terraform examples.txt .DS_Store].freeze
   SNAPSHOT = File.expand_path("../lfg/snapshot.rb", __dir__)
   LSOF = %w[lsof -n -P -w -b -O -d cwd -Fpn].freeze
   # Under a C locale lsof prints every non-ASCII byte as \xNN.
@@ -139,7 +139,7 @@ module Worktrees
     end
 
     def same_file?(left, right)
-      File.file?(left) && File.file?(right) && FileUtils.compare_file(left, right)
+      File.file?(left) && File.file?(right) && File.size(left) == File.size(right) && FileUtils.compare_file(left, right)
     rescue SystemCallError
       false
     end
@@ -575,14 +575,31 @@ module Worktrees
     def last_activity(path, status, committed)
       dot_git = @system.read(File.join(path, ".git")).to_s[/\Agitdir:\s*(.+)$/, 1]
       index = dot_git && @system.mtime(File.join(File.expand_path(dot_git.strip, path), "index"))
-      changed = status&.ok? ? status.out.lines.first(STAT_LIMIT).map { |line| @system.mtime(File.join(path, changed_path(line))) } : []
-      ([committed, index] + changed).compact.max
+      names = status&.ok? ? status.out.lines.first(STAT_LIMIT).map { |line| changed_path(line) } : []
+      ([committed, index] + names.flat_map { |name| mtimes_of(path, name) }).compact.max
     end
 
-    # The path in a porcelain line, the new name of a rename.
+    # The path in a porcelain line (the new name of a rename), with git's
+    # quoting of unusual names undone.
     def changed_path(line)
       name = line.chomp[3..-1].to_s.split(" -> ").last.to_s
-      name.start_with?('"') && name.end_with?('"') ? name[1..-2] : name
+      name.start_with?('"') && name.end_with?('"') ? unquote(name[1..-2]) : name
+    end
+
+    ESCAPES = { "n" => "\n", "t" => "\t", "\"" => "\"", "\\" => "\\" }.freeze
+
+    def unquote(name)
+      bytes = name.gsub(/\\(?:([0-7]{3})|(.))/) { $1 ? $1.to_i(8).chr : ESCAPES.fetch($2, $2) }
+      Worktrees.utf8(bytes.b)
+    end
+
+    # git lists a new directory as one entry, and editing a file in it does
+    # not change the directory's own time, so its files are read too.
+    def mtimes_of(path, name)
+      here = File.join(path, name)
+      return [@system.mtime(here)] unless name.end_with?("/")
+
+      [@system.mtime(here.chomp("/"))] + @system.files_under(here.chomp("/"), STAT_LIMIT).first(STAT_LIMIT).map { |file| @system.mtime(file) }
     end
 
     # "merged by squash" or "merged by rebase" when HEAD's changes are on
