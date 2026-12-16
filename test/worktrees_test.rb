@@ -29,7 +29,14 @@ class WorktreesTest < Minitest::Test
     /\Agit -C \S+ remote get-url origin\z/,
     /\Agit -C \S+ symbolic-ref refs\/remotes\/origin\/HEAD\z/,
     /\Agh pr list --state all --limit \d+ --json number,state,headRefName,headRefOid\z/,
-    /\Alsof -n -P -w -b -O -d cwd -Fpn\z/
+    /\Alsof -n -P -w -b -O -d cwd -Fpn\z/,
+    /\Adu -sk .+\z/m,
+    /\Agit -C \S+ merge-base origin\/\S+ \h+\z/,
+    /\Agit -C \S+ cherry origin\/\S+ \h+\z/,
+    /\Agit -C \S+ diff --no-ext-diff \h+ \h+\z/,
+    /\Agit -C \S+ log -p --no-ext-diff --no-merges -n \d+ \h+\.\.origin\/\S+\z/,
+    /\Agit -C \S+ patch-id --stable\z/,
+    /\Agit -C .+ ls-files --others --ignored --exclude-standard --directory -z\z/m
   ].freeze
 
   # A git, gh, lsof and filesystem that answer from tables and record every
@@ -81,7 +88,7 @@ class WorktreesTest < Minitest::Test
 
     attr_reader :envs
 
-    def run(argv, chdir: nil, env: nil)
+    def run(argv, chdir: nil, env: nil, stdin: nil, timeout: nil)
       (@envs ||= {})[argv] = env
       @calls << [argv, chdir]
       @runs.fetch(argv) { Worktrees::Result.new("", 127) }
@@ -126,6 +133,24 @@ class WorktreesTest < Minitest::Test
 
     def readlink(path)
       @links[path]
+    end
+
+    def files_under(dir, _limit)
+      (@trees ||= {}).fetch(dir, [])
+    end
+
+    def tree_files(dir, files)
+      (@trees ||= {})[dir] = files
+      self
+    end
+
+    def same_file?(left, right)
+      (@same ||= {}).fetch([left, right], false)
+    end
+
+    def same(left, right)
+      (@same ||= {})[[left, right]] = true
+      self
     end
 
     def now
@@ -183,6 +208,9 @@ class WorktreesTest < Minitest::Test
       gitdir = "#{MAIN}/.git/worktrees/#{t[:name]}"
       sys.on("git", "-C", path, "rev-parse", "--absolute-git-dir", out: "#{gitdir}\n")
       sys.file("#{gitdir}/#{t[:operation]}", "") if t[:operation]
+      sys.on("du", "-sk", path, out: "#{t.fetch(:kb, 100)}\t#{path}\n") if t.fetch(:kb, 100)
+      sys.on("git", "-C", path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
+             out: t.fetch(:ignored, ""))
       sys.on("git", "-C", path, "log", "-1", "--format=%ct", out: "#{(NOW - t.fetch(:age, 3) * DAY).to_i}\n")
       sys.on("git", "-C", MAIN, "merge-base", "--is-ancestor", t[:head], "origin/#{branch}",
              status: t.fetch(:ancestor, 1))
@@ -651,7 +679,7 @@ class WorktreesTest < Minitest::Test
 
     assert_equal 0, Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere", "--json"], system: sys, out: out)
     entry = JSON.parse(out.string)["repos"].first["worktrees"].first
-    assert_equal %w[path repo branch pr dirty age_days pids verdict reason commands].sort, entry.keys.sort
+    assert_equal %w[path repo branch pr dirty age_days last_activity idle_seconds size_kb ignored pids verdict reason commands].sort, entry.keys.sort
     assert_equal({ "number" => 7, "state" => "MERGED" }, entry["pr"])
     assert_equal 12, entry["age_days"]
     assert_equal MAIN, entry["repo"]
@@ -1053,6 +1081,8 @@ class WorktreesTest < Minitest::Test
            "--untracked-files=normal")
     sys.on("git", "-C", "/code/acme/app/.claude/worktrees/x", "rev-parse", "--absolute-git-dir",
            out: "/code/acme/app/.git/worktrees/x\n")
+    sys.on("git", "-C", "/code/acme/app/.claude/worktrees/x", "ls-files", "--others", "--ignored",
+           "--exclude-standard", "--directory", "-z")
     sys.on("git", "-C", "/code/acme/app", "symbolic-ref", "refs/remotes/origin/HEAD", out: "refs/remotes/origin/main\n")
     sys.on("git", "-C", "/code/acme/app", "merge-base", "--is-ancestor", "a" * 40, "origin/main", status: 0)
     repos = all(sys)[:repos]
@@ -1075,6 +1105,375 @@ class WorktreesTest < Minitest::Test
     assert_equal ["/code/acme/app"], result[:repos].map { |r| r[:repo] }
   end
 
+  # --- size, activity, patch merges, ignored files ---------------------------------
+
+  def test_size_comes_from_du_and_the_total_is_what_safe_to_remove_frees
+    sys = repo([tree("a", "a" * 40, ancestor: 1, kb: 2048), tree("b", "b" * 40, ancestor: 0, kb: 3 * 1024 * 1024),
+                tree("c", "c" * 40, ancestor: 1, status: "?? x\n", kb: 500)])
+    sys.on("git", "-C", MAIN, "merge-base", "origin/main", "a" * 40)
+    entries = report(sys)[:repos].first
+    sizes = entries[:worktrees].map { |e| [File.basename(e[:path]), e[:size_kb]] }.to_h
+
+    assert_equal({ "a" => 2048, "b" => 3 * 1024 * 1024, "c" => 500 }, sizes)
+    assert_equal({ total: 3 * 1024 * 1024, unknown: 0 }, entries[:freed_kb])
+    out = StringIO.new
+    Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere"], system: sys, out: out)
+    assert_includes out.string, "Safe to remove (frees 3.0G):"
+    assert_match(/\ba\b.*\b2M\b/, out.string)
+  end
+
+  def test_du_runs_under_a_time_limit_and_a_failure_prints_a_question_mark
+    sys = repo([tree("a", "a" * 40, ancestor: 0, kb: nil), tree("b", "b" * 40, ancestor: 0, kb: 10)])
+    sys.on("du", "-sk", "#{TREES}/a", out: "", status: 124)
+    out = StringIO.new
+    Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere"], system: sys, out: out)
+
+    assert_nil entries(sys).find { |e| e[:path].end_with?("/a") }[:size_kb]
+    assert_includes out.string, "Safe to remove (frees at least 10K, 1 unmeasured):"
+    assert_match(%r{worktrees/a .* \? }, out.string)
+  end
+
+  def test_no_size_runs_no_du
+    sys = repo([tree("a", "a" * 40, ancestor: 0)])
+    out = StringIO.new
+    Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere", "--no-size", "--json"], system: sys, out: out)
+
+    refute(sys.calls.any? { |argv, _| argv.first == "du" })
+    json = JSON.parse(out.string)["repos"].first
+    assert_nil json["freed_kb"]
+    assert_nil json["worktrees"].first["size_kb"]
+  end
+
+  def test_the_real_du_times_out_and_reports_a_size
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "f"), "x" * 5000)
+      sys = Worktrees::System.new
+
+      assert_operator sys.run(["du", "-sk", dir], timeout: 10).out.to_i, :>=, 4
+      slow = sys.run(["sleep", "5"], timeout: 0.2)
+      assert_equal 124, slow.status
+      assert_equal 127, sys.run(["no-such-command-here"], timeout: 1).status
+    end
+  end
+
+  def test_last_activity_is_the_newest_of_commit_index_and_uncommitted_files
+    sys = repo([tree("a", "a" * 40, ancestor: 1, age: 5, status: " M app.rb\n?? new.txt\n")])
+    sys.file("#{TREES}/a/.git", "gitdir: #{MAIN}/.git/worktrees/a\n", mtime: NOW - 30 * DAY)
+    sys.file("#{MAIN}/.git/worktrees/a/index", "", mtime: NOW - 2 * DAY)
+    sys.file("#{TREES}/a/app.rb", "", mtime: NOW - 5 * 3600)
+    sys.file("#{TREES}/a/new.txt", "", mtime: NOW - 9 * 3600)
+    entry = verdict(sys, "a")
+
+    assert_equal 5 * 3600, entry[:idle_seconds]
+    assert_equal 5, entry[:age_days]
+    out = StringIO.new
+    Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere"], system: sys, out: out)
+    assert_match(/\b5d\s+5h\b/, out.string)
+  end
+
+  def test_activity_ages_print_as_minutes_hours_days
+    assert_equal "12m", Worktrees.idle(12 * 60)
+    assert_equal "5h", Worktrees.idle(5 * 3600 + 59)
+    assert_equal "3d", Worktrees.idle(3 * DAY + 5)
+  end
+
+  def test_activity_reads_only_the_listed_files_and_never_walks_a_tree
+    sys = repo([tree("a", "a" * 40, ancestor: 1, status: (1..300).map { |i| "?? f#{i}\n" }.join)])
+    verdict(sys, "a")
+
+    assert_empty(sys.globbed.grep(/worktrees\/a/))
+  end
+
+  # A squash merge leaves the branch's commits off the default branch by hash:
+  # patch-id finds its changes there without gh.
+  def patch_fixture(head: "d" * 40, base: "9" * 40, cherry: nil, cherry_status: 0, mine: "p1", theirs: %w[p0 p1])
+    sys = repo([tree("sq", head, "feature", ancestor: 1)], gh_status: 1)
+    sys.on("git", "-C", MAIN, "merge-base", "origin/main", head, out: "#{base}\n", status: base ? 0 : 1)
+    sys.on("git", "-C", MAIN, "cherry", "origin/main", head, out: cherry.to_s, status: cherry_status)
+    sys.on("git", "-C", MAIN, "diff", "--no-ext-diff", base, head, out: "DIFF-MINE\n")
+    sys.on("git", "-C", MAIN, "log", "-p", "--no-ext-diff", "--no-merges", "-n", "300", "#{base}..origin/main",
+           out: "LOG-THEIRS\n")
+    sys.on("git", "-C", MAIN, "patch-id", "--stable", out: "")
+    sys.define_singleton_method(:run) do |argv, **opts|
+      if argv[0..4] == ["git", "-C", MAIN, "patch-id", "--stable"]
+        @calls << [argv, nil]
+        text = opts[:stdin] == "DIFF-MINE\n" ? "#{mine} #{'0' * 40}\n" : theirs.map { |id| "#{id} #{'1' * 40}\n" }.join
+        return Worktrees::Result.new(text, 0)
+      end
+      super(argv, **opts)
+    end
+    sys
+  end
+
+  def with_ancestry(sys, head, status)
+    sys.on("git", "-C", MAIN, "merge-base", "--is-ancestor", head, "origin/main", status: status)
+  end
+
+  def test_a_squash_merge_is_removable_without_gh_and_says_why
+    sys = patch_fixture
+    with_ancestry(sys, "d" * 40, 1)
+    entry = verdict(sys, "sq")
+
+    assert_equal "removable", entry[:verdict]
+    assert_includes entry[:reason], "merged by squash"
+    refute_empty entry[:commands]
+  end
+
+  def test_a_rebase_merge_where_every_commit_is_on_main_is_removable
+    sys = patch_fixture(cherry: "- aaa\n- bbb\n")
+    with_ancestry(sys, "d" * 40, 1)
+    entry = verdict(sys, "sq")
+
+    assert_equal "removable", entry[:verdict]
+    assert_includes entry[:reason], "merged by rebase"
+  end
+
+  def test_one_commit_not_on_main_keeps_a_branch_unpushed
+    sys = patch_fixture(cherry: "- aaa\n+ bbb\n", mine: "px", theirs: %w[p0])
+    with_ancestry(sys, "d" * 40, 1)
+    entry = verdict(sys, "sq")
+
+    assert_equal "unknown", entry[:verdict]
+  end
+
+  def test_a_branch_whose_changes_are_not_on_main_stays_unpushed_when_gh_works
+    sys = patch_fixture(mine: "px", theirs: %w[p0])
+    sys.on(*GH, out: "[]")
+    entry = verdict(sys, "sq")
+
+    assert_equal "unpushed", entry[:verdict]
+  end
+
+  def test_a_squash_merge_does_not_override_a_dirty_tree
+    sys = patch_fixture
+    sys.on("git", "--no-optional-locks", "-C", "#{TREES}/sq", "status", "--porcelain", "--untracked-files=normal",
+           out: " M a\n")
+
+    assert_equal "dirty", verdict(sys, "sq")[:verdict]
+  end
+
+  def test_a_closed_pr_with_other_commits_whose_changes_are_on_main_is_removable
+    sys = patch_fixture
+    sys.on(*GH, out: JSON.generate([pr(5, "MERGED", "feature", "e" * 40)]))
+    sys.on("git", "-C", MAIN, "merge-base", "--is-ancestor", "d" * 40, "e" * 40, status: 1)
+    entry = verdict(sys, "sq")
+
+    assert_equal "removable", entry[:verdict]
+    assert_includes entry[:reason], "merged by squash"
+  end
+
+  def test_ignored_files_that_are_not_regenerable_and_differ_keep_a_worktree
+    sys = repo([tree("a", "a" * 40, ancestor: 0, ignored: ".env\0node_modules/\0config/master.key\0log/\0tmp/\0")])
+    sys.same("#{TREES}/a/config/master.key", "#{MAIN}/config/master.key")
+    entry = verdict(sys, "a")
+
+    assert_equal "ignored-files", entry[:verdict]
+    assert_equal [".env"], entry[:ignored]
+    assert_includes entry[:reason], ".env"
+    assert_empty entry[:commands]
+  end
+
+  def test_an_ignored_file_identical_to_the_primarys_is_a_copy_not_work
+    sys = repo([tree("a", "a" * 40, ancestor: 0, ignored: ".env\0")])
+    sys.same("#{TREES}/a/.env", "#{MAIN}/.env")
+
+    assert_equal "removable", verdict(sys, "a")[:verdict]
+  end
+
+  def test_an_ignored_folder_is_compared_file_by_file
+    sys = repo([tree("a", "a" * 40, ancestor: 0, ignored: "secrets/\0")])
+    sys.tree_files("#{TREES}/a/secrets", ["#{TREES}/a/secrets/k1", "#{TREES}/a/secrets/k2"])
+    sys.same("#{TREES}/a/secrets/k1", "#{MAIN}/secrets/k1")
+
+    assert_equal "ignored-files", verdict(sys, "a")[:verdict]
+    sys.same("#{TREES}/a/secrets/k2", "#{MAIN}/secrets/k2")
+    assert_equal "removable", verdict(sys, "a")[:verdict]
+  end
+
+  def test_ignored_files_are_only_looked_for_when_the_worktree_would_be_removable
+    sys = repo([tree("a", "a" * 40, ancestor: 1, ignored: ".env\0")])
+
+    assert_equal "unpushed", verdict(sys, "a")[:verdict]
+    refute(sys.calls.any? { |argv, _| argv.include?("ls-files") })
+  end
+
+  def test_a_failed_ignored_listing_is_unknown_not_removable
+    sys = repo([tree("a", "a" * 40, ancestor: 0)])
+    sys.on("git", "-C", "#{TREES}/a", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z",
+           status: 128)
+
+    assert_equal "unknown", verdict(sys, "a")[:verdict]
+  end
+
+  # --- the same against real repositories --------------------------------------------
+
+  class QuietSystem < Worktrees::System
+    def run(argv, **opts)
+      return Worktrees::Result.new("", 1) if argv.first == "gh"
+      return Worktrees::Result.new("p#{pid}\nfcwd\nn/\n", 0) if argv.first == "lsof"
+
+      super
+    end
+  end
+
+  def git!(dir, *args)
+    out, status = Open3.capture2e({ "GIT_TRACE2_EVENT" => "0", "GIT_CONFIG_GLOBAL" => "/dev/null",
+                                    "GIT_AUTHOR_NAME" => "t", "GIT_AUTHOR_EMAIL" => "t@t",
+                                    "GIT_COMMITTER_NAME" => "t", "GIT_COMMITTER_EMAIL" => "t@t" },
+                                  "git", "-C", dir, *args)
+    assert status.success?, "git #{args.join(' ')}: #{out}"
+    out
+  end
+
+  # origin + a clone with a worktree for every branch, as a repository would
+  # have after a pull request merged: `how` is :squash, :rebase or nil.
+  def merged_repo(dir, how)
+    origin = File.join(dir, "origin.git")
+    app = File.join(dir, "app")
+    git!(dir, "init", "-q", "--bare", "-b", "main", origin)
+    git!(dir, "clone", "-q", origin, app)
+    git!(app, "checkout", "-q", "-b", "main")
+    File.write(File.join(app, "base.txt"), (1..20).map { |i| "line #{i}\n" }.join)
+    File.write(File.join(app, ".gitignore"), ".env\nnode_modules/\n")
+    git!(app, "add", ".")
+    git!(app, "commit", "-q", "-m", "base")
+    git!(app, "push", "-q", "-u", "origin", "main")
+    wt = File.join(app, ".claude", "worktrees", "feature")
+    git!(app, "worktree", "add", "-q", "-b", "feature", wt, "main")
+    File.write(File.join(wt, "one.txt"), "one\n")
+    git!(wt, "add", ".")
+    git!(wt, "commit", "-q", "-m", "one")
+    File.write(File.join(wt, "two.txt"), "two\n")
+    git!(wt, "add", ".")
+    git!(wt, "commit", "-q", "-m", "two")
+    if how
+      File.write(File.join(app, "other.txt"), "other\n")
+      git!(app, "add", ".")
+      git!(app, "commit", "-q", "-m", "other")
+    end
+    case how
+    when :squash
+      git!(app, "merge", "-q", "--squash", "feature")
+      git!(app, "commit", "-q", "-m", "squashed")
+    when :rebase
+      git!(app, "cherry-pick", "feature~1", "feature")
+    end
+    File.write(File.join(app, "base.txt"), "changed later\n") if how
+    git!(app, "commit", "-q", "-am", "later") if how
+    git!(app, "push", "-q", "origin", "main") if how
+    git!(app, "fetch", "-q", "origin")
+    # not fresh, so only the merge state decides
+    old = Time.now - 2 * DAY
+    File.utime(old, old, File.join(wt, ".git"))
+    [app, wt]
+  end
+
+  def real_entry(app)
+    result = Worktrees.scan(repo: app, cwd: "/", system: QuietSystem.new)
+    result[:repos].first[:worktrees].first
+  end
+
+  def test_real_git_squash_merge_is_found_by_patch_id
+    Dir.mktmpdir do |dir|
+      app, = merged_repo(File.realpath(dir), :squash)
+      entry = real_entry(app)
+
+      assert_equal "removable", entry[:verdict], entry[:reason]
+      assert_includes entry[:reason], "merged by squash"
+      assert_operator entry[:size_kb], :>, 0
+    end
+  end
+
+  def test_real_git_rebase_merge_is_found_by_cherry
+    Dir.mktmpdir do |dir|
+      app, = merged_repo(File.realpath(dir), :rebase)
+      entry = real_entry(app)
+
+      assert_equal "removable", entry[:verdict], entry[:reason]
+      assert_includes entry[:reason], "merged by rebase"
+    end
+  end
+
+  def test_real_git_unmerged_branch_is_not_removable
+    Dir.mktmpdir do |dir|
+      app, = merged_repo(File.realpath(dir), nil)
+
+      # gh is unavailable here, so nothing proves it finished
+      assert_equal "unknown", real_entry(app)[:verdict]
+    end
+  end
+
+  def test_real_git_ignored_env_keeps_a_merged_worktree_until_it_matches_the_primary
+    Dir.mktmpdir do |dir|
+      app, wt = merged_repo(File.realpath(dir), :squash)
+      FileUtils.mkdir_p(File.join(wt, "node_modules"))
+      File.write(File.join(wt, "node_modules", "x"), "junk")
+      File.write(File.join(wt, ".env"), "SECRET=1\n")
+      entry = real_entry(app)
+
+      assert_equal "ignored-files", entry[:verdict]
+      assert_equal [".env"], entry[:ignored]
+
+      File.write(File.join(app, ".env"), "SECRET=1\n")
+      assert_equal "removable", real_entry(app)[:verdict]
+      File.write(File.join(app, ".env"), "SECRET=2\n")
+      assert_equal "ignored-files", real_entry(app)[:verdict]
+    end
+  end
+
+  def test_real_activity_reads_an_untracked_file_but_not_an_ignored_tree
+    Dir.mktmpdir do |dir|
+      app, wt = merged_repo(File.realpath(dir), nil)
+      FileUtils.mkdir_p(File.join(wt, "node_modules"))
+      File.write(File.join(wt, "node_modules", "x"), "junk")
+      File.utime(Time.now, Time.now, File.join(wt, "node_modules", "x"))
+      old = Time.now - 10 * DAY
+      %w[one.txt two.txt].each { |f| File.utime(old, old, File.join(wt, f)) }
+      fresh = real_entry(app)
+      assert_operator fresh[:idle_seconds], :<=, 3 * DAY
+
+      File.write(File.join(wt, "scratch.txt"), "x")
+      assert_operator real_entry(app)[:idle_seconds], :<, 60
+    end
+  end
+
+  def test_real_activity_reads_files_in_an_untracked_directory_and_a_non_ascii_name
+    Dir.mktmpdir do |dir|
+      app, wt = merged_repo(File.realpath(dir), nil)
+      old = Time.now - 10 * DAY
+      ENV["GIT_COMMITTER_DATE"] = old.iso8601
+      git!(wt, "commit", "-q", "--amend", "--no-edit", "--date", old.iso8601)
+      ENV.delete("GIT_COMMITTER_DATE")
+      FileUtils.mkdir_p(File.join(wt, "newdir"))
+      File.write(File.join(wt, "newdir", "a.txt"), "x")
+      File.write(File.join(wt, "\u00e4.txt"), "x")
+      index = File.join(app, ".git", "worktrees", "feature", "index")
+      ([index, File.join(wt, "one.txt"), File.join(wt, "two.txt")] + Dir.glob(File.join(wt, "{newdir/*,newdir,\u00e4.txt}")))
+        .each { |f| File.utime(old, old, f) if File.exist?(f) }
+      assert_operator real_entry(app)[:idle_seconds], :>, 5 * DAY
+
+      File.utime(Time.now, Time.now, File.join(wt, "newdir", "a.txt"))
+      File.utime(old, old, File.join(wt, "newdir"))
+      assert_operator real_entry(app)[:idle_seconds], :<, 60
+
+      File.utime(old, old, File.join(wt, "newdir", "a.txt"))
+      File.utime(Time.now, Time.now, File.join(wt, "\u00e4.txt"))
+      assert_operator real_entry(app)[:idle_seconds], :<, 60
+    end
+  end
+
+  def test_the_ignored_comparison_skips_reading_files_of_different_sizes
+    Dir.mktmpdir do |dir|
+      a = File.join(dir, "a")
+      b = File.join(dir, "b")
+      File.write(a, "short")
+      File.write(b, "longer text")
+      refute Worktrees::System.new.same_file?(a, b)
+      File.write(b, "short")
+      assert Worktrees::System.new.same_file?(a, b)
+    end
+  end
+
   # --- the command line ---------------------------------------------------------
 
   def test_human_output_has_the_table_and_the_blocks
@@ -1084,7 +1483,7 @@ class WorktreesTest < Minitest::Test
     assert_equal 0, Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere"], system: sys, out: out)
     text = out.string
     %w[Path Branch PR Dirty Age Processes Verdict].each { |col| assert_includes text, col }
-    assert_includes text, "Safe to remove:"
+    assert_includes text, "Safe to remove (frees 100K):"
     assert_includes text, "git -C #{MAIN} worktree remove #{TREES}/st"
     assert_match(/u .*dirty/, text)
   end
@@ -1145,7 +1544,7 @@ class WorktreesTest < Minitest::Test
     out = StringIO.new
     Worktrees::CLI.run(["--repo", MAIN, "--cwd", "/elsewhere"], system: sys, out: out)
 
-    table, safe, manual = out.string.split("\n\n").first.split(/^(?=Safe to remove:|Manual:)/)
+    table, safe, manual = out.string.split("\n\n").first.split(/^(?=Safe to remove|Manual:)/)
     assert_equal 3, table.lines.size - 1, table
     assert_includes table, ".claude/worktrees/new\\nline"
     assert_includes table, "two\\nlines"

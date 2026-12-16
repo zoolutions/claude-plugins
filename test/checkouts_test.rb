@@ -52,7 +52,7 @@ class CheckoutsTest < Minitest::Test
   end
 
   def test_the_rule_stays_short
-    assert_operator File.readlines(RULE).size, :<=, 60, "CHECKOUTS.md must stay within 60 lines"
+    assert_operator File.readlines(RULE).size, :<=, 62, "CHECKOUTS.md must stay within 62 lines"
   end
 
   # --- the skills that find a repository or sweep ----------------------------------

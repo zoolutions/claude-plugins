@@ -20,7 +20,7 @@ claude plugin install flow@zoolutions
 | `/flow:tdd <behaviour>` | RED → GREEN → REFACTOR |
 | `/flow:review-pr <pr> [post]` | Bugs and rule breaches, confidence-scored |
 | `/flow:debug-flaky <run \| pr \| test>` | Root-cause an intermittent failure; never a retry or sleep |
-| `/flow:worktrees [--all] [--json]` | Read-only: every worktree with its PR, dirty state, age, live processes and verdict, the exact commands that remove the finished ones under `.claude/worktrees/`, dangling directories; `--all` adds duplicate, parallel and misplaced clones under `~/Code` |
+| `/flow:worktrees [--all] [--json] [--no-size]` | Read-only: every worktree with its PR, dirty state, age, last activity, size, live processes and verdict (squash and rebase merges are recognised, ignored files that hold work keep a worktree), the exact commands that remove the finished ones under `.claude/worktrees/`, dangling directories; `--all` adds duplicate, parallel and misplaced clones under `~/Code` |
 
 ## Checkouts and worktrees
 

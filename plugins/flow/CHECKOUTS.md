@@ -41,15 +41,17 @@ A worktree is removable when all of these hold:
 - it is not the directory you are working in, not locked, and not made in the last hour;
 - its PR (by branch name; for a detached `HEAD`, the PR whose head it is) is merged or closed and
   `HEAD` equals or is behind the PR's `headRefOid` (a squash merge defeats `git branch --merged`), or
-  no PR is open and `HEAD` is an ancestor of `origin/<default>` (a failed lookup: only the latter).
+  no PR is open and `HEAD` is an ancestor of `origin/<default>` (a failed lookup: only the latter), or
+  its changes are on `origin/<default>` by patch-id (a squash or rebase merge, no PR needed);
+- it holds no ignored file outside `node_modules`, `tmp`, `log` and the like that differs from the
+  primary checkout's: a local `.env` may be the only one.
 
 Removal, in this order, stopping at the first step that fails:
 
 1. the repository's Workflow → Worktree setup undo;
 2. `git worktree remove <path>` (ignored files go with it), never `--force` in a sweep;
 3. `git branch -D <branch>` for a named branch other than the default;
-4. `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb prune`;
-5. `git worktree prune`.
+4. `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb prune`, then `git worktree prune`.
 
 Everything else is kept and named in the run's report with its reason. Removal goes by state, never
 by name: `follow-<N>`, `finish-<PR>`, `fix-<slug>`, `pr-<N>`, `review-<N>` and Claude Code's
