@@ -20,6 +20,17 @@ claude plugin install flow@zoolutions
 | `/flow:tdd <behaviour>` | RED → GREEN → REFACTOR |
 | `/flow:review-pr <pr> [post]` | Bugs and rule breaches, confidence-scored |
 | `/flow:debug-flaky <run \| pr \| test>` | Root-cause an intermittent failure; never a retry or sleep |
+| `/flow:worktrees [--all] [--json]` | Read-only: every worktree with its PR, dirty state, age, live processes and verdict, the exact commands that remove the finished ones, dangling directories; `--all` adds duplicate, parallel and misplaced clones under `~/Code` |
+
+## Checkouts and worktrees
+
+[`CHECKOUTS.md`](CHECKOUTS.md) is where every skill finds a repository (`~/Code/<owner>/<repo>`, or
+an alias folder for that owner, checked against its origin) and where a worktree goes (inside the
+clone, under `.claude/worktrees/`). Numbered parallel clones (`<repo>-2`) are the owner's and never
+removed. `skills/worktrees/worktrees.rb` decides, by state alone, which worktrees are finished:
+`/flow:follow-through` and `/flow:finish-prs` sweep at entry and before their report, so a crashed
+run is cleaned up by the next one, and `/flow:worktrees` shows the same verdicts read-only.
+`test/checkouts_test.rb` and `test/worktrees_test.rb` keep the skills and the script on that rule.
 
 ## Writing on GitHub
 

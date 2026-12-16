@@ -6,7 +6,7 @@ costs nothing until one of its skills is invoked.
 
 | Plugin | For | What it does |
 |---|---|---|
-| [`flow`](plugins/flow) | every repository | `/flow:lfg` (issue → merge-ready PR, never merges), `/flow:follow-through` (epic → merged, unattended: dependency waves, one agent per issue, upstream fixes carried to a release), `/flow:finish-prs` (review rounds until green; `automerge` merges or queues), `/flow:plan` (incl. `upstream`, with an effort estimate), `/flow:effort` (each PR's time and tokens against the estimate), `/flow:github-review-pr` / `-failures` / `-comments`, `/flow:tdd`, `/flow:review-pr`, `/flow:debug-flaky`, the `flow:fable-validator` agent |
+| [`flow`](plugins/flow) | every repository | `/flow:lfg` (issue → merge-ready PR, never merges), `/flow:follow-through` (epic → merged, unattended: dependency waves, one agent per issue, upstream fixes carried to a release), `/flow:finish-prs` (review rounds until green; `automerge` merges or queues), `/flow:plan` (incl. `upstream`, with an effort estimate), `/flow:effort` (each PR's time and tokens against the estimate), `/flow:github-review-pr` / `-failures` / `-comments`, `/flow:tdd`, `/flow:review-pr`, `/flow:debug-flaky`, `/flow:worktrees` (read-only: finished worktrees and misplaced clones, with the commands to remove them), the `flow:fable-validator` agent |
 | [`rails-app`](plugins/rails-app) | Rails applications | the layer specialists (incl. daisyui looks), AppSignal debugging and triage |
 | [`ruby-gem`](plugins/ruby-gem) | Ruby libraries | an unattended release, branch-versus-main benchmarks |
 | [`machine`](plugins/machine) | every machine agents run on | `/machine:reap`: reports and reaps the processes agent sessions leave behind, keeps test runs at background priority; schedule and SessionStart line wired per machine |
@@ -66,6 +66,11 @@ no user-level key, a plugin installed at user scope stays off until a repository
 Its schedule and SessionStart line are installed by the machine's own setup:
 [`plugins/machine/README.md`](plugins/machine/README.md) → Wiring a machine.
 
+Checkouts live at `~/Code/<owner>/<repo>` (or in an alias folder for that owner), with optional
+numbered parallel clones `<repo>-<n>` beside the primary, one per concurrent session; worktrees live
+inside the clone, under `.claude/worktrees/`. See
+[`plugins/flow/CHECKOUTS.md`](plugins/flow/CHECKOUTS.md).
+
 ## Changing a plugin
 
 A plugin change reaches every repository at once, so write it for all of them: no repository names,
@@ -73,4 +78,5 @@ paths or tools in a skill — a fact one repository needs goes in that repositor
 section, and the skill names the label. `claude plugin validate plugins/<name>` before the PR;
 `claude plugin details <name>` shows what a skill costs in context. A script a skill runs ships beside
 its `SKILL.md`, stdlib only, and has its tests in `test/` (outside the plugins, so they do not ship):
-`ruby test/effort_test.rb`, `ruby test/budget_test.rb`, `ruby test/machine_test.rb`, `ruby test/load_test.rb`.
+`ruby test/effort_test.rb`, `ruby test/budget_test.rb`, `ruby test/machine_test.rb`, `ruby test/load_test.rb`,
+`ruby test/worktrees_test.rb`, `ruby test/checkouts_test.rb`.

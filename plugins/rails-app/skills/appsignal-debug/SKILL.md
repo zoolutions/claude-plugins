@@ -61,8 +61,9 @@ per call, clamped window). Incident write-back stays CLI-only.
 `git fetch origin main` first. Then, so no unrelated edit rides into the fix:
 
 - clean tree (`git status --porcelain` prints nothing): `git switch -c fix/<error-slug> origin/main`;
-- dirty tree: `git worktree add ../<repo>-fix-<error-slug> -b fix/<error-slug> origin/main` and work
-  from that worktree (it already has the branch).
+- dirty tree: `git worktree add .claude/worktrees/fix-<error-slug> -b fix/<error-slug> origin/main`,
+  run Workflow → Worktree setup in it, and work from that worktree (it already has the branch). It
+  stays inside the clone, never beside it.
 
 Never commit to `main` or to an already-merged feature branch; cherry-pick across if you did.
 
@@ -151,4 +152,6 @@ Commit to a root-cause confidence 0-100 first; below 80 is a review flag, not a 
 ## Report
 
 Error (class, message, count, environments, tenants affected) · root cause (one paragraph) · fix ·
-PR URL · specs · confidence (root cause, fix completeness) · remaining risk.
+PR URL · specs · confidence (root cause, fix completeness) · remaining risk · the worktree Phase 0
+made, if any: `.claude/worktrees/fix-<error-slug>`, kept until its PR merges and removed then by the
+next flow sweep or `/flow:worktrees`.

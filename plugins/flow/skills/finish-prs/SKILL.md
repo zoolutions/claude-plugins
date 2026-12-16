@@ -41,6 +41,14 @@ One task per PR (TaskCreate). Confirm in one line:
 
 ## Phase 1: A working tree per PR
 
+**Sweep first**, once before the first PR: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb --json`.
+For each entry with `commands` (only a `removable` one under `.claude/worktrees/` has any), run
+Workflow → Worktree setup's undo for that worktree once (a `#` line only quotes it), then the other
+lines in order, stopping at the first that fails; then the repository's `commands` once
+(`${CLAUDE_PLUGIN_ROOT}/CHECKOUTS.md` → Worktree lifecycle). The script never marks as removable
+the directory you run from, a worktree a process works in, or one whose PR is open. Under a
+`/flow:follow-through` brief, skip this sweep and Phase 4's: the orchestrator sweeps.
+
 Prefer, in order: the current directory if it is on the PR's branch (`/flow:lfg` and
 `/flow:follow-through` run this skill where the work happened); an existing worktree on that branch
 (`git worktree list`); else create one — `git fetch origin <branch>`,
@@ -304,12 +312,16 @@ Note the time you queued it (`date -u +%FT%TZ`).
 **Then advance.** `automerge`: once merged, if you created `.claude/worktrees/finish-<PR>`, undo
 Workflow → Worktree setup (drop what it created), `git worktree remove` it, `git branch -D` the
 branch and `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb prune` (its validated snapshot); a
-worktree you were given belongs to its creator. Default: the user merges; on the next turn
+worktree you were given is left to its creator's sweep. Default: the user merges; on the next turn
 re-check `gh pr view <PR> --json state`; not merged → report and stop, never spin. A single PR (the
 `/flow:lfg` case) ends at merge-ready. Before the next PR, always fetch and merge the new main (2a).
 A PR merged out of order: drop it from the list and sync what is now next.
 
 ## Phase 4: Report
+
+The sweep again (Phase 1) before the report. In default mode a `finish-<PR>` stays until its PR
+merges; the next run's sweep or `/flow:worktrees` removes it then. The report names every worktree
+still under `.claude/worktrees/` with its verdict, such as `finish-292 kept: open-pr`.
 
 | PR | Result | Note |
 |----|--------|------|

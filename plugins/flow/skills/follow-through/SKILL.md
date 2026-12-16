@@ -83,6 +83,7 @@ gh pr list --state open --limit 100 --json number,headRefName --jq '.[] | select
 A `follow-<N>` worktree with nothing ahead of its review base is stale: undo its Workflow → Worktree setup,
 `git worktree remove` (no `--force`), `git branch -D`, count it `todo`. If git refuses over
 uncommitted changes, it is `resume-worktree`. A dry run removes nothing (`todo (stale worktree?)`).
+Every other finished worktree goes in 0.5's sweep.
 
 ### 0.5 Main and the session
 
@@ -90,6 +91,13 @@ uncommitted changes, it is `resume-worktree`. A dry run removes nothing (`todo (
   reach merge-ready and park at `/flow:finish-prs` gate 5); say so in 0.6.
 - Workflow → Worktree setup may depend on a variable not being exported in this session (it says
   so). Check it once; if the session breaks the isolation, stop and tell the user.
+- **Sweep.** From the main working directory, `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb --json`.
+  For each entry with `commands` (only a `removable` one under `.claude/worktrees/` has any), run
+  Workflow → Worktree setup's undo for that worktree once (a `#` line only quotes it), then the other
+  lines in order, stopping at the first that fails; then the repository's `commands` once
+  (`${CLAUDE_PLUGIN_ROOT}/CHECKOUTS.md` → Worktree lifecycle). Leave every worktree 0.4 just
+  classified `resume-worktree` or `resume-pr`; the script keeps those anyway, by their open PR or
+  their unpushed commits. A dry run only prints what it would remove.
 
 ### 0.6 Waves
 
@@ -169,7 +177,8 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    --body-file <file>): nobody reads this session before the merge. Only the comment: keep
    implementation-notes.md until Phase 8 ends. It is a status comment:
    ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
-3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. A problem met in Phase 8
+3. Phase 8 is /flow:finish-prs <PR> automerge; you have no ScheduleWakeup. Skip its worktree sweeps
+   (its Phase 1 and Phase 4): this orchestrator sweeps. A problem met in Phase 8
    goes into the PR body's ### Harness problems (add that subsection under the deviations when the
    body has none), with Start = finish-prs too.
    Every wait on a check, a review or the queue ends on its own: foreground, Bash timeout at most
@@ -218,7 +227,8 @@ Verify the claim: `gh pr view <pr> --json state,mergeCommit --jq '{state, sha: .
 Not the JSON, or a `merged` the PR does not confirm → `needs-user` with that reason.
 
 - **merged**: undo Workflow → Worktree setup, `git worktree remove .claude/worktrees/follow-<N>`
-  (`--force` only over leftover untracked files: the work is merged), `git branch -D <branch>`.
+  (`--force` only over leftover untracked files: the work is merged), `git branch -D <branch>`; a
+  worktree or branch already gone was swept: go on.
   Comment on each umbrella: `#<N> merged in #<pr> (<short sha>)`. An umbrella with no open child
   left (`gh api 'repos/<its owner/repo>/issues/<umbrella>/sub_issues' --jq '[.[] | select(.state ==
   "open")] | length'` prints 0, and no open `- [ ] #N` item) closes now, named in the arguments or
@@ -239,9 +249,11 @@ Then fill the freed slot (Phase 1), until nothing is runnable.
 
 ### 1.4 Upstream fixes
 
-For each `{repo, issue, adoption}` an agent reported (a `zoolutions/*` library): the library's local
-checkout is `<parent of this repo's root>/<repo name>` (clone with `gh repo clone <repo> <path>` if
-missing). Spawn one `opus` agent there, `description: "upstream <repo>#<issue>"`, brief: work only in
+For each `{repo, issue, adoption}` an agent reported (a `zoolutions/*` library): the library's
+checkout is found, or cloned, by `${CLAUDE_PLUGIN_ROOT}/CHECKOUTS.md` → Where a repository lives. A
+mismatched origin, or a path that is no git checkout, books that upstream entry `needs-user` with
+the path and the origin found, and its adoption issue stays open. Otherwise spawn one `opus` agent
+there, `description: "upstream <repo>#<issue>"`, brief: work only in
 that checkout — `cd <absolute library path>` in every Bash call (the shell's directory resets
 between calls, and `{owner}/{repo}` resolves from it), pass `-R <owner/repo>` to every `gh` call, and
 read `<absolute library path>/AGENTS.md`, never this repository's; run its
@@ -277,7 +289,10 @@ issue stays open and is listed in the report.
    `credential`, `hook-denied`, `wait`, `rate-limit`), most frequent first, one line per distinct
    problem with the issues it hit. The same obstacle in two runs is what to fix in the harness.
 4. A spawn the busy machine delayed 30 min (Phase 1): its load line.
-5. Per parked issue: what the user must do (from its PR comment), then the resume command:
+5. The sweep again (0.5: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb --json`), then one
+   line per worktree still under `.claude/worktrees/` with its verdict, such as
+   `follow-541 kept: dirty`.
+6. Per parked issue: what the user must do (from its PR comment), then the resume command:
    `/flow:follow-through <same arguments>` — Phase 0.4 picks up every PR and worktree where it was left.
 
 ## Never
