@@ -2,7 +2,7 @@
 
 Care for the machine agents run on. Agent sessions leave processes behind — an orphaned script at a
 full core for days, wait loops polling for a state that already passed, test runners in a removed
-worktree, `claude` processes with no terminal — and several sessions' suites compete with the desktop.
+worktree, a recursive `grep` at 100% CPU for hours after its tool call timed out, `claude` processes with no terminal — and several sessions' suites compete with the desktop.
 This plugin finds them, kills the safest ones, and keeps test runs at background priority.
 
 ```bash
@@ -24,8 +24,11 @@ to parse it:
 | Command | Does |
 |---|---|
 | `report [--json] [--older-than AGE]` | One line per finding: class, pid, age, working directory, command |
-| `reap (--auto \| --kill CLASS...) [--dry-run]` | SIGTERM to the process group, SIGKILL after 5 s; prints what it killed. `--auto`: `orphan` and `stale-wait` only |
+| `reap (--auto \| --kill CLASS...) [--dry-run]` | SIGTERM to the process group, SIGKILL after 5 s; prints what it killed. `--auto`: `orphan`, `stale-wait` and `runaway` only |
 | `govern [--dry-run]` | Running test processes to background QoS (`taskpolicy -b`; Linux `renice 10` + `ionice -c3`), once per process; an exempt run is not demoted |
+| `run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...]` | Runs the command in a process group of its own; when it exits, what is left in the group is killed (SIGTERM, SIGKILL after 5 s). `--timeout` (default `1h`, `0` for none) kills the group and exits 124; `--max-mem` (`512M`, `8G`; default none) kills it when the group's summed RSS, checked every 3 s, passes the limit and exits 125; otherwise the command's own exit code (128+signal when signalled). SIGINT, SIGTERM and SIGHUP sent to it go to the group (SIGKILL cannot be caught). A terminal on its stdin is replaced by `/dev/null`: not for interactive commands. Exit 126 when the command cannot be executed, 127 when not found. For a shell tool call that may leave a grandchild running |
+| `log [--cpu PERCENT] [--keep MB]` | One load sample: CPU use, available memory, memory pressure (macOS), load average. When CPU is above `--cpu` (default 85), pressure is `warn` or `critical`, or under 10% of memory is available, it appends one JSON line (time in UTC, the readings, the top 10 processes by CPU with pid, %cpu, rss, elapsed time, command and working directory) to `$XDG_STATE_HOME/machine/load.jsonl` (default `~/.local/state/machine/load.jsonl`); otherwise it writes nothing. Past `--keep` MB (default 5) the file moves to `load.jsonl.1` |
+| `log --show [--since DUR]` | Busy samples per hour (UTC) and the commands (executable plus first argument) most often on top, with their share; `--since` defaults to 24 h |
 | `status` | One line for a SessionStart hook when there is something, nothing otherwise; exit 0, well under 300 ms |
 
 Classes and their rules: [`skills/reap/SKILL.md`](skills/reap/SKILL.md). Never touched: the calling
@@ -97,7 +100,7 @@ at the marketplace clone's stable path — never the `cache/<hash>` path, which 
 ```
 
 Each job is one `exec` of the script, no shell in front of it, and the script names its process
-`machine govern` / `machine reap` in `ps`, so a schedule is told from a leftover at a glance.
+`machine govern` / `machine reap` / `machine log` in `ps`, so a schedule is told from a leftover at a glance.
 `reap --auto --notify` sends the desktop notification itself (`osascript` on macOS, `notify-send` on
 Linux, silent without either) when it killed something or something is left to review.
 
@@ -169,6 +172,28 @@ it killed something or something is left to review:
 </plist>
 ```
 
+`~/Library/LaunchAgents/world.zoolutions.machine.log.plist`, every 60 s. It writes only when the
+machine is busy:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>world.zoolutions.machine.log</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ruby</string><string>--disable-gems</string>
+    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb</string>
+    <string>log</string>
+  </array>
+  <key>StartInterval</key><integer>60</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardErrorPath</key><string>/tmp/machine-log.log</string>
+</dict>
+</plist>
+```
+
 Load each with `launchctl bootstrap gui/$(id -u) <plist>`; `launchctl bootout gui/$(id -u) <plist>`
 removes it.
 
@@ -215,5 +240,26 @@ OnUnitActiveSec=30min
 WantedBy=timers.target
 ```
 
+`~/.config/systemd/user/machine-log.service` and `.timer`, every 60 s:
+
+```ini
+[Unit]
+Description=machine: log the load when the machine is busy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env ruby --disable-gems %h/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb log
+```
+
+```ini
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target
+```
+
 `%h` is systemd's home directory.
-`systemctl --user daemon-reload && systemctl --user enable --now machine-govern.timer machine-reap.timer`.
+`systemctl --user daemon-reload && systemctl --user enable --now machine-govern.timer machine-reap.timer machine-log.timer`.
