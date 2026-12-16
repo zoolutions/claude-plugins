@@ -88,7 +88,7 @@ class CheckoutsTest < Minitest::Test
     assert_includes first, SWEEP
     assert_includes first, "Under a `/flow:follow-through` brief, skip this sweep"
     assert_includes report, "The sweep again (Phase 1) before the report"
-    assert_includes report, "the next run's sweep or `/flow:worktrees` removes it"
+    assert_includes report, "the next run's sweep removes it then (`/flow:worktrees` only prints the commands)"
     assert_includes report, "`finish-292 kept: open-pr`"
   end
 

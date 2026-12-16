@@ -46,7 +46,7 @@ A worktree is removable when all of these hold:
 Removal, in this order, stopping at the first step that fails:
 
 1. the repository's Workflow → Worktree setup undo;
-2. `git worktree remove <path>`, never `--force`;
+2. `git worktree remove <path>` (ignored files go with it), never `--force` in a sweep;
 3. `git branch -D <branch>` for a named branch other than the default;
 4. `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb prune`;
 5. `git worktree prune`.
@@ -56,5 +56,5 @@ by name: `follow-<N>`, `finish-<PR>`, `fix-<slug>`, `pr-<N>`, `review-<N>` and C
 `agent-<hex>` are judged alike. Only a worktree under `.claude/worktrees/` gets commands; a finished
 one elsewhere is reported for a person to remove. **The sweep** runs `worktrees.rb --json`; for each
 entry with `commands` it runs the setup undo once (a `#` line only quotes it), then the other lines
-in order; then the repository's `commands` once. Orchestrators sweep at entry and at close-out, so a
-run that crashed is swept by the next run or by `/flow:worktrees`; their agents never sweep.
+in order; then the repository's `commands` once. Orchestrators sweep at entry and close-out, so the
+next run sweeps what a crashed one left (`/flow:worktrees` only prints); their agents never sweep.

@@ -154,4 +154,4 @@ Commit to a root-cause confidence 0-100 first; below 80 is a review flag, not a 
 Error (class, message, count, environments, tenants affected) · root cause (one paragraph) · fix ·
 PR URL · specs · confidence (root cause, fix completeness) · remaining risk · the worktree Phase 0
 made, if any: `.claude/worktrees/fix-<error-slug>`, kept until its PR merges and removed then by the
-next flow sweep or `/flow:worktrees`.
+next flow sweep (`/flow:worktrees` only prints the commands).

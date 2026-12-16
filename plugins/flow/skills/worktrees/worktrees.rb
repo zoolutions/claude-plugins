@@ -128,6 +128,11 @@ module Worktrees
 
   module_function
 
+  # A path as a glob pattern that matches only itself.
+  def glob_escape(path)
+    path.gsub(/[\\\[\]{}*?]/) { |char| "\\#{char}" }
+  end
+
   def utf8(text)
     text.dup.force_encoding(Encoding::UTF_8)
   end
@@ -169,7 +174,8 @@ module Worktrees
     text.split("#{sep}#{sep}").map do |block|
       tree = {}
       block.split(sep).each do |line|
-        key, value = line.split(" ", 2)
+        key, separator, value = line.partition(" ")
+        value = nil if separator.empty?
         case key
         when "worktree" then tree[:path] = value
         when "HEAD" then tree[:head] = value
@@ -196,7 +202,11 @@ module Worktrees
     # is there to avoid.
     def self.lsof(system)
       pid = nil
-      system.run(LSOF, env: UTF8).out.each_line.with_object({}) do |line, map|
+      listing = system.run(LSOF, env: UTF8)
+      # A nonzero exit means a partial list: unreadable, never "no process".
+      return {} unless listing.ok?
+
+      listing.out.each_line.with_object({}) do |line, map|
         case line[0]
         when "p" then pid = line[1..-1].to_i
         when "n"
@@ -218,13 +228,16 @@ module Worktrees
       end.force_encoding(Encoding::UTF_8).scrub
     end
 
-    # The kernel's link is canonical already.
+    # The kernel's link is canonical already; it marks a removed cwd
+    # " (deleted)", which a live directory may also be named.
     def self.proc_fs(system)
       system.glob("/proc/[0-9]*").each_with_object({}) do |dir, map|
         link = system.readlink("#{dir}/cwd")
         next unless link
 
-        map[File.basename(dir).to_i] = link.dup.force_encoding(Encoding::UTF_8).scrub.sub(/ \(deleted\)\z/, "")
+        cwd = link.dup.force_encoding(Encoding::UTF_8).scrub
+        cwd = cwd.sub(/ \(deleted\)\z/, "") unless system.directory?(cwd)
+        map[File.basename(dir).to_i] = cwd
       end
     end
 
@@ -470,16 +483,22 @@ module Worktrees
     # followed, only reported (by lstat: on macOS a realpath may spell a
     # plain folder's name differently).
     def unknown_below(parent, known)
-      @system.glob(File.join(parent, "*")).sort.flat_map do |dir|
-        next [] unless @system.directory?(dir)
+      @system.glob(File.join(Worktrees.glob_escape(parent), "*")).sort.flat_map do |dir|
+        link = @system.symlink?(dir)
+        next [] unless link || @system.directory?(dir)
 
         real = @system.realpath(dir)
-        next [{ path: dir, reason: "a link to #{real}" }] if @system.symlink?(dir)
+        next [{ path: dir, reason: link_reason(dir, real) }] if link
         next [] if known.include?(real)
         next unknown_below(dir, known) if known.any? { |path| Worktrees.inside?(path, real) }
 
         [{ path: dir, reason: dangling_reason(dir) }]
       end
+    end
+
+    # realpath gives back the link itself when its target is gone.
+    def link_reason(dir, real)
+      real == dir ? "a broken link to #{@system.readlink(dir)}" : "a link to #{real}"
     end
 
     def dangling_reason(dir)
@@ -506,12 +525,13 @@ module Worktrees
     top = system.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"])
     raise NotARepository, cwd unless top.ok?
 
-    top.out.strip
+    top.out.chomp
   end
 
   def scan_all(root:, cwd:, system:)
     processes = Processes.load(system)
-    clones = (system.glob(File.join(root, "*", ".git")) + system.glob(File.join(root, "*", "*", ".git")))
+    pattern = glob_escape(root)
+    clones = (system.glob(File.join(pattern, "*", ".git")) + system.glob(File.join(pattern, "*", "*", ".git")))
              .select { |dot_git| system.directory?(dot_git) }.map { |dot_git| File.dirname(dot_git) }.uniq.sort
     origins = clones.zip(in_parallel(clones) { |clone| origin(clone, system) }).to_h
     repos = in_parallel(clones) do |clone|

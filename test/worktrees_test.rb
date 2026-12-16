@@ -157,14 +157,14 @@ class WorktreesTest < Minitest::Test
   # { name:, head:, branch: (nil = detached), status: "", ancestor: 0|1|128,
   #   exists: true, locked: false, prunable: false, age: days, made: seconds ago }.
   def repo(trees, prs: [], gh_status: 0, lsof: "p#{SELF}\nfcwd\nn/elsewhere\n", default: "refs/remotes/origin/main\n",
-           agents: nil, platform: :macos)
+           agents: nil, platform: :macos, lsof_status: 0)
     sys = FakeSystem.new(platform: platform)
     @systems << sys
     sys.dir(MAIN)
     sys.on("git", "-C", MAIN, "worktree", "list", "--porcelain", "-z", out: z(porcelain(trees)))
     sys.on("git", "-C", MAIN, "symbolic-ref", "refs/remotes/origin/HEAD", out: default.to_s, status: default ? 0 : 128)
     sys.on(*GH, out: JSON.generate(prs), status: gh_status)
-    sys.on("lsof", "-n", "-P", "-w", "-b", "-O", "-d", "cwd", "-Fpn", out: lsof.to_s, status: lsof ? 0 : 1)
+    sys.on("lsof", "-n", "-P", "-w", "-b", "-O", "-d", "cwd", "-Fpn", out: lsof.to_s, status: lsof ? lsof_status : 1)
     sys.file("#{MAIN}/AGENTS.md", agents) if agents
     branch = default ? default.strip.sub("refs/remotes/origin/", "") : "main"
     trees.each do |t|
@@ -756,6 +756,76 @@ class WorktreesTest < Minitest::Test
     assert_equal "in-use", entry[:verdict]
     assert_equal [91], entry[:pids]
     assert_empty(sys.calls.select { |argv, _| argv.first == "lsof" })
+  end
+
+  # A live directory may end in " (deleted)": only a cwd that is gone loses
+  # the kernel's marker.
+  def test_a_live_directory_named_deleted_keeps_its_name
+    sys = repo([tree("x (deleted)", "a" * 40, ancestor: 0), tree("x", "b" * 40, ancestor: 0)], platform: :linux)
+    sys.glob_result("/proc/[0-9]*", ["/proc/#{SELF}", "/proc/92"])
+    sys.link("/proc/#{SELF}/cwd", "/elsewhere")
+    sys.link("/proc/92/cwd", "#{TREES}/x (deleted)")
+
+    assert_equal [92], verdict(sys, "x (deleted)")[:pids]
+    assert_equal [], verdict(sys, "x")[:pids]
+  end
+
+  # lsof exits nonzero when it could not read every process: a partial list
+  # cannot prove a worktree unused.
+  def test_a_failed_lsof_makes_the_process_list_unreadable
+    sys = repo([tree("x", "a" * 40, ancestor: 0)], lsof_status: 1)
+
+    assert_equal "unknown", verdict(sys, "x")[:verdict]
+    assert_match(/process list could not be read/, verdict(sys, "x")[:reason])
+  end
+
+  # A glob character in a parent folder is literal: only the last part is a
+  # pattern.
+  def test_glob_characters_in_a_path_are_escaped
+    assert_equal "/code/\\[x\\]/\\{a,b\\}/\\*\\?", Worktrees.glob_escape("/code/[x]/{a,b}/*?")
+    Dir.mktmpdir do |dir|
+      parent = File.join(File.realpath(dir), "[ab]")
+      Dir.mkdir(parent)
+      Dir.mkdir(File.join(parent, "kid"))
+      assert_equal [File.join(parent, "kid")], Worktrees::System.new.glob(File.join(Worktrees.glob_escape(parent), "*"))
+    end
+  end
+
+  def test_the_scans_escape_their_fixed_paths
+    sys = machine({})
+    Worktrees.scan_all(root: "/code/[x]", cwd: "/elsewhere", system: sys)
+    assert_includes sys.globbed, "/code/\\[x\\]/*/.git"
+
+    sys = repo([])
+    Worktrees.scan(repo: MAIN, cwd: "/elsewhere", system: sys)
+    assert_includes sys.globbed, "#{TREES}/*"
+  end
+
+  # A broken link under .claude/worktrees is still reported, with its target.
+  def test_a_broken_link_is_reported
+    sys = repo([])
+    sys.glob_result("#{TREES}/*", ["#{TREES}/dead"])
+    sys.resolve("#{TREES}/dead", "#{TREES}/dead")
+    sys.link("#{TREES}/dead", "/gone")
+
+    manual = report(sys)[:repos].first[:manual]
+    assert_equal [["#{TREES}/dead", "a broken link to /gone"]], manual.map { |m| [m[:path], m[:reason]] }
+  end
+
+  # Only the first space separates a field from its value.
+  def test_a_lock_reason_keeps_its_leading_space
+    trees = Worktrees.parse_porcelain("worktree /a\0HEAD #{'0' * 40}\0\0worktree /b\0HEAD #{'a' * 40}\0locked  two\0\0" \
+                                      "worktree /c\0HEAD #{'b' * 40}\0locked\0")
+    assert_equal [nil, " two", true], trees.map { |t| t[:locked] }
+  end
+
+  # git prints the top level with one newline; a name may end in a space.
+  def test_the_top_level_keeps_a_trailing_space
+    sys = FakeSystem.new
+    @systems << sys
+    sys.on("git", "-C", "/w", "rev-parse", "--show-toplevel", out: "/code/app \n")
+
+    assert_equal "/code/app ", Worktrees.toplevel("/w", sys)
   end
 
   # --- --all -----------------------------------------------------------------

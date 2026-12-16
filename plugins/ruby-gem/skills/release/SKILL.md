@@ -39,7 +39,9 @@ cd "$clone" && bundle install --quiet && bin/release list
 
 `bin/release list` prints the gemspec version, the last tags and what each bump gives.
 
-The clone is removed (`rm -rf`) on every exit, `needs-user` included: a resume clones afresh.
+The clone is removed (`rm -rf`) on every exit, `needs-user` included: run `rm -rf "$clone"` in Phase 5
+and before each early `needs-user` end, never through `trap … EXIT` (it fires as soon as the Bash
+call that set it ends). A resume clones afresh.
 
 - **Resume.** An open roll PR (`gh pr list --state open --json number,headRefName --jq '.[] |
   select(.headRefName | startswith("release/v"))'`): its branch names the target → Phase 3 on it. A

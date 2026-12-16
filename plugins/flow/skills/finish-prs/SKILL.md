@@ -320,8 +320,9 @@ A PR merged out of order: drop it from the list and sync what is now next.
 ## Phase 4: Report
 
 The sweep again (Phase 1) before the report. In default mode a `finish-<PR>` stays until its PR
-merges; the next run's sweep or `/flow:worktrees` removes it then. The report names every worktree
-still under `.claude/worktrees/` with its verdict, such as `finish-292 kept: open-pr`.
+merges; the next run's sweep removes it then (`/flow:worktrees` only prints the commands). The report
+names every worktree still under `.claude/worktrees/` with its verdict, such as
+`finish-292 kept: open-pr`.
 
 | PR | Result | Note |
 |----|--------|------|
