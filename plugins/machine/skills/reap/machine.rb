@@ -30,11 +30,16 @@ module Machine
   CLASSES = {
     "orphan" => [3600, true],
     "stale-wait" => [6 * 3600, true],
+    "runaway" => [1800, true],
     "gone-worktree" => [0, false],
     "headless-claude" => [3600, false],
     "idle-session" => [2 * 86_400, false]
   }.freeze
   AUTO = CLASSES.select { |_, (_, auto)| auto }.keys.freeze
+  # One-shot tools that only read: a `runaway` is one of these, under a claude
+  # session, after 30 minutes. `sort`, `find` and `ls` are judged by their arguments.
+  READ_ONLY_TOOLS = %w[grep egrep fgrep rg ag ack du wc cat].freeze
+  FIND_WRITES = %w[-delete -exec -execdir -ok -okdir -fprint -fprint0 -fprintf -fls].freeze
   GOVERN_PATTERNS = ["rspec", "bin/rails test", "pytest", "jest", "vitest", "playwright", "chrome-headless-shell",
                      "go test", "cargo test", "mix test"].freeze
   # Whose working directory decides `gone-worktree`: test runners, browsers, dev servers.
@@ -133,6 +138,19 @@ module Machine
 
   def executable_name(command)
     File.basename(command.split(" ").first.to_s).chomp(":")
+  end
+
+  # A command that reads and prints, and writes nothing: grep and its kin,
+  # du, wc, cat, sort (without -o), find (without -delete, -exec, …), ls -R.
+  def read_only_tool?(command)
+    name, *args = command.split(" ")
+    case File.basename(name.to_s)
+    when *READ_ONLY_TOOLS then true
+    when "sort" then args.none? { |a| a.match?(/\A-[a-zA-Z]*o/) || a.start_with?("--output") }
+    when "find" then (args & FIND_WRITES).empty?
+    when "ls" then args.any? { |a| a == "--recursive" || a.match?(/\A-[a-zA-Z]*R/) }
+    else false
+    end
   end
 
   def run(*argv)
@@ -334,6 +352,15 @@ module Machine
 
       lineage(@by_pid, row) { |parent| return false if app?(parent) }
       true
+    end
+
+    # A read-only tool an agent's tool call started and never ended: nothing
+    # else needs it, and it can be run again.
+    def runaway?(row, _cwd)
+      return false unless Machine.read_only_tool?(row.command)
+
+      lineage(@by_pid, row) { |parent| return true if parent.command.match?(CLAUDE) }
+      false
     end
 
     def idle_session?(row, _cwd)

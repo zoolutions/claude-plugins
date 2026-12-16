@@ -18,7 +18,7 @@ touches this session's own ancestors, PID 1's system daemons, or anything anothe
 | Command | Does |
 |---|---|
 | `report [--json] [--older-than AGE]` | One line per finding: class, pid, age, working directory, command |
-| `reap --auto [--dry-run]` | Kills the auto classes only (`orphan`, `stale-wait`) |
+| `reap --auto [--dry-run]` | Kills the auto classes only (`orphan`, `stale-wait`, `runaway`) |
 | `reap --auto --notify` | The same, then a desktop notification (`osascript` on macOS, `notify-send` on Linux) when it killed something or something is left: the scheduled job's form |
 | `reap --kill <class>… [--dry-run]` | Kills the named classes |
 | `govern [--dry-run]` | Moves running test processes to background QoS, once each |
@@ -35,9 +35,15 @@ selects a live session's wait loop that started a minute ago. Never pair it with
 |---|---|---|
 | `orphan` | parent is PID 1 (or a Linux session's `systemd --user`), older than 1 h, working directory in a Claude scratchpad (`/tmp/claude-<uid>/` or `$TMPDIR/claude-<uid>/`) or an agent worktree (`/.claude/worktrees/`); never a session manager, agent or data store (tmux, screen, ssh-agent, redis-server, postgres, …) | yes |
 | `stale-wait` | a Claude Bash wrapper (`shell-snapshots/snapshot-`) whose command runs `until `, `while ` or `sleep `, older than 6 h | yes |
+| `runaway` | a one-shot read-only tool (`grep`, `egrep`, `fgrep`, `rg`, `ag`, `ack`, `du`, `wc`, `cat`, `sort` without `-o`, `find` without `-delete`/`-exec`/`-execdir`/`-ok`/`-okdir`/`-fprint*`/`-fls`, `ls -R`) older than 30 min with a `claude` process among its ancestors | yes |
 | `gone-worktree` | a test runner, browser or dev server whose working directory no longer exists | report |
 | `headless-claude` | a `claude` CLI with no terminal, older than 1 h, not under a live app or IDE | report |
 | `idle-session` | a `claude` CLI with a terminal, older than 2 days — age only, it may be in use | report |
+
+Why `runaway` is auto: an agent's tool call is cut off after minutes, so a read-only tool that has
+run for 30 min under a `claude` process outlived the call that started it. It only reads, so killing
+it loses nothing, and the command can be run again. A writer (`find -delete`, `sort -o`) or a tool
+with no `claude` above it (a person's own shell) is never matched.
 
 A runner is a process that runs the pattern (`rspec`, `bundle exec rspec`, `python -m pytest`,
 `node …/.bin/jest`), never one that merely names it in an argument (`tail -f log/rspec.log`,

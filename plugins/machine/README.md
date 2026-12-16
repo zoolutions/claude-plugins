@@ -2,7 +2,7 @@
 
 Care for the machine agents run on. Agent sessions leave processes behind — an orphaned script at a
 full core for days, wait loops polling for a state that already passed, test runners in a removed
-worktree, `claude` processes with no terminal — and several sessions' suites compete with the desktop.
+worktree, a recursive `grep` at 100% CPU for hours after its tool call timed out, `claude` processes with no terminal — and several sessions' suites compete with the desktop.
 This plugin finds them, kills the safest ones, and keeps test runs at background priority.
 
 ```bash
@@ -24,7 +24,7 @@ to parse it:
 | Command | Does |
 |---|---|
 | `report [--json] [--older-than AGE]` | One line per finding: class, pid, age, working directory, command |
-| `reap (--auto \| --kill CLASS...) [--dry-run]` | SIGTERM to the process group, SIGKILL after 5 s; prints what it killed. `--auto`: `orphan` and `stale-wait` only |
+| `reap (--auto \| --kill CLASS...) [--dry-run]` | SIGTERM to the process group, SIGKILL after 5 s; prints what it killed. `--auto`: `orphan`, `stale-wait` and `runaway` only |
 | `govern [--dry-run]` | Running test processes to background QoS (`taskpolicy -b`; Linux `renice 10` + `ionice -c3`), once per process; an exempt run is not demoted |
 | `status` | One line for a SessionStart hook when there is something, nothing otherwise; exit 0, well under 300 ms |
 

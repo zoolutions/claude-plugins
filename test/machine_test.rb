@@ -494,6 +494,90 @@ class MachineTest < Minitest::Test
     refute gone.alive?(123)
   end
 
+  # --- runaway ----------------------------------------------------------------
+
+  # An agent session (10) whose Bash tool call (11) started read-only tools.
+  RUNAWAY_PS = <<~PS
+    10     1    10   501 06-00:00:00 16/1 /Users/me/.local/bin/claude --dangerously-skip-permissions
+    11    10    11   501    06:00:00   ?? #{format(SNAP, 'grep -rn PATTERN -- bin config .claude')}
+    12    11    11   501    06:00:00   ?? grep -rn PATTERN -- bin config .claude
+    13    11    11   501       29:59   ?? grep -rn PATTERN -- bin
+    14    11    11   501       40:00   ?? find . -name '*.log' -delete
+    15    11    11   501       40:00   ?? find / -name '*.log'
+    16    11    11   501       40:00   ?? ruby script.rb grep
+    17     1    17   501    02:00:00   ?? grep -rn PATTERN /
+    18    11    11   501       40:00   ?? /usr/bin/ls -laR /
+    19    11    11   501       40:00   ?? ls -la /
+    20    11    11   501       40:00   ?? sort -o out.txt in.txt
+    21    11    11   501       40:00   ?? sort -u in.txt
+    22    11    11   501       40:00   ?? find . -type f -exec rm {} ;
+    23    11    11   501       40:00   ?? /opt/homebrew/bin/rg -n PATTERN
+    24    11    11   501       40:00   ?? tail -f log/test.log
+    25    11    11   501    02:00:00   ?? wc -l big.txt
+    26    25    11   501    02:00:00   ?? ruby machine.rb report
+    27    11    27   502    02:00:00   ?? grep -rn PATTERN /
+    28     1    28   501    02:00:00   ?? grep --help-me-not
+  PS
+
+  def runaways(text = RUNAWAY_PS, self_pid: 900, older_than: nil)
+    c = Machine::Classifier.new(Machine.parse_ps(text), uid: UID, self_pid: self_pid, older_than: older_than,
+                                                        dir_exists: ->(_path) { true })
+    c.findings({}).select { |f| f.klass == "runaway" }.map { |f| f.row.pid }.sort
+  end
+
+  def test_a_runaway_is_a_read_only_tool_under_claude_older_than_half_an_hour
+    # 12 grep; 15 find without a writing flag; 18 ls -R; 20/21: sort -o writes, sort -u reads; 23 rg; 25 wc
+    assert_equal [12, 15, 18, 21, 23, 25], runaways
+  end
+
+  def test_a_runaway_is_auto
+    assert_equal 1800, Machine::CLASSES.fetch("runaway")[0]
+    assert_includes Machine::AUTO, "runaway"
+    found = Machine::Classifier.new(Machine.parse_ps(RUNAWAY_PS), uid: UID, self_pid: 900).findings({})
+    assert found.select { |f| f.klass == "runaway" }.all?(&:auto?)
+  end
+
+  def test_a_runaway_is_never_a_writer_a_younger_process_another_users_or_one_without_a_claude_parent
+    found = runaways
+    refute_includes found, 13 # 29 min 59 s
+    refute_includes found, 14 # find -delete
+    refute_includes found, 16 # an interpreter running a script that names grep
+    refute_includes found, 17 # parent is PID 1: no session above it
+    refute_includes found, 19 # ls without -R
+    refute_includes found, 20 # sort -o
+    refute_includes found, 22 # find -exec
+    refute_includes found, 24 # tail -f is not a one-shot tool
+    refute_includes found, 27 # another user's
+    refute_includes found, 28
+  end
+
+  def test_a_runaway_never_matches_the_callers_ancestors
+    # 26 is this process: its parent wc (25) is a read-only tool under claude, but an ancestor.
+    refute_includes runaways(self_pid: 26), 25
+    assert_includes runaways(self_pid: 900), 25
+  end
+
+  def test_older_than_moves_the_runaway_threshold
+    assert_includes runaways(older_than: 0), 13
+  end
+
+  def test_read_only_tool_judges_find_ls_and_sort_by_their_arguments
+    assert Machine.read_only_tool?("/usr/bin/grep -r x .")
+    assert Machine.read_only_tool?("find . -name x")
+    refute Machine.read_only_tool?("find . -name x -execdir rm {} +")
+    refute Machine.read_only_tool?("find . -fprint out.txt")
+    assert Machine.read_only_tool?("ls --recursive")
+    refute Machine.read_only_tool?("ls -l")
+    refute Machine.read_only_tool?("sort --output=x y")
+    refute Machine.read_only_tool?("")
+  end
+
+  def test_status_counts_a_runaway_as_auto_reapable
+    c = Machine::Classifier.new(Machine.parse_ps(RUNAWAY_PS), uid: UID, self_pid: 900)
+    assert_equal "load 3/12 · 6 auto-reapable, 1 to review · /machine:reap",
+                 Machine.status_line(c.findings({}), load: 2.6, cores: 12)
+  end
+
   # --- status ---------------------------------------------------------------
 
   def test_status_is_silent_when_clean
