@@ -1,20 +1,25 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Is this machine busy? Samples CPU use over one second and reads how much
-# memory is still available, and prints one line:
+# Is this machine busy? Samples CPU use over one second, reads how much
+# memory is still available and how much disk is free, and prints one line:
 #
-#   cpu 57% · mem 45% free · load 39.5/12 — ok
-#   cpu 93% · mem 12% free · load 30.1/12 — busy (cpu over 85%, memory under 20% free)
+#   cpu 57% · mem 45% free · disk 61% free · load 39.5/12 — ok
+#   cpu 93% · mem 12% free · disk 4% free (18 GB) · load 30.1/12 — busy (cpu over 85%, memory under 20% free, disk under 10% free, disk under 20 GB free)
 #
 # Busy (exit 3) when CPU use is above --max-cpu, when the available memory is
-# below --min-mem, or when the kernel reports memory pressure (macOS: level
-# critical; Linux: PSI `some avg10` above 10). The load average is printed and
-# never gates: it is a run-queue length, not CPU use. A signal that cannot be
-# read prints `unknown` and does not gate; both unreadable is `unknown`, exit 0,
-# so an unsupported platform never blocks the caller. Stdlib only, Ruby >= 2.6.
+# below --min-mem, when the kernel reports memory pressure (macOS: level
+# critical; Linux: PSI `some avg10` above 10), or when the free disk of the
+# filesystem holding --disk-path is below --min-disk percent or below
+# --min-disk-gb gigabytes (the free space is printed in GB only when it gates).
+# The load average is printed and never gates: it is a run-queue length, not
+# CPU use. A signal that cannot be read prints `unknown` and does not gate; all
+# unreadable is `unknown`, exit 0, so an unsupported platform never blocks the
+# caller. Stdlib only, Ruby >= 2.6.
 #
 #   load.rb [--max-cpu <percent>] [--min-mem <percent>]   (defaults 85 and 20)
+#           [--min-disk <percent>] [--min-disk-gb <GB>]   (defaults 10 and 20)
+#           [--disk-path <path>]                          (default: the current directory)
 #
 # The retired --max flag is still accepted and ignored, with one line on stderr.
 
@@ -24,6 +29,8 @@ require "open3"
 module FlowLoad
   DEFAULT_MAX_CPU = 85.0
   DEFAULT_MIN_MEM = 20.0
+  DEFAULT_MIN_DISK = 10.0
+  DEFAULT_MIN_DISK_GB = 20.0
   PSI_LIMIT = 10.0
   SAMPLE_SECONDS = 1
   CGROUP_ROOT = "/sys/fs/cgroup"
@@ -221,21 +228,52 @@ module FlowLoad
     nil
   end
 
+  # --- disk ----------------------------------------------------------------------
+
+  # `df -Pk` output: the filesystem's free share and free gigabytes. The share is
+  # available / (used + available), as `df` works out its own capacity column.
+  # The data row is found by its numbers, not by line: a long device name may
+  # sit on a line of its own, and a mount point may hold spaces.
+  def parse_df(text)
+    row = text.to_s.b.lines.drop(1).join(" ")
+    match = row.match(%r{(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%\s+/})
+    return nil unless match
+
+    used = Integer(match[2])
+    available = Integer(match[3])
+    return nil unless (used + available).positive?
+
+    { pct: 100.0 * available / (used + available), gb: available / (1024.0 * 1024) }
+  end
+
+  # { pct:, gb: } free on the filesystem holding `path`, or nil.
+  def read_disk(path: Dir.pwd, run: RUN)
+    parse_df(run.call("df", "-Pk", path))
+  rescue StandardError
+    nil
+  end
+
   # --- the verdict ---------------------------------------------------------------
 
-  def check(cpu:, mem:, load:, cores:, pressure: nil, psi: nil, max_cpu: DEFAULT_MAX_CPU, min_mem: DEFAULT_MIN_MEM)
+  def check(cpu:, mem:, load:, cores:, pressure: nil, psi: nil, disk: nil, max_cpu: DEFAULT_MAX_CPU,
+            min_mem: DEFAULT_MIN_MEM, min_disk: DEFAULT_MIN_DISK, min_disk_gb: DEFAULT_MIN_DISK_GB)
     reasons = []
     reasons << "cpu over #{number(max_cpu)}%" if cpu && cpu > max_cpu
     reasons << "memory under #{number(min_mem)}% free" if mem && mem < min_mem
     reasons << "memory pressure critical" if pressure == CRITICAL
     reasons << "memory pressure #{number(psi)} over #{number(PSI_LIMIT)}" if psi && psi > PSI_LIMIT
+    low_pct = disk && disk[:pct] < min_disk
+    low_gb = disk && disk[:gb] < min_disk_gb
+    reasons << "disk under #{number(min_disk)}% free" if low_pct
+    reasons << "disk under #{number(min_disk_gb)} GB free" if low_gb
 
     # A pressure reading alone is no memory figure: it only ever adds a reason.
     verdict = if !reasons.empty? then "busy (#{reasons.join(', ')})"
-              elsif cpu || mem then "ok"
+              elsif cpu || mem || disk then "ok"
               else "unknown"
               end
-    line = [cpu_text(cpu), mem_text(mem, pressure, psi), load_text(load, cores)].join(" · ")
+    line = [cpu_text(cpu), mem_text(mem, pressure, psi),
+             disk_text(disk, low_pct || low_gb), load_text(load, cores)].join(" · ")
     ["#{line} — #{verdict}", reasons.empty? ? 0 : BUSY]
   end
 
@@ -247,6 +285,15 @@ module FlowLoad
     detail = PRESSURE_WORDS[pressure] || (psi && psi.positive? ? "psi #{number(psi)}" : nil)
     text = mem ? "mem #{mem.round}% free" : "mem unknown"
     detail ? "#{text} (#{detail})" : text
+  end
+
+  # The free gigabytes are printed only when the disk gates, rounded down so a
+  # figure under the floor never reads as the floor.
+  def disk_text(disk, gates)
+    return "disk unknown" unless disk
+
+    text = "disk #{disk[:pct].round}% free"
+    gates ? "#{text} (#{disk[:gb].floor} GB)" : text
   end
 
   def load_text(load, cores)
@@ -263,7 +310,16 @@ module FlowLoad
   def options(argv)
     warn RETIRED_MAX if argv.any? { |arg| arg == "--max" || arg.start_with?("--max=") }
     { max_cpu: flag(argv, "--max-cpu", DEFAULT_MAX_CPU, "(0, 100]") { |v| v > 0 && v <= 100 },
-      min_mem: flag(argv, "--min-mem", DEFAULT_MIN_MEM, "[0, 100)") { |v| v >= 0 && v < 100 } }
+      min_mem: flag(argv, "--min-mem", DEFAULT_MIN_MEM, "[0, 100)") { |v| v >= 0 && v < 100 },
+      min_disk: flag(argv, "--min-disk", DEFAULT_MIN_DISK, "[0, 100)") { |v| v >= 0 && v < 100 },
+      min_disk_gb: flag(argv, "--min-disk-gb", DEFAULT_MIN_DISK_GB, "[0, ∞)") { |v| v >= 0 } }
+  end
+
+  # The path whose filesystem is checked: --disk-path, else the current directory.
+  def disk_path(argv)
+    i = argv.index("--disk-path")
+    raw = i ? argv[i + 1] : argv.map { |arg| arg[/\A--disk-path=(.*)\z/, 1] }.compact.first
+    raw.to_s.empty? ? Dir.pwd : raw
   end
 
   def flag(argv, name, default, range)
@@ -282,7 +338,7 @@ module FlowLoad
     thresholds = options(argv)
     mem = read_mem
     line, code = check(cpu: read_cpu, mem: mem[:mem], pressure: mem[:pressure], psi: mem[:psi],
-                       load: read_load, cores: cores, **thresholds)
+                       load: read_load, cores: cores, disk: read_disk(path: disk_path(argv)), **thresholds)
     puts line
     exit code
   end

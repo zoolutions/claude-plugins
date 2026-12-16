@@ -74,7 +74,7 @@ label means "none". Keep it true of the tree; keep it short.
 
 - **Verify:** <commands run before every commit>
 - **Specs:** fast loop `<cmd> <file>`; full suite `<cmd>`; changed `<cmd running the tests for the diff against base>`; two worktrees at once: <yes | how>
-- **Agents:** at most <n> at once (missing: 3); busy over <p>% CPU (missing: 85) or under <p>% memory free (missing: 20)
+- **Agents:** at most <n> at once (missing: 3); busy over <p>% CPU (missing: 85), under <p>% memory free (missing: 20) or under <p>% disk free (missing: 10)
 - **CI:** required `<check>`; jobs `<names>`; full suite on <the PR | the merge queue>; failure report <marker | none>
 - **Review bot:** cubic | coderabbit | none
 - **Merge:** queue — `gh pr merge <PR> --match-head-commit <sha>` | squash — `gh pr merge <PR> --squash --delete-branch`; optional fallback after the gate: `--admin` for <the protection the gate covers>
@@ -92,8 +92,9 @@ label means "none". Keep it true of the tree; keep it short.
 `changed` is the local gate when CI runs the full suite (on the PR or in the merge queue); without
 that CI fact the full suite runs locally. `Agents` caps how many agents `/flow:follow-through` keeps
 alive; before each spawn, and before `/flow:lfg`'s heavy steps, `load.rb` samples CPU use for a
-second and reads the memory still available (and the kernel's memory pressure): busy slows a run
-down, never stops it. The load average is printed, never gated on: it counts queued work, not CPU
+second, reads the memory still available (and the kernel's memory pressure) and the free disk of
+the working directory (busy under 10% or under 20 GB free; `--min-disk`, `--min-disk-gb` and
+`--disk-path` change that): busy slows a run down, never stops it. The load average is printed, never gated on: it counts queued work, not CPU
 use, so a `max load <x>× cores` fact is no longer read and can be deleted. Beside it, `budget.rb`
 prints what the run has spent against its estimate
 (`Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, `(over)` past a high end; time is
