@@ -542,13 +542,13 @@ class LoadTest < Minitest::Test
     seen = nil
     run = ->(*command) { seen = command; LINUX_DF }
     assert_in_delta 10.0, FlowLoad.read_disk(path: "/work/tree", run: run)[:pct], 0.001
-    assert_equal ["df", "-Pk", "/work/tree"], seen
+    assert_equal ["df", "-Pk", "--", "/work/tree"], seen
   end
 
   def test_read_disk_defaults_to_the_current_directory
     seen = nil
     FlowLoad.read_disk(run: ->(*command) { seen = command; nil })
-    assert_equal ["df", "-Pk", Dir.pwd], seen
+    assert_equal ["df", "-Pk", "--", Dir.pwd], seen
   end
 
   def test_a_failing_df_reads_nil
@@ -574,6 +574,12 @@ class LoadTest < Minitest::Test
 
   def test_the_gigabytes_round_down_so_they_never_read_as_the_floor
     assert_match(/disk 30% free \(19 GB\)/, check(disk: { pct: 30.0, gb: 19.99 }).first)
+  end
+
+  def test_the_percent_rounds_down_when_it_gates_so_it_never_reads_as_the_floor
+    line = check(disk: { pct: 9.6, gb: 100.0 }).first
+    assert_match(/disk 9% free \(100 GB\)/, line)
+    assert_match(/disk under 10% free/, line)
   end
 
   def test_exactly_at_a_disk_floor_is_ok_and_just_under_it_is_busy
@@ -683,6 +689,21 @@ class LoadTest < Minitest::Test
     assert_equal "/data", FlowLoad.disk_path(["--disk-path=/data"])
     assert_equal Dir.pwd, FlowLoad.disk_path([])
     assert_equal Dir.pwd, FlowLoad.disk_path(["--disk-path"])
+  end
+
+  def test_a_disk_path_that_is_missing_or_an_option_warns_and_uses_the_current_directory
+    [["--disk-path"], ["--disk-path", "--min-disk", "5"], ["--disk-path", "-x"]].each do |argv|
+      path = nil
+      _, err = capture_io { path = FlowLoad.disk_path(argv) }
+      assert_equal Dir.pwd, path
+      assert_match(/ignoring --disk-path/, err)
+    end
+  end
+
+  def test_df_gets_the_path_after_a_separator
+    seen = nil
+    FlowLoad.read_disk(path: "-x", run: ->(*args) { seen = args; "" })
+    assert_equal ["df", "-Pk", "--", "-x"], seen
   end
 
   def test_the_new_flags_never_read_as_the_retired_one

@@ -248,7 +248,7 @@ module FlowLoad
 
   # { pct:, gb: } free on the filesystem holding `path`, or nil.
   def read_disk(path: Dir.pwd, run: RUN)
-    parse_df(run.call("df", "-Pk", path))
+    parse_df(run.call("df", "-Pk", "--", path))
   rescue StandardError
     nil
   end
@@ -287,13 +287,14 @@ module FlowLoad
     detail ? "#{text} (#{detail})" : text
   end
 
-  # The free gigabytes are printed only when the disk gates, rounded down so a
-  # figure under the floor never reads as the floor.
+  # The free gigabytes are printed only when the disk gates. Both figures round
+  # down then, so one under the floor never reads as the floor.
   def disk_text(disk, gates)
     return "disk unknown" unless disk
 
-    text = "disk #{disk[:pct].round}% free"
-    gates ? "#{text} (#{disk[:gb].floor} GB)" : text
+    return "disk #{disk[:pct].round}% free" unless gates
+
+    "disk #{disk[:pct].floor}% free (#{disk[:gb].floor} GB)"
   end
 
   def load_text(load, cores)
@@ -319,7 +320,11 @@ module FlowLoad
   def disk_path(argv)
     i = argv.index("--disk-path")
     raw = i ? argv[i + 1] : argv.map { |arg| arg[/\A--disk-path=(.*)\z/, 1] }.compact.first
-    raw.to_s.empty? ? Dir.pwd : raw
+    return Dir.pwd unless i || raw
+    return raw unless raw.to_s.empty? || raw.start_with?("-")
+
+    warn "load.rb: ignoring --disk-path #{raw.inspect} (want a path); using the current directory"
+    Dir.pwd
   end
 
   def flag(argv, name, default, range)
