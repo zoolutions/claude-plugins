@@ -10,11 +10,15 @@
 #   machine.rb reap (--auto | --kill CLASS...) [--dry-run] [--older-than AGE] [--notify]
 #   machine.rb govern [--dry-run]
 #   machine.rb status
+#   machine.rb run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...]
 #
 # `reap --notify` ends with a desktop notification (osascript on macOS,
 # notify-send on Linux, silent without either) when it killed something or
 # something is left to review: the scheduled job's form. The process is named
 # `machine <command>` in `ps`, so a schedule is told from a leftover.
+#
+# `run` is the wrapper an agent's tool call goes through: the command runs in a
+# process group of its own, and what it left behind dies with it.
 #
 # Never touched: this process's ancestors, PID 1's system daemons, anything
 # another user owns.
@@ -77,6 +81,13 @@ module Machine
   # Where an orphan is reparented: PID 1, or a Linux session's subreaper.
   SUBREAPER = %r{\A\S*systemd --user}.freeze
   GRACE = 5
+  RUN_TIMEOUT = 3600
+  SIZE_UNITS = { "" => 1, "k" => 1024, "m" => 1024**2, "g" => 1024**3, "t" => 1024**4 }.freeze
+  RUN_POLL = 0.1
+  RUN_MEM_EVERY = 3
+  EXIT_TIMEOUT = 124
+  EXIT_MEMORY = 125
+  EXIT_NOT_FOUND = 127
   REPORT_WIDTH = 80
 
   Row = Struct.new(:pid, :ppid, :pgid, :uid, :age, :tty, :command) do
@@ -501,6 +512,127 @@ module Machine
     end
   end
 
+  # --- running --------------------------------------------------------------
+
+  # Runs a command in a process group of its own and answers for the group:
+  # when the command exits, whatever is left in it is killed; past the timeout
+  # or the memory limit the whole group is. Says what it did on `err`; the
+  # command's own output is untouched. Returns the exit code: the command's
+  # (128+signal when signalled), 124 on a timeout, 125 over the memory limit,
+  # 127 when the command cannot be started.
+  class Supervisor
+    def initialize(argv, signals:, err:, timeout: nil, max_mem: nil, rss: ->(_pgid) { 0 }, grace: GRACE,
+                   clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, sleeper: ->(s) { sleep(s) })
+      @argv = argv
+      @signals = signals
+      @err = err
+      @timeout = timeout
+      @max_mem = max_mem
+      @rss = rss
+      @grace = grace
+      @clock = clock
+      @sleeper = sleeper
+    end
+
+    def call
+      begin
+        @pid = Process.spawn(*@argv, pgroup: true)
+      rescue SystemCallError => e
+        @err.puts("machine: run: #{@argv.first}: #{e.message}")
+        return EXIT_NOT_FOUND
+      end
+      previous = %w[INT TERM].map { |name| [name, Signal.trap(name) { |_n| @pending = name }] }
+      begin
+        watch
+      ensure
+        previous.each { |name, handler| Signal.trap(name, handler) }
+      end
+    end
+
+    private
+
+    def watch
+      started = @clock.call
+      next_mem = started + RUN_MEM_EVERY
+      loop do
+        reaped = Process.wait2(@pid, Process::WNOHANG)
+        return finished(reaped[1]) if reaped
+
+        now = @clock.call
+        forward(now)
+        return stop(EXIT_TIMEOUT, "timed out after #{@timeout}s") if @timeout && now - started >= @timeout
+        if @max_mem && now >= next_mem
+          used = @rss.call(@pid)
+          return stop(EXIT_MEMORY, "over its memory limit (#{used / 1_048_576} MB of #{@max_mem / 1_048_576} MB)") if used > @max_mem
+
+          next_mem = now + RUN_MEM_EVERY
+        end
+        @sleeper.call(RUN_POLL)
+      end
+    end
+
+    # A TERM or INT sent to the wrapper goes to the group; a group that
+    # ignores it is killed after the grace period.
+    def forward(now)
+      if @pending && !@forwarded_at
+        @forwarded_at = now
+        send_signal(@pending)
+      elsif @forwarded_at && !@killed && now - @forwarded_at >= @grace
+        @killed = true
+        send_signal("KILL")
+      end
+    end
+
+    def finished(status)
+      code = status.exited? ? status.exitstatus : 128 + status.termsig
+      if @signals.alive?(-@pid)
+        @err.puts("machine: run: the command exited, killing what it left running")
+        end_group
+      end
+      code
+    end
+
+    def stop(code, why)
+      @err.puts("machine: run: #{why}, killing its process group")
+      end_group
+      Process.wait2(@pid)
+      code
+    end
+
+    # TERM to the group, KILL after the grace period for survivors.
+    def end_group
+      send_signal("TERM")
+      deadline = @clock.call + @grace
+      while @signals.alive?(-@pid) && @clock.call < deadline
+        @sleeper.call(RUN_POLL)
+      end
+      send_signal("KILL") if @signals.alive?(-@pid)
+    end
+
+    def send_signal(name)
+      @signals.kill(name, -@pid)
+    rescue SystemCallError
+      nil
+    end
+  end
+
+  # The summed RSS of a process group, in bytes (`ps` reports KB on both platforms).
+  def group_rss(platform, runner, pgid)
+    select = platform == :macos ? ["-axo"] : ["-e", "-o"]
+    runner.call("ps", *select, "pgid=,rss=").to_s.each_line.sum do |line|
+      group, kb = line.split
+      group.to_i == pgid ? kb.to_i * 1024 : 0
+    end
+  end
+
+  # "512M", "8G", "1.5G", "4096" (bytes); K, M, G, T, with or without a B.
+  def size(text)
+    number, unit = text.to_s.match(/\A(\d+(?:\.\d+)?)([kmgt]?)b?\z/i)&.captures
+    raise ArgumentError, "not a size: #{text}" unless number
+
+    (number.to_f * SIZE_UNITS.fetch(unit.downcase)).to_i
+  end
+
   # --- governing ------------------------------------------------------------
 
   # Test processes to background QoS, once each; the pids done are remembered
@@ -652,7 +784,8 @@ module Machine
   # --- the command line -----------------------------------------------------
 
   USAGE = "usage: machine.rb report [--json] [--older-than AGE] | reap (--auto | --kill CLASS...) [--dry-run] " \
-          "[--older-than AGE] [--notify] | govern [--dry-run] | status"
+          "[--older-than AGE] [--notify] | govern [--dry-run] | status | " \
+          "run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...]"
 
   FLAGS = { "report" => %i[json older_than], "reap" => %i[auto kill dry_run older_than notify],
             "govern" => %i[dry_run] }.freeze
@@ -692,6 +825,7 @@ module Machine
   def main(argv, ctx = default_context)
     command, *args = argv
     return status(ctx) if command == "status"
+    return supervise(ctx, args) if command == "run"
 
     opts = options(args)
     raise OptionParser::InvalidArgument, opts[:rest].join(" ") if opts[:rest].any?
@@ -761,6 +895,24 @@ module Machine
       notify(ctx, message) if message
     end
     0
+  end
+
+  # `run`: what follows `--` is the command, verbatim.
+  def supervise(ctx, args)
+    split = args.index("--")
+    own = split ? args[0...split] : args
+    argv = split ? args[(split + 1)..-1] : []
+    opts = {}
+    rest = OptionParser.new do |o|
+      o.on("--timeout DUR") { |v| opts[:timeout] = duration(v) }
+      o.on("--max-mem SIZE") { |v| opts[:max_mem] = size(v) }
+    end.parse(own)
+    raise OptionParser::InvalidArgument, rest.join(" ") if rest.any?
+    raise ArgumentError, "run needs a command after --" if argv.empty?
+
+    timeout = opts.fetch(:timeout, RUN_TIMEOUT)
+    Supervisor.new(argv, signals: ctx.signals, err: $stderr, timeout: timeout.positive? ? timeout : nil,
+                         max_mem: opts[:max_mem], rss: ->(pgid) { group_rss(ctx.platform, ctx.runner, pgid) }).call
   end
 
   def govern(ctx, opts)

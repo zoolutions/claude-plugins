@@ -767,3 +767,169 @@ class MachineTest < Minitest::Test
     assert_equal 2, out.lines.size
   end
 end
+
+# `run` spawns real, short-lived processes: no table, no stubbed signals.
+class MachineRunTest < Minitest::Test
+  SCRIPT = File.expand_path("../plugins/machine/skills/reap/machine.rb", __dir__)
+
+  def supervise(*argv, **opts)
+    err = StringIO.new
+    signals = Machine::Signals.new(platform: RUBY_PLATFORM.include?("darwin") ? :macos : :linux)
+    code = Machine::Supervisor.new(argv, signals: signals, err: err, grace: 1, **opts).call
+    [code, err.string]
+  end
+
+  def alive?(pid)
+    Process.kill(0, pid)
+    true
+  rescue Errno::ESRCH
+    false
+  end
+
+  def read_pid(path)
+    20.times do
+      text = File.read(path) if File.exist?(path)
+      return text.to_i if text && !text.strip.empty?
+
+      sleep 0.1
+    end
+    flunk "no pid in #{path}"
+  end
+
+  def wait_gone(pid)
+    30.times do
+      return true unless alive?(pid)
+
+      sleep 0.1
+    end
+    false
+  end
+
+  def test_the_exit_code_of_the_command_is_the_exit_code_of_the_run
+    assert_equal [0, ""], supervise("true")
+    assert_equal [3, ""], supervise("sh", "-c", "exit 3")
+  end
+
+  def test_a_signalled_command_exits_128_plus_the_signal
+    assert_equal 137, supervise("sh", "-c", "kill -9 $$").first
+  end
+
+  def test_a_command_that_cannot_start_exits_127
+    code, err = supervise("/nonexistent/machine-run-test")
+    assert_equal 127, code
+    assert_match(/machine: run: .*nonexistent/, err)
+  end
+
+  def test_the_command_runs_in_a_process_group_of_its_own
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pgid")
+      supervise("sh", "-c", "ps -o pgid= -p $$ > #{path}")
+      refute_equal Process.getpgrp, File.read(path).to_i
+    end
+  end
+
+  def test_what_the_command_started_dies_with_it
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      code, err = supervise("sh", "-c", "sleep 60 & echo $! > #{path}; exit 4")
+      assert_equal 4, code
+      assert_match(/killing what it left running/, err)
+      assert wait_gone(read_pid(path)), "the grandchild is still running"
+    end
+  end
+
+  def test_a_grandchild_that_ignores_term_is_killed
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      supervise("sh", "-c", "(trap '' TERM; sleep 60) & echo $! > #{path}; exit 0")
+      assert wait_gone(read_pid(path)), "the grandchild survived TERM"
+    end
+  end
+
+  def test_a_timeout_kills_the_group_and_exits_124
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      started = Time.now
+      code, err = supervise("sh", "-c", "sleep 60 & echo $! > #{path}; wait", timeout: 1)
+      assert_equal 124, code
+      assert_match(/timed out after 1s/, err)
+      assert_operator Time.now - started, :<, 10
+      assert wait_gone(read_pid(path))
+    end
+  end
+
+  def test_a_command_that_ends_before_its_timeout_keeps_its_own_code
+    assert_equal 0, supervise("true", timeout: 30).first
+  end
+
+  def test_over_the_memory_limit_the_group_is_killed_and_exits_125
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      readings = []
+      rss = ->(pgid) { readings << pgid && (File.exist?(path) && !File.read(path).strip.empty? ? 3 * 1_048_576 : 0) }
+      clock = [0.0]
+      real = Machine::RUN_MEM_EVERY
+      code, err = supervise("sh", "-c", "sleep 60 & echo $! > #{path}; wait", max_mem: 2 * 1_048_576, rss: rss,
+                            clock: -> { clock[0] += real }, sleeper: ->(_s) { sleep 0.05 })
+      assert_equal 125, code
+      assert_match(/memory limit \(3 MB of 2 MB\)/, err)
+      assert_equal 1, readings.uniq.size
+      assert wait_gone(read_pid(path))
+    end
+  end
+
+  def test_under_the_memory_limit_the_command_runs_to_its_end
+    clock = [0.0]
+    code, = supervise("sh", "-c", "sleep 0.3", max_mem: 10 * 1_048_576, rss: ->(_pgid) { 1_048_576 },
+                      clock: -> { clock[0] += 1.0 }, sleeper: ->(_s) { sleep 0.1 })
+    assert_equal 0, code
+  end
+
+  def test_sizes_and_the_group_rss_reader
+    assert_equal 8 * 1024**3, Machine.size("8G")
+    assert_equal 512 * 1024**2, Machine.size("512m")
+    assert_equal 1536 * 1024**2, Machine.size("1.5GB")
+    assert_equal 4096, Machine.size("4096")
+    assert_raises(ArgumentError) { Machine.size("lots") }
+    ps = "10 100\n10 50\n11 999\n"
+    assert_equal 150 * 1024, Machine.group_rss(:macos, ->(*argv) { argv == %w[ps -axo pgid=,rss=] ? ps : "" }, 10)
+    assert_equal 0, Machine.group_rss(:linux, ->(*_argv) { nil }, 10)
+  end
+
+  def wrapper(*args, **spawn_opts)
+    Process.spawn(RbConfig.ruby, "--disable-gems", SCRIPT, "run", *args, **spawn_opts)
+  end
+
+  def test_a_term_sent_to_the_wrapper_reaches_the_group_and_the_wrapper_follows
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "pid")
+      pid = wrapper("--", "sh", "-c", "echo $$ > #{path}; exec sleep 60")
+      child = read_pid(path)
+      title = `ps -o command= -p #{pid}`
+      assert_match(/machine run/, title)
+      Process.kill("TERM", pid)
+      _, status = Process.wait2(pid)
+      assert_equal 143, status.exitstatus
+      assert wait_gone(child)
+    end
+  end
+
+  def test_the_command_line_takes_a_timeout_and_the_command_after_two_dashes
+    pid = wrapper("--timeout", "1", "--", "sleep", "60")
+    _, status = Process.wait2(pid)
+    assert_equal 124, status.exitstatus
+    pid = wrapper("--timeout", "0", "--", "sh", "-c", "exit 7")
+    _, status = Process.wait2(pid)
+    assert_equal 7, status.exitstatus
+  end
+
+  def test_run_without_a_command_or_with_a_bad_option_is_a_usage_error
+    ctx = Machine::Context.new(signals: nil, platform: :macos, runner: ->(*_a) { "" })
+    [%w[--timeout 5], %w[--timeout soon -- true], %w[--max-mem lots -- true], %w[stray -- true]].each do |args|
+      code = nil
+      _, err = capture_io { code = Machine.main(["run", *args], ctx) }
+      assert_equal 2, code, args.inspect
+      assert_match(/usage: machine\.rb/, err)
+    end
+  end
+end

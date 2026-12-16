@@ -22,12 +22,30 @@ touches this session's own ancestors, PID 1's system daemons, or anything anothe
 | `reap --auto --notify` | The same, then a desktop notification (`osascript` on macOS, `notify-send` on Linux) when it killed something or something is left: the scheduled job's form |
 | `reap --kill <class>… [--dry-run]` | Kills the named classes |
 | `govern [--dry-run]` | Moves running test processes to background QoS, once each |
+| `run [--timeout DUR] [--max-mem SIZE] -- <command> [args…]` | Runs the command in a process group of its own and kills whatever is left in the group when it exits; see below |
 | `status` | One line when there is something (`load 28/12 · 2 auto-reapable, 3 to review · /machine:reap`), nothing otherwise; always exits 0 |
 
 A kill is SIGTERM to the process group (only when every process in the group is a target or a
 target's child; otherwise the pid alone), then SIGKILL after 5 s for survivors. `AGE` is seconds or
 `30m`, `6h`, `2d`; `--older-than` replaces every class's age threshold, so `--older-than 0` also
 selects a live session's wait loop that started a minute ago. Never pair it with a real `reap`.
+
+## Running a command with a leash
+
+`run` is for a command that may start something that outlives it (a recursive `grep`, a dev server,
+a test run): `ruby <base>/machine.rb run --timeout 10m -- <command> [args…]`. Everything after `--` is
+the command. It runs in a process group of its own; when it exits, any process still left in the
+group is killed (SIGTERM, SIGKILL after 5 s). Its exit code is the command's own (128+signal when
+signalled), with three of its own:
+
+| Code | Means |
+|---|---|
+| 124 | `--timeout DUR` passed (default `1h`, `0` for none): the group was killed |
+| 125 | `--max-mem SIZE` (`512M`, `8G`; default none): the group's summed memory passed it, checked every 3 s: the group was killed |
+| 127 | the command could not be started |
+
+SIGINT and SIGTERM sent to `run` go on to the group. A process that starts its own session or
+group (`setsid`, a daemon) leaves the group and is not covered. Its title in `ps` is `machine run`.
 
 ## The classes
 

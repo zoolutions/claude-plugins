@@ -26,6 +26,7 @@ to parse it:
 | `report [--json] [--older-than AGE]` | One line per finding: class, pid, age, working directory, command |
 | `reap (--auto \| --kill CLASS...) [--dry-run]` | SIGTERM to the process group, SIGKILL after 5 s; prints what it killed. `--auto`: `orphan`, `stale-wait` and `runaway` only |
 | `govern [--dry-run]` | Running test processes to background QoS (`taskpolicy -b`; Linux `renice 10` + `ionice -c3`), once per process; an exempt run is not demoted |
+| `run [--timeout DUR] [--max-mem SIZE] -- COMMAND [ARGS...]` | Runs the command in a process group of its own; when it exits, what is left in the group is killed (SIGTERM, SIGKILL after 5 s). `--timeout` (default `1h`, `0` for none) kills the group and exits 124; `--max-mem` (`512M`, `8G`; default none) kills it when the group's summed RSS, checked every 3 s, passes the limit and exits 125; otherwise the command's own exit code (128+signal when signalled). SIGINT and SIGTERM sent to it go to the group. For a shell tool call that may leave a grandchild running |
 | `status` | One line for a SessionStart hook when there is something, nothing otherwise; exit 0, well under 300 ms |
 
 Classes and their rules: [`skills/reap/SKILL.md`](skills/reap/SKILL.md). Never touched: the calling
