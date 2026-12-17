@@ -21,6 +21,9 @@
 //   - A zoneless stamp under a POSIX TZ offset of 25 hours or more, on
 //     macOS: Ruby's own guesses before 1902 and around the epoch go astray
 //     (and at 167 hours Ruby does not start); the port keeps the offset.
+//   - A zoneless stamp under a POSIX TZ string whose DST name glibc rejects
+//     ("ABC1A,M3.2.0,M11.1.0"): glibc is UTC but for the epoch's own
+//     second, where it applies the standard offset; the port is UTC.
 package budget
 
 import (

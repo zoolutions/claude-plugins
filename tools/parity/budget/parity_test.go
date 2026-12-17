@@ -357,7 +357,7 @@ var zones = []string{
 	// Rules whose January is summer, a negative DST, a signed rule time
 	// (no zone on macOS), a week-long one, and names under three letters.
 	"AEST-10AEDT,M10.1.0,M4.1.0/3", "IST-1GMT0,M10.5.0,M3.5.0/1", "<-03>3<-02>,M3.5.0/-2,M10.5.0/-1",
-	"XYZ-3XYZ,M3.5.0/168,M10.5.0", "A1", "<A>1", "ABC1A,M3.2.0,M11.1.0",
+	"XYZ-3XYZ,M3.5.0/168,M10.5.0", "A1", "<A>1",
 }
 
 var zonelessStamps = []string{
