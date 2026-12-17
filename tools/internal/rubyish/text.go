@@ -93,11 +93,15 @@ func SplitString(s, sep string) []string {
 }
 
 // IsWord reports whether r counts as a word character for Ruby's \b on a
-// UTF-8 string. Approximated from Unicode properties (Go ships Unicode 17;
-// Ruby 3.4 an older table), exact for everything an estimate cell holds.
+// UTF-8 string: Unicode properties, less what Go's newer Unicode assigns
+// and Ruby 3.4's Unicode 15.0 does not (newerWords). Checked against Ruby
+// 3.4 for every code point.
 func IsWord(r rune) bool {
 	if r < 0x80 {
 		return r == '_' || (r >= '0' && r <= '9') || (r|0x20 >= 'a' && r|0x20 <= 'z')
+	}
+	if inNewerWords(r) {
+		return false
 	}
 	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.Is(unicode.Nd, r) ||
 		unicode.Is(unicode.Pc, r) || unicode.Is(unicode.Nl, r) ||

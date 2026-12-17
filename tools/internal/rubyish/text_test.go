@@ -113,6 +113,14 @@ func TestAsciiWords(t *testing.T) {
 		{"2 hª", "2 h_"},
 		{"2 hµ", "2 h_"},
 		{"2 h·", "2 h·"},
+		// Letters Unicode assigned after 15.0, Ruby 3.4's table: no word
+		// characters to Ruby, so none here.
+		{"2 h\U00010D40", "2 h\U00010D40"},
+		{"2 h\u1AE0", "2 h\u1AE0"},
+		{"2 h\u0897", "2 h\u0897"},
+		{"2 h\uA7CB", "2 h\uA7CB"},
+		{"2 h\U0001E5D0", "2 h\U0001E5D0"},
+		{"2 h\u0F20", "2 h_"},
 	} {
 		if got := AsciiWords(tc.in); got != tc.want {
 			t.Errorf("AsciiWords(%q) = %q, want %q", tc.in, got, tc.want)
