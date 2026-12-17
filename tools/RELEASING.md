@@ -6,7 +6,7 @@ A `tools-vX.Y.Z` tag runs [`.github/workflows/release.yml`](../.github/workflows
 |---|---|
 | `build` | `flow-tools` for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64 and windows/amd64 (stamped `-X main.version=X.Y.Z`), `machine-tools` for the four unix targets with `.github/scripts/build-machine-tools.sh` (unstamped, so its bytes depend only on the source), and fails when one differs from the copy committed under `plugins/machine/bin` |
 | `publish` | `checksums.txt`, a provenance attestation for every binary, and the GitHub Release with the 9 binaries and `checksums.txt` |
-| `bump` | a PR from `tools-lock/X.Y.Z` that pins `plugins/flow/tools.lock` to the release (its version, the four unix hashes and `ported=`, what the released `flow-tools --tools` prints) and copies the four released `machine-tools` binaries to `plugins/machine/bin` |
+| `bump` | a PR from `tools-lock/X.Y.Z` that pins `plugins/flow/tools.lock` to the release: its version, the four unix hashes and `ported=` (what the released `flow-tools --tools` prints) |
 
 Merging the bump PR is the update: the plugins carry no `version`, so users get it when they update
 the marketplace. A pull request that touches `tools/`, `.github/scripts/` or the workflow runs only
@@ -23,9 +23,10 @@ a rebuild (`.github/scripts/build-machine-tools.sh --check`), so a PR that chang
 .github/scripts/build-machine-tools.sh plugins/machine/bin   # the toolchain of tools/go.mod, no -X
 ```
 
-The bump therefore carries machine binaries only when `main` lacked them. It copies the released
-ones and keeps them only when they still equal a rebuild of `main`: when `main`'s machine source
-moved on after the tag, `main`'s own (newer) binaries stay and the job summary says so.
+`build` then fails a tag whose `machine-tools` differ from the files its commit carries, so the
+released binaries are the committed ones, byte for byte, and their provenance attestation verifies
+the committed files too (`gh attestation verify plugins/machine/bin/machine-tools-darwin-arm64 --repo
+zoolutions/claude-plugins`). The bump PR has nothing to copy: `main` already carries them.
 
 ## When
 
@@ -72,10 +73,7 @@ gh pr checkout <bump PR>
 gh pr close <bump PR> && gh pr reopen <bump PR>
 ```
 
-Its diff is `plugins/flow/tools.lock` (the version, the four hashes and `ported=`), and the four
-`plugins/machine/bin/machine-tools-*` files when `main` lacked the released ones. When the
-repository's policy keeps the workflow from opening the PR, `bump` still pushes `tools-lock/X.Y.Z`
-with all of it: open the PR from the compare link in the job summary.
+Its diff is `plugins/flow/tools.lock` only: the version, the four hashes and `ported=`.
 
 ## Verify
 

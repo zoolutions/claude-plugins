@@ -11,22 +11,24 @@
 // comments, and OptionParser (abbreviations, --help, --version, the
 // completion options, the Integer, Float and Array acceptors).
 //
-// Known differences, outside the parity bar (issue #73's out of scope):
+// Exit codes that differ from machine.rb, on purpose:
+//   - The binary answers --version, --tools and -h/--help/help before the
+//     first command, exit 0, as every tools binary does (cli.Dispatch);
+//     machine.rb takes them as an unknown command, exit 2.
+//   - `--version=PKG` looks up a Ruby constant in machine.rb:
+//     `--version=JSON` prints the json gem's version and `--version=Machine`
+//     "Machine version unknown", both exit 0. The binary has no such
+//     constants, so every package is "no version found in package PKG",
+//     exit 1, as Ruby says for a name that is not a constant.
 //   - A failure Ruby would raise past main (a governed.json that cannot be
-//     written) prints `machine: <error>` and exits 1, where Ruby prints a
-//     backtrace.
-//   - `--version=PKG` names a Ruby constant in machine.rb (`--version=JSON`
-//     prints the json gem's version, `--version=Machine` "Machine version
-//     unknown", both exit 0). The binary has no such constants: every
-//     package is "no version found in package PKG", exit 1, as Ruby says
-//     for a name that is not a constant.
+//     written) prints `machine: <error>` and exits 1, as Ruby's uncaught
+//     exception does, without its backtrace.
+//
+// Other differences, outside the parity bar (issue #73's out of scope):
 //   - `log` keeps ps's order among processes with equal CPU and RSS; Ruby's
 //     sort_by leaves that order to qsort.
 //   - Invalid UTF-8 in a process's command line: Ruby raises in report and
 //     reap (exit 1) and status prints nothing; the binary reports the bytes.
 //   - `report --json` with nothing to report prints `[]`, as Ruby 3.4's json
 //     does; /usr/bin/ruby 2.6's json 2.1 prints "[\n\n]".
-//   - The binary answers --version, --tools and -h/--help/help before the
-//     first command, as every tools binary does; machine.rb takes them as
-//     an unknown command (exit 2).
 package machine

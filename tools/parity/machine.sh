@@ -9,6 +9,10 @@
 #    reaches no process (no system gives out pids that high), and the stubs
 #    that act only record their arguments. Stdout, stderr, the exit code, the
 #    notifications, the demotions, governed.json and load.jsonl are compared.
+#    Linux reads working directories, CPU, memory and load from /proc, which
+#    no stub answers: there the fixture finds no working directory, the load
+#    average is masked and `log`'s sampling runs only on macOS; the live run
+#    and the Go unit tests cover those paths.
 # 2. A live run. A `sleep` reparented to init in a scratchpad directory is an
 #    orphan; both implementations report the real process table with
 #    `report --json --older-than 0`, which must list it, and the two reports
@@ -188,10 +192,6 @@ snapshot() {
     fi
     if [ -f "$s/state/machine/load.jsonl" ]; then
       sed -E 's/"time":"[^"]*"/"time":T/' "$s/state/machine/load.jsonl" >"$s/load"
-      if [ "$platform" = linux ]; then # /proc/stat, /proc/meminfo and /proc/loadavg are live there
-        sed -E 's/"(cpu|mem_available_pct|mem_available_mb)":[^,]*,/"\1":X,/; s/"load":\[[^]]*\]/"load":X/' "$s/load" >"$s/load.n"
-        mv "$s/load.n" "$s/load"
-      fi
     else
       echo none >"$s/load"
     fi
@@ -199,7 +199,14 @@ snapshot() {
 }
 
 check() {
-  for impl in ruby go; do run "$impl" "$work/$impl" "$@"; done
+  for impl in ruby go; do
+    run "$impl" "$work/$impl" "$@"
+    if [ "$platform" = linux ]; then # /proc/loadavg is live there
+      for f in out calls; do
+        sed -E 's#load [0-9]+/#load N/#' "$work/$impl/$f" >"$work/$impl/$f.n" && mv "$work/$impl/$f.n" "$work/$impl/$f"
+      done
+    fi
+  done
   snapshot
   compare "$*" out err code calls governed load
 }
@@ -220,8 +227,11 @@ check_exit() {
 }
 
 check report
-expect out "orphan          5000101   5d  $scratch  ruby busy_loop.rb"
-expect out "gone-worktree   5000300"
+if [ "$platform" = macos ]; then
+  expect out "orphan          5000101   5d  $scratch  ruby busy_loop.rb"
+  expect out "gone-worktree   5000300"
+fi
+expect out "stale-wait      5000200"
 check report --json
 expect out '"pid": 5000402,'
 check report --older-than 0
@@ -249,11 +259,16 @@ for impl in ruby go; do
   printf '{"govern_patterns": ["rspec", "vite"], "govern_exempt": ["chrome-headless-shell"]}\n' >"$work/$impl/config/machine/config.json"
 done
 check govern --dry-run
-check log
-check log --cpu 0
-expect load "grep -rn PATTERN -- bin config .claude"
-check log --cpu 0 --keep 1
-for impl in ruby go; do cp "$show_log" "$work/$impl/state/machine/load.jsonl"; done
+if [ "$platform" = macos ]; then # Linux samples /proc/stat over half a second: no two runs agree
+  check log
+  check log --cpu 0
+  expect load "grep -rn PATTERN -- bin config .claude"
+  check log --cpu 0 --keep 1
+fi
+for impl in ruby go; do
+  mkdir -p "$work/$impl/state/machine"
+  cp "$show_log" "$work/$impl/state/machine/load.jsonl"
+done
 check log --show
 expect out "busy samples in the last 1d"
 check log --show --since 1h
