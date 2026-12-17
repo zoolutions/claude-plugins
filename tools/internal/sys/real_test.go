@@ -1,6 +1,7 @@
 package sys_test
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -214,7 +215,9 @@ func TestRealRunDeadlineRaceIsOneOrTheOther(t *testing.T) {
 		timeout := took/2 + time.Duration(i%100)*took/100
 		res := real.Run(sys.RunOpts{Argv: []string{"true"}, Timeout: timeout})
 		timedOut := res.TimedOut && res.ExitCode == -1 && res.Err == nil
-		if !timedOut && !res.OK() {
+		// A stalled runner can pass the deadline before the command starts.
+		tooLate := errors.Is(res.StartErr, context.DeadlineExceeded)
+		if !timedOut && !tooLate && !res.OK() {
 			t.Fatalf("timeout %s: neither a timeout nor a success: %+v", timeout, res)
 		}
 	}
