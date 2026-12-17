@@ -1,0 +1,7 @@
+# Written by the tools release workflow; merging a change to this file is the update. See bin/flow-tools.
+version=
+ported=
+sha256.darwin-arm64=
+sha256.darwin-amd64=
+sha256.linux-arm64=
+sha256.linux-amd64=

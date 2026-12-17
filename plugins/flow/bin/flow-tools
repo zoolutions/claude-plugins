@@ -1,0 +1,298 @@
+#!/bin/sh
+# flow-tools <tool> [args...]: runs one of the flow plugin's tools, from the
+# pinned Go binary once a release carries the tool, else from its Ruby script,
+# so a skill's call never changes while the tools are ported.
+#
+# Release asset contract (the tools release workflow produces exactly this):
+#   version V in tools.lock is the git tag tools-vV, and the asset is
+#   https://github.com/zoolutions/claude-plugins/releases/download/tools-vV/flow-tools-<os>-<arch>
+#   with <os> in darwin|linux and <arch> in arm64|amd64. The asset is the
+#   binary itself, not an archive.
+#
+# tools.lock (beside bin/) is key=value lines: `#` starts a comment, unknown
+# keys are ignored and the last of a repeated key wins.
+#   version=V   ported=<tool> <tool> ...   sha256.<os>-<arch>=<64 lowercase hex>
+# A tool runs from the binary only when ported= names it and version= and this
+# platform's sha256 are set; otherwise it runs Ruby.
+#
+# The binary is cached in ${XDG_CACHE_HOME:-$HOME/.cache}/zoolutions-claude-plugins/flow-tools/V/
+# and downloaded on first use: to a temp file in that directory, checked
+# against the lock's sha256, then moved into place. A warm cache costs one
+# lock read, one test and an exec: no network, no hashing. A failed download
+# runs the Ruby script while one exists, else says what to allow (exit 69).
+#
+# Environment:
+#   FLOW_TOOLS_DEV=1          build tools/cmd/flow-tools from this checkout and run it, ported or not
+#   FLOW_TOOLS_NO_DOWNLOAD=1  never download
+#   FLOW_TOOLS_RELEASE_URL    replaces the release URL before /flow-tools-<os>-<arch>
+#   FLOW_TOOLS_LAUNCHER       set by this script to its own resolved path for what it runs
+
+me=flow-tools
+# An exported CDPATH would send `cd` to another directory, and make it print.
+unset CDPATH
+hosts="github.com and release-assets.githubusercontent.com (where its download redirects)"
+
+die() {
+  code=$1
+  shift
+  printf '%s: %s\n' "$me" "$*" >&2
+  exit "$code"
+}
+
+usage() {
+  printf '%s\n' \
+    "usage: flow-tools <tool> [args...]" \
+    "tools: effort budget load rigor snapshot worktrees" \
+    "Runs the tool's Go binary once a release carries it (tools.lock), else its Ruby script." \
+    "Environment: FLOW_TOOLS_DEV=1, FLOW_TOOLS_NO_DOWNLOAD=1, FLOW_TOOLS_RELEASE_URL (see the top of this script)."
+}
+
+# Where this script really is, symlinks followed (macOS has no readlink -f).
+self=$0
+case $self in
+  */*) ;;
+  *)
+    if [ -f "$self" ]; then
+      self=./$self
+    else
+      self=$(command -v "$self") || die 1 "cannot find my own path from \$0 ($0)"
+    fi
+    ;;
+esac
+while [ -L "$self" ]; do
+  link_dir=$(cd -P -- "$(dirname -- "$self")" && pwd -P) || die 1 "cannot resolve $self"
+  target=$(readlink -- "$self") || die 1 "cannot read the link $self"
+  case $target in
+    /*) self=$target ;;
+    *) self=$link_dir/$target ;;
+  esac
+done
+bin_dir=$(cd -P -- "$(dirname -- "$self")" && pwd -P) || die 1 "cannot resolve $self"
+FLOW_TOOLS_LAUNCHER=$bin_dir/$(basename -- "$self")
+export FLOW_TOOLS_LAUNCHER
+root=$(dirname -- "$bin_dir")
+
+if [ $# -eq 0 ]; then
+  usage >&2
+  exit 2
+fi
+case $1 in
+  -h | --help | help)
+    usage
+    exit 0
+    ;;
+esac
+tool=$1
+shift
+
+# The Ruby script of each tool: the one place to delete when Ruby goes.
+case $tool in
+  effort) script=skills/effort/effort.rb ;;
+  budget) script=skills/follow-through/budget.rb ;;
+  load) script=skills/follow-through/load.rb ;;
+  rigor) script=skills/lfg/rigor.rb ;;
+  snapshot) script=skills/lfg/snapshot.rb ;;
+  worktrees) script=skills/worktrees/worktrees.rb ;;
+  *)
+    printf '%s: unknown tool "%s"\n' "$me" "$tool" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
+
+run_ruby() {
+  command -v ruby >/dev/null 2>&1 ||
+    die 127 "$tool runs its Ruby script ($root/$script) until a release carries it, and there is no ruby on PATH"
+  exec ruby "$root/$script" "$@"
+}
+
+# The XDG spec says a relative XDG_CACHE_HOME is invalid and ignored.
+cache=
+case ${XDG_CACHE_HOME:-} in
+  /*) cache=$XDG_CACHE_HOME/zoolutions-claude-plugins/flow-tools ;;
+  *) [ -n "${HOME:-}" ] && cache=$HOME/.cache/zoolutions-claude-plugins/flow-tools ;;
+esac
+
+if [ "${FLOW_TOOLS_DEV:-}" = 1 ]; then
+  src=$(dirname -- "$(dirname -- "$root")")/tools
+  [ -f "$src/go.mod" ] ||
+    die 1 "FLOW_TOOLS_DEV=1 builds the tools from a checkout of the repository, and $src/go.mod does not exist (a plugin cache copy has no tools/ source)"
+  command -v go >/dev/null 2>&1 || die 1 "FLOW_TOOLS_DEV=1 needs go on PATH to build $src"
+  [ -n "$cache" ] || die 1 "FLOW_TOOLS_DEV=1 needs a cache directory: set HOME or XDG_CACHE_HOME"
+  mkdir -p "$cache/dev" 2>/dev/null || die 1 "cannot create $cache/dev"
+  build=$(mktemp -d "$cache/dev/.flow-tools.XXXXXX") || die 1 "cannot write to $cache/dev"
+  trap 'rm -rf "$build"' EXIT
+  trap 'rm -rf "$build"; exit 129' HUP
+  trap 'rm -rf "$build"; exit 130' INT
+  trap 'rm -rf "$build"; exit 143' TERM
+  if (cd "$src" && go build -o "$build/flow-tools" ./cmd/flow-tools) &&
+    mv -f "$build/flow-tools" "$cache/dev/flow-tools"; then
+    rmdir "$build"
+    trap - EXIT HUP INT TERM
+    exec "$cache/dev/flow-tools" "$tool" "$@"
+  fi
+  die 1 "go build of $src/cmd/flow-tools failed"
+fi
+
+platform=
+case $(uname -sm 2>/dev/null) in
+  "Darwin arm64") platform=darwin-arm64 ;;
+  "Darwin x86_64") platform=darwin-amd64 ;;
+  "Linux x86_64") platform=linux-amd64 ;;
+  "Linux aarch64" | "Linux arm64") platform=linux-arm64 ;;
+esac
+lock=$root/tools.lock
+if [ -z "$platform" ] || [ ! -r "$lock" ]; then
+  run_ruby "$@"
+fi
+
+info=$(awk -v want="sha256.$platform" '
+  { sub(/\r$/, "") }
+  /^[ \t]*#/ { next }
+  {
+    i = index($0, "=")
+    if (i == 0) next
+    k = substr($0, 1, i - 1)
+    v = substr($0, i + 1)
+    gsub(/^[ \t]+|[ \t]+$/, "", k)
+    gsub(/^[ \t]+|[ \t]+$/, "", v)
+  }
+  k == "version" { version = v }
+  k == "ported" { gsub(/[ \t]+/, " ", v); ported = v }
+  k == want { sha = v }
+  END { printf "%s|%s|%s", version, sha, ported }
+' "$lock" 2>/dev/null) || run_ruby "$@"
+version=${info%%|*}
+info=${info#*|}
+sha=${info%%|*}
+ported=${info#*|}
+
+case " $ported " in
+  *" $tool "*) ;;
+  *) run_ruby "$@" ;;
+esac
+if [ -z "$version" ] || [ -z "$sha" ]; then
+  run_ruby "$@"
+fi
+case $version in
+  .* | *..* | *[!0-9A-Za-z._-]*)
+    printf '%s: tools.lock: version "%s" is not a release version; running the Ruby script\n' "$me" "$version" >&2
+    run_ruby "$@"
+    ;;
+esac
+case $sha in
+  *[!0-9a-f]*) sha_ok= ;;
+  *) [ ${#sha} -eq 64 ] && sha_ok=1 || sha_ok= ;;
+esac
+if [ -z "$sha_ok" ]; then
+  printf '%s: tools.lock: sha256.%s is not 64 lowercase hex digits; running the Ruby script\n' "$me" "$platform" >&2
+  run_ruby "$@"
+fi
+
+dir=$cache/$version
+bin=$dir/flow-tools-$platform
+if [ -n "$cache" ] && [ -f "$bin" ] && [ -x "$bin" ]; then
+  exec "$bin" "$tool" "$@"
+fi
+
+url=${FLOW_TOOLS_RELEASE_URL:-https://github.com/zoolutions/claude-plugins/releases/download/tools-v$version}/flow-tools-$platform
+
+tmp=
+cleanup() {
+  [ -n "$tmp" ] && rm -f "$tmp"
+  tmp=
+}
+trap cleanup EXIT
+trap 'cleanup; exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+
+sha256_of() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1"
+  else
+    sha256sum "$1"
+  fi
+}
+
+# Downloads, verifies and installs $bin; on failure sets $reason and returns 1.
+fetch() {
+  if [ "${FLOW_TOOLS_NO_DOWNLOAD:-}" = 1 ]; then
+    reason="FLOW_TOOLS_NO_DOWNLOAD=1"
+    return 1
+  fi
+  if [ -z "$cache" ]; then
+    reason="no cache directory: neither XDG_CACHE_HOME nor HOME is set"
+    return 1
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    reason="no curl on PATH"
+    return 1
+  fi
+  if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
+    reason="neither shasum nor sha256sum is on PATH"
+    return 1
+  fi
+  if ! mkdir -p "$dir" 2>/dev/null || ! tmp=$(mktemp "$dir/.flow-tools.XXXXXX" 2>/dev/null); then
+    tmp=
+    reason="cannot write to the cache directory $dir"
+    return 1
+  fi
+  # curl 8.14 (macOS's /usr/bin/curl) exits 0 when --retry meets a 404 or a
+  # missing file: an empty download is a failed one, not a tampered one.
+  if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 -o "$tmp" "$url" || [ ! -s "$tmp" ]; then
+    cleanup
+    reason="the download of $url failed"
+    return 1
+  fi
+  sum=$(sha256_of "$tmp" 2>/dev/null) || sum=
+  sum=${sum%% *}
+  if [ -z "$sum" ]; then
+    cleanup
+    reason="could not compute the sha256 of the download"
+    return 1
+  fi
+  if [ "$sum" != "$sha" ]; then
+    cleanup
+    printf '%s: SHA-256 MISMATCH for %s\n' "$me" "$url" >&2
+    printf '%s:   tools.lock wants %s\n' "$me" "$sha" >&2
+    printf '%s:   the download is  %s\n' "$me" "$sum" >&2
+    printf '%s: the download may have been tampered with; it was deleted without running\n' "$me" >&2
+    reason="the download of $url failed its checksum"
+    return 1
+  fi
+  if ! chmod 755 "$tmp" || ! mv -f "$tmp" "$bin"; then
+    cleanup
+    reason="cannot install $bin"
+    return 1
+  fi
+  tmp=
+}
+
+if fetch; then
+  trap - EXIT HUP INT TERM
+  exec "$bin" "$tool" "$@"
+fi
+trap - EXIT HUP INT TERM
+
+if [ -f "$root/$script" ]; then
+  printf '%s: no %s binary (%s); running the Ruby script instead\n' "$me" "$tool" "$reason" >&2
+  run_ruby "$@"
+fi
+
+{
+  printf '%s: %s has no Ruby script and its binary could not be fetched: %s\n' "$me" "$tool" "$reason"
+  printf 'Allow these, then run it again:\n'
+  printf '  network: %s\n' "$hosts"
+  printf '  the URL: %s\n' "$url"
+  if [ -n "$cache" ]; then
+    printf '  writes:  %s\n' "$dir"
+    printf 'Or put the binary in the cache by hand:\n'
+    printf "  mkdir -p '%s' && curl -fL -o '%s.part' '%s'\n" "$dir" "$bin" "$url"
+    printf "  shasum -a 256 '%s.part'    # must print %s\n" "$bin" "$sha"
+    printf "  chmod 755 '%s.part' && mv '%s.part' '%s'\n" "$bin" "$bin" "$bin"
+  else
+    printf '  a cache directory: set HOME or XDG_CACHE_HOME\n'
+  fi
+} >&2
+exit 69

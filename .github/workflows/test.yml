@@ -1,0 +1,113 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - name: cross-build (windows/amd64, linux/arm64)
+        run: |
+          GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/flow-tools
+          GOOS=linux GOARCH=arm64 go build ./...
+
+  ruby:
+    name: ruby (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+      - name: git identity (the tests make repositories)
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+      - name: every test/*_test.rb, each in its own process
+        run: |
+          count=0
+          failed=
+          for file in test/*_test.rb; do
+            [ -e "$file" ] || continue
+            count=$((count + 1))
+            echo "::group::$file"
+            ruby "$file" || failed="$failed $file"
+            echo "::endgroup::"
+          done
+          echo "ran $count test files"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no test/*_test.rb matched"
+            exit 1
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::failed:$failed"
+            exit 1
+          fi
+
+  launcher:
+    name: launcher (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache: false
+      - name: shellcheck
+        if: runner.os == 'Linux'
+        run: shellcheck -s sh plugins/flow/bin/flow-tools test/launcher_test.sh
+      - name: every plugins/*/bin/* file is mode 100755
+        if: runner.os == 'Linux'
+        run: |
+          files=$(git ls-files -s 'plugins/*/bin/*')
+          if [ -z "$files" ]; then
+            echo "::error::no file matches plugins/*/bin/*"
+            exit 1
+          fi
+          bad=$(printf '%s\n' "$files" | awk '$1 != "100755"')
+          if [ -n "$bad" ]; then
+            echo "::error::not mode 100755:"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+      # ubuntu's sh is dash; macOS's is bash 3.2 in POSIX mode.
+      - name: launcher tests
+        run: sh test/launcher_test.sh
