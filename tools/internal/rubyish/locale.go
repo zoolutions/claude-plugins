@@ -38,6 +38,7 @@ func UTF8Locale(c Libc) bool {
 	}
 	lang, codeset, dotted := strings.Cut(name, ".")
 	if darwin {
+		codeset, _, _ = strings.Cut(codeset, "@")
 		return c.Exists("/usr/share/locale/"+name+"/LC_CTYPE") && (codeset == "" || strings.EqualFold(codeset, "UTF-8"))
 	}
 	codeset, modifier, _ := strings.Cut(codeset, "@")

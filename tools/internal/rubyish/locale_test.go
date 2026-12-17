@@ -12,7 +12,7 @@ func TestUTF8Locale(t *testing.T) {
 	// only C.utf8 installed) and what glibc loads with en_US.utf8 in its
 	// locale archive, as on an Ubuntu runner.
 	files := map[string]bool{}
-	for _, name := range []string{"en_US.UTF-8", "en_US.utf-8", "C.UTF-8", "UTF-8", "en_US", "fr_FR", "sv_SE.ISO8859-1"} {
+	for _, name := range []string{"en_US.UTF-8", "en_US.utf-8", "C.UTF-8", "UTF-8", "en_US", "fr_FR", "sv_SE.ISO8859-1", "sr_RS.UTF-8@latin"} {
 		files["/usr/share/locale/"+name+"/LC_CTYPE"] = true
 	}
 	files["/usr/lib/locale/C.utf8/LC_CTYPE"] = true
@@ -40,6 +40,7 @@ func TestUTF8Locale(t *testing.T) {
 		{"LC_ALL=POSIX", false, false, false},
 		{"LC_ALL=zz", false, false, false},
 		{"LC_ALL=en_US.UTF-8@x", false, false, false},
+		{"LC_ALL=sr_RS.UTF-8@latin", true, false, false}, // macOS ships it
 		{"LC_ALL=../en_US.UTF-8", false, false, false},
 		{"", false, false, false},
 	} {

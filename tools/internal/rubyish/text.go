@@ -66,25 +66,39 @@ const StripChars = "\x00\t\n\v\f\r "
 // Strip is String#strip.
 func Strip(s string) string { return strings.Trim(s, StripChars) }
 
-// Split is String#split(regexp) without a limit: trailing empty fields are
-// dropped and an empty string gives no fields. The patterns used here never
-// match the empty string.
+// Split is String#split(regexp) without a limit: each match's captures
+// that matched join the fields, trailing empty fields are dropped and an
+// empty string gives no fields. The patterns used here never match the
+// empty string.
 func Split(re *regexp.Regexp, s string) []string {
 	if s == "" {
 		return nil
 	}
 	var parts []string
 	beg := 0
-	for _, m := range re.FindAllStringIndex(s, -1) {
+	for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
 		parts = append(parts, s[beg:m[0]])
+		for i := 2; i < len(m); i += 2 {
+			if m[i] >= 0 {
+				parts = append(parts, s[m[i]:m[i+1]])
+			}
+		}
 		beg = m[1]
 	}
 	parts = append(parts, s[beg:])
 	return dropTrailingEmpty(parts)
 }
 
-// SplitString is String#split(string) without a limit.
+// SplitString is String#split(string) without a limit; a single space
+// splits as awk does, on runs of ASCII whitespace.
 func SplitString(s, sep string) []string {
+	if sep == " " {
+		fields := strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune("\t\n\v\f\r ", r) })
+		if len(fields) == 0 {
+			return nil
+		}
+		return fields
+	}
 	if s == "" {
 		return nil
 	}

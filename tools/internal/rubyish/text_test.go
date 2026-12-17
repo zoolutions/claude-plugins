@@ -61,6 +61,45 @@ func TestSplitString(t *testing.T) {
 	}
 }
 
+// A single space splits as awk does: on runs of ASCII whitespace, leading
+// whitespace ignored (Ruby's answers).
+func TestSplitStringOnASpace(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []string
+	}{
+		{" a  b\tc\n ", []string{"a", "b", "c"}},
+		{"a\u00a0b\u3000c", []string{"a\u00a0b\u3000c"}},
+		{"a\x00b c", []string{"a\x00b", "c"}},
+		{"a\vb\fc", []string{"a", "b", "c"}},
+		{"  ", nil},
+		{"a  b ", []string{"a", "b"}},
+	} {
+		if got := SplitString(tc.in, " "); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("SplitString(%q, \" \") = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Captures join the fields, those that matched only (Ruby's answers).
+func TestSplitKeepsCaptures(t *testing.T) {
+	for _, tc := range []struct {
+		re, in string
+		want   []string
+	}{
+		{`(\d)`, "a1b2c", []string{"a", "1", "b", "2", "c"}},
+		{`(\d)|(x)`, "a1bxc", []string{"a", "1", "b", "x", "c"}},
+		{`(\d)(\d)?`, "a12b", []string{"a", "1", "2", "b"}},
+		{`(\d)`, "a1b2", []string{"a", "1", "b", "2"}},
+		{`(\d)`, "1a", []string{"", "1", "a"}},
+		{`(\d)`, "", nil},
+	} {
+		if got := Split(regexp.MustCompile(tc.re), tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Split(/%s/, %q) = %q, want %q", tc.re, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSplit(t *testing.T) {
 	re := regexp.MustCompile(`(?mi)^##` + Ws + `+Estimate` + Ws + `*$`)
 	for _, tc := range []struct {

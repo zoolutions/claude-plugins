@@ -342,7 +342,7 @@ var localeTokens = [][]string{
 
 var locales = [][]string{
 	{"LC_ALL=en_US.UTF-8"}, {"LC_ALL=C.UTF-8"}, {"LC_ALL=C"}, {"LC_ALL=POSIX"}, {"LC_ALL=en_US.utf8"}, {"LC_ALL=UTF-8"},
-	{"LC_ALL=", "LC_CTYPE=", "LANG=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=en_US.UTF-8", "LANG=C"}, {"LC_ALL=xx_YY.UTF-8"},
+	{"LC_ALL=", "LC_CTYPE=", "LANG=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=en_US.UTF-8", "LANG=C"}, {"LC_ALL=xx_YY.UTF-8"}, {"LC_ALL=sr_RS.UTF-8@latin"},
 }
 
 // zones and zoneless stamps: a clock that runs twice or skips, local mean
