@@ -57,10 +57,10 @@ class StackedBaseTest < Minitest::Test
   def test_lfg_phase_6_5_measures_against_the_review_base
     lfg = skill("lfg")
 
-    assert_includes lfg, "rigor.rb --base <review base> --summary --labels"
-    assert_includes lfg, "snapshot.rb check --base <review base> --tier"
+    assert_includes lfg, "flow-tools rigor --base <review base> --summary --labels"
+    assert_includes lfg, "flow-tools snapshot check --base <review base> --tier"
     assert_match(/the base branch \(the review\s+base without `origin\/`\)/, lfg)
-    refute_match(/(rigor|snapshot)\.rb[^`\n]*--base origin\/main/, lfg)
+    refute_match(/flow-tools (rigor|snapshot)[^`\n]*--base origin\/main/, lfg)
   end
 
   def test_lfg_opens_a_stacked_pr_on_its_parent_branch
@@ -85,9 +85,9 @@ class StackedBaseTest < Minitest::Test
 
     assert_includes finish, "git fetch origin <base> --quiet && git merge origin/<base>"
     assert_includes finish, "git merge-tree --write-tree --name-only origin/<base> FETCH_HEAD"
-    assert_includes finish, "rigor.rb --base origin/<base> --summary --labels"
+    assert_includes finish, "flow-tools rigor --base origin/<base> --summary --labels"
     assert_includes finish, "`git diff origin/<base>...HEAD`"
-    assert_includes finish, "snapshot.rb check --base origin/<base> --tier"
+    assert_includes finish, "flow-tools snapshot check --base origin/<base> --tier"
     refute_includes finish, "--base origin/main"
     refute_includes finish, "git merge origin/main"
   end
