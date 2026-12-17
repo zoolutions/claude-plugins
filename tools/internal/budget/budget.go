@@ -14,16 +14,19 @@
 //     "version unknown") on stdout and exits 0. Go has no Ruby constants and
 //     always says "no version found in package NAME" on stderr, exit 1, as
 //     Ruby does for any other NAME.
-//   - A zoneless stamp under a POSIX TZ string without rules ("XYZ5ABC",
-//     or "EST5EDT" where tzdata-legacy is not installed): the C library
-//     borrows the rules of its posixrules file, glibc and macOS each in
-//     their own way; the port applies the US rule (M3.2.0,M11.1.0) from 1970.
-//   - A zoneless stamp under a POSIX TZ offset of 25 hours or more, on
-//     macOS: Ruby's own guesses before 1902 and around the epoch go astray
-//     (and at 167 hours Ruby does not start); the port keeps the offset.
-//   - A zoneless stamp under a POSIX TZ string whose DST name glibc rejects
-//     ("ABC1A,M3.2.0,M11.1.0"): glibc is UTC but for the epoch's own
-//     second, where it applies the standard offset; the port is UTC.
+//   - A zoneless stamp under a malformed or degenerate POSIX TZ string. The
+//     port reads well-formed strings as each C library does (see
+//     rubyish.LocalZone); beyond them glibc and macOS each have their own
+//     grammar and quirks, which it does not chase. For example: a string
+//     without rules ("XYZ5ABC", or "EST5EDT" without tzdata-legacy), where
+//     the C library borrows its posixrules file and the port applies the
+//     US rule; half a rule or a trailing comma ("EST5EDT,M3.2.0"); rules
+//     without a DST name ("EST5,M3.2.0,M11.1.0"); DST all year or both
+//     changes on one date, before 1970-01-02; an offset of more than 24
+//     hours, where Ruby's own guesses go astray before 1902 (and at 167
+//     hours macOS's Ruby does not start); and a string glibc rejects
+//     ("ABC1:", "ABC1A,M3.2.0,M11.1.0"), which glibc still reads near the
+//     epoch.
 package budget
 
 import (
