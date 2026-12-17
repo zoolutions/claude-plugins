@@ -3,8 +3,11 @@
 // calls, with tests that pin Ruby's answers, so no helper exists that no tool
 // uses.
 //
-// budget brought: OptionParser (Parse, Integer), the json gem 3.3's strict
-// JSON.parse (ParseJSON), String#scrub, #strip and #split (Scrub, Strip,
-// Split, SplitString), and Ruby's regexp classes where Go's differ (Ws for
-// \s, Space for [[:space:]], AsciiWords for a Unicode-aware \b).
+// budget brought: OptionParser (Parse, Integer, with its completion and
+// built-ins), the json gem 3.3's strict JSON.parse (ParseJSON), String#scrub,
+// #strip, #split and #downcase (Scrub, Strip, Split, SplitString, Downcase),
+// format("%.1f") as Ruby rounds it (FormatFixed), Ruby's regexp classes where
+// Go's differ (Ws for \s, Space for [[:space:]], IsWord and AsciiWords for a
+// Unicode-aware \b), the locale that decides ARGV's encoding (UTF8Locale),
+// and Time.local with TZ as the C library reads it (LocalZone, Zone.Unix).
 package rubyish

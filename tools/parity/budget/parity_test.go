@@ -64,27 +64,30 @@ var (
 	script      = filepath.Join(repoRoot, "plugins/flow/skills/follow-through/budget.rb")
 )
 
-func run(t *testing.T, argv []string, c parityCase, work string) outcome {
+// run runs one side of a case. It returns an error rather than failing the
+// test: it runs on a worker goroutine, where t.Fatal would leave the queue
+// without a reader.
+func run(argv []string, c parityCase, work string) (outcome, error) {
 	dir, err := os.MkdirTemp(work, "case")
 	if err != nil {
-		t.Fatal(err)
+		return outcome{}, err
 	}
 	for name, content := range c.files {
 		if err := os.WriteFile(filepath.Join(dir, name), content, 0o644); err != nil {
-			t.Fatal(err)
+			return outcome{}, err
 		}
 	}
 	for _, name := range c.locked {
 		if err := os.Chmod(filepath.Join(dir, name), 0); err != nil {
-			t.Fatal(err)
+			return outcome{}, err
 		}
 	}
 	bin := filepath.Join(dir, "_bin")
 	if err := os.Mkdir(bin, 0o755); err != nil {
-		t.Fatal(err)
+		return outcome{}, err
 	}
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(ghStub), 0o755); err != nil {
-		t.Fatal(err)
+		return outcome{}, err
 	}
 	ghLog := filepath.Join(dir, "gh.log")
 	path := bin + string(os.PathListSeparator) + os.Getenv("PATH")
@@ -96,7 +99,7 @@ func run(t *testing.T, argv []string, c parityCase, work string) outcome {
 	if c.ghOut != nil {
 		out := filepath.Join(dir, "gh.out")
 		if err := os.WriteFile(out, c.ghOut, 0o644); err != nil {
-			t.Fatal(err)
+			return outcome{}, err
 		}
 		env = append(env, "GH_OUT_FILE="+out)
 	}
@@ -111,10 +114,24 @@ func run(t *testing.T, argv []string, c parityCase, work string) outcome {
 	if exit, ok := err.(*exec.ExitError); ok {
 		code = exit.ExitCode()
 	} else if err != nil {
-		t.Fatalf("%s: %v", c.name, err)
+		return outcome{}, fmt.Errorf("%s: %w", c.name, err)
 	}
 	logged, _ := os.ReadFile(ghLog)
-	return outcome{stdout.String(), stderr.String(), code, string(logged)}
+	return outcome{stdout.String(), stderr.String(), code, string(logged)}, nil
+}
+
+// both runs a case through Ruby and the port, once more on a mismatch in
+// case a rounding bucket flipped between the runs.
+func both(rubyArgv, goArgv []string, c parityCase, work string) (r, g outcome, err error) {
+	for range 2 {
+		if r, err = run(rubyArgv, c, work); err != nil {
+			return
+		}
+		if g, err = run(goArgv, c, work); err != nil || r.same(g) {
+			return
+		}
+	}
+	return
 }
 
 func buildFlowTools(t *testing.T, dir string) string {
@@ -156,6 +173,9 @@ func TestParity(t *testing.T) {
 	var (
 		mu         sync.Mutex
 		mismatches []mismatch
+		failures   []error
+		lines      int // cases where Ruby printed a budget line
+		usage      int // and where it exited 2
 		wg         sync.WaitGroup
 		queue      = make(chan parityCase)
 	)
@@ -164,15 +184,21 @@ func TestParity(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for c := range queue {
-				r, g := run(t, rubyArgv, c, work), run(t, goArgv, c, work)
-				if !r.same(g) { // a rounding bucket may have flipped between the runs
-					r, g = run(t, rubyArgv, c, work), run(t, goArgv, c, work)
-				}
-				if !r.same(g) {
-					mu.Lock()
+				r, g, err := both(rubyArgv, goArgv, c, work)
+				mu.Lock()
+				switch {
+				case err != nil:
+					failures = append(failures, err)
+				case !r.same(g):
 					mismatches = append(mismatches, mismatch{c, r, g})
-					mu.Unlock()
 				}
+				if strings.HasPrefix(r.stdout, "Budget: ") {
+					lines++
+				}
+				if r.code == 2 {
+					usage++
+				}
+				mu.Unlock()
 			}
 		}()
 	}
@@ -182,13 +208,21 @@ func TestParity(t *testing.T) {
 	close(queue)
 	wg.Wait()
 
-	fmt.Printf("%s\ncases: %d mismatches: %d\n", versions, len(cases), len(mismatches))
+	for _, err := range failures {
+		t.Error(err)
+	}
+	fmt.Printf("%s\ncases: %d mismatches: %d (budget lines: %d, usage errors: %d)\n", versions, len(cases), len(mismatches), lines, usage)
 	for _, m := range mismatches {
 		t.Errorf("%s %q\n  ruby: %q %q %d gh=%q\n  go:   %q %q %d gh=%q", m.c.name, m.c.args,
 			m.ruby.stdout, m.ruby.stderr, m.ruby.code, m.ruby.gh, m.port.stdout, m.port.stderr, m.port.code, m.port.gh)
 	}
 	if len(cases) < 3000 {
 		t.Errorf("only %d cases", len(cases))
+	}
+	// A positive control: a harness that ran nothing, or a script that
+	// printed nothing, would match everywhere.
+	if lines < 2500 || usage < 400 {
+		t.Errorf("only %d budget lines and %d usage errors from Ruby", lines, usage)
 	}
 }
 
@@ -197,7 +231,9 @@ func TestParity(t *testing.T) {
 func iso(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05Z") }
 
 // ago is a stamp secs seconds before now, whole seconds.
-func ago(secs int) string { return iso(time.Now().Truncate(time.Second).Add(-time.Duration(secs) * time.Second)) }
+func ago(secs int) string {
+	return iso(time.Now().Truncate(time.Second).Add(-time.Duration(secs) * time.Second))
+}
 
 func notesText(started *string, rows *string, extra string) string {
 	var sb strings.Builder
@@ -240,7 +276,8 @@ var cells = []string{
 	"–2 h", "2–", "2 to", "to 2", "2 to 4", "10 to 20 min", "10 to 2 h", "2 h to 1 h", "7 min–1 h", "1 hr 30 min",
 	"99999999999999999999999 h", strings.Repeat("9", 400) + " h", "1 h 𝒳", "1 h\v", "~~3 h", "3 h~", "2 - 4 h", "2 -4 h",
 	"2- 4 h", "2--4 h", "2–4h", "2 —4 h", "XS", "M", "S–L", "2 h½", "2 h²", "2 hª", "2 h·", "2 hourſ", "45 minſ", "2 \u212Ah",
-	"45 MIN", "45 Min–1.5 H", "1.05 h", "1.15 h",
+	"45 MIN", "45 Min–1.5 H", "1.05 h", "1.15 h", "90 minſ–2 h", "90 MINſ–2 h", "90 minß–2 h", "90 min\ufb06", "2 Hourſ to 3",
+	"2 hrſ min", "45 min hrſ",
 }
 
 var labels = []string{
@@ -288,7 +325,43 @@ var tokens = []string{
 	"--Notes", "--val", "--va", "--v", "--ver", "--vers", "--rev", "--re", "--r", "--no", "--n", "--e", "--es", "--is", "--i",
 	"--he", "--h", "--help=1", "--version=2", "--bogus", "--bogus=1", "--=", "--=5", "---", "--no-notes", "-n=n.md", "-nn.md",
 	"-n=", "-vx", "-v3", "-v=3", "-h3", "-V", "-H", "-5", "-é", "--é", "-notes", "-validator", "a/b", "extra", "--notes=n.md=x",
-	"--validator=0x10", "--validator=-2", "-2",
+	"--validator=0x10", "--validator=-2", "-2", "-h=", "-h=x", "-hx", "-h-", "-*", "--*", "--*-c", "--*-zsh",
+	"--*-completion-bash=--v", "--*-completion-bash=--", "--*-completion-bash=-", "--*-completion-bash",
+	"--*-completion-bash=--r", "--*-completion-bash=--V", "--*-completion-zsh", "--*-completion-zsh=x",
+	"--*_completion_bash=--v", "--*-c-b=--no", "--version=ruby", "--n-x", "--val_", "--va-l", "--ISS", "--i\u017f",
+	"--i\u00df", "--e\ufb06", "--\u017f", "--\xff", "\xff", "--notes=\xff",
+}
+
+// localeTokens run under each locale: Ruby's ARGV is UTF-8 or US-ASCII by
+// it, which decides case folding and whether bytes that are not UTF-8 raise.
+var localeTokens = [][]string{
+	{"\xff"}, {"--\xff"}, {"--notes=\xff"}, {"-n\xff"}, {"--notes", "\xff"}, {"--validator", "\xff"}, {"--repo", "a\xff"},
+	{"--", "\xff"}, {"--bogus", "\xff"}, {"--help", "\xff"}, {"--i\u017f", "1"}, {"--i\u00df", "1"}, {"--e\ufb06", "e.md"},
+	{"--*-completion-bash=--i\u017f"}, {"--*-completion-bash=--\xff"}, {"--v\u00e9", "1"}, {"-\u00e9"}, {"\u00e9"},
+}
+
+var locales = [][]string{
+	{"LC_ALL=en_US.UTF-8"}, {"LC_ALL=C.UTF-8"}, {"LC_ALL=C"}, {"LC_ALL=POSIX"}, {"LC_ALL=en_US.utf8"}, {"LC_ALL=UTF-8"},
+	{"LC_ALL=", "LC_CTYPE=", "LANG=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=en_US.UTF-8", "LANG=C"}, {"LC_ALL=xx_YY.UTF-8"},
+}
+
+// zones and zoneless stamps: a clock that runs twice or skips, local mean
+// time, POSIX TZ strings, a TZ the C library cannot read. Not a POSIX
+// string without rules (EST5EDT where tzdata-legacy is not installed): the
+// C library borrows posixrules' rules for it, each its own way (budget's
+// package comment).
+var zones = []string{
+	"America/New_York", "Australia/Sydney", "Australia/Lord_Howe", "Europe/Moscow", "America/St_Johns", "Asia/Tokyo",
+	"Europe/Stockholm", "NZ-CHAT", "JST-9", "UTC-3", "<+03>-3", "<-0330>3:30", "EST5EDT,M3.2.0,M11.1.0",
+	"CET-1CEST,M3.5.0,M10.5.0/3", ":JST-9", ":America/New_York", "garbage", "",
+}
+
+var zonelessStamps = []string{
+	"2025-11-02T01:30:00", "2025-11-02T00:59:59", "2025-11-02T02:00:00", "2025-03-09T02:30:00", "2025-03-09T01:59:59",
+	"2025-04-06T02:30:00", "2025-10-05T02:30:00", "2025-04-06T01:45:00", "2025-10-05T02:15:00", "2014-10-26T01:30:00",
+	"2011-03-27T02:30:00", "2025-03-30T02:30:00", "2025-10-26T02:30:00", "1883-01-01T00:00:00", "1800-01-01T00:00:00",
+	"1901-12-13T00:00:00", "1901-12-14T12:00:00", "1916-05-14T23:30:00", "1960-07-01T12:00:00", "1969-12-31T23:59:59",
+	"1970-01-01T00:00:00", "2000-04-02T02:30:00", "2000-03-20T12:00:00", "0001-01-01T00:00:00", " 2020-01-01T00:00:00Z\t",
 }
 
 func allCases() []parityCase {
@@ -344,6 +417,11 @@ func allCases() []parityCase {
 		"split by a newline":        notesText(s(ago(5040)), nil, "\n##\nEstimate\n| Active time | 1–2 h |\n"),
 		"ESTIMATE":                  notesText(s(ago(5040)), nil, "\n## ESTIMATE\n| Active time | 1–2 h |\n"),
 		"tab":                       notesText(s(ago(5040)), nil, "\n##\tEstimate\t\n| Active time | 1–2 h |\n"),
+		"a long s":                  notesText(s(ago(5040)), nil, "\n## Eſtimate\n| Active time | 1–2 h |\n"),
+		"the st ligature":           notesText(s(ago(5040)), nil, "\n## E\ufb06imate\n| Active time | 1–2 h |\n"),
+		"the long-s-t ligature":     notesText(s(ago(5040)), nil, "\n## E\ufb05IMATE\n| Active time | 1–2 h |\n"),
+		"a dotless i":               notesText(s(ago(5040)), nil, "\n## Est\u0131mate\n| Active time | 1–2 h |\n"),
+		"a Kelvin sign":             notesText(s(ago(5040)), nil, "\n## Estimat\u212a\n| Active time | 1–2 h |\n"),
 	}
 	for name, text := range headings {
 		add(parityCase{name: "heading " + name, files: notesFile(text), args: []string{"--review", "1"}})
@@ -380,6 +458,12 @@ func allCases() []parityCase {
 	for _, high := range []string{"1.4 h", "1.3 h", "1.5 h", "84 min", "83 min", "85 min"} {
 		add(parityCase{name: "over " + high, files: notesFile(notesText(s(ago(5040)), s("| Active time | 1–"+high+" |"), ""))})
 	}
+	for _, zone := range zones {
+		for _, stamp := range zonelessStamps {
+			add(parityCase{name: "zoneless " + stamp + " TZ=" + zone, env: []string{"TZ=" + zone},
+				files: notesFile(notesText(s(stamp), s("| Active time | 2–4 h |"), ""))})
+		}
+	}
 	for _, locale := range []string{"C", "POSIX"} {
 		add(parityCase{name: "locale " + locale, env: []string{"LC_ALL=" + locale, "LANG=" + locale},
 			files: notesFile(notesText(s(ago(5040)), s("| Active time | 2–4 h |"), "\n## Problems\n- wait: CI — waited\n"))})
@@ -391,6 +475,11 @@ func allCases() []parityCase {
 		"e.md": []byte("## Estimate\n| Active time | 8–9 h |\n"), "empty.md": nil}
 	for _, tok := range tokens {
 		add(parityCase{name: "argv1", files: base, args: []string{tok}, ghExit: 1})
+	}
+	for _, args := range localeTokens {
+		for _, env := range locales {
+			add(parityCase{name: "locale " + strings.Join(env, " "), files: base, args: args, env: env, ghExit: 1})
+		}
 	}
 	var pairs [][]string
 	for _, a := range tokens {
@@ -455,8 +544,8 @@ func allCases() []parityCase {
 		"truncated": `{"body": "x"`, "duplicate keys": `{"body": "a", "body": "## Estimate\n| Active time | 1–2 h |\n", "comments": []}`,
 		"trailing comma": `{"body": "x",}`, "a comment": `{"body": "x" /* c */}`, "NaN": `{"body": NaN}`,
 		"a BOM": "\uFEFF" + string(ghJSON(body)), "CRLF": strings.ReplaceAll(string(ghJSON(body)), ",", ",\r\n"),
-		"trailing text": string(ghJSON("x")) + " extra",
-		"escapes":       `{"body": "## Estimate\n\n| Active time | 1\u20132 h \ud83c\udf89 |\n", "comments": []}`,
+		"trailing text":    string(ghJSON("x")) + " extra",
+		"escapes":          `{"body": "## Estimate\n\n| Active time | 1\u20132 h \ud83c\udf89 |\n", "comments": []}`,
 		"a lone surrogate": `{"body": "## Estimate\n| Active time | 1 h \ud800 |\n", "comments": []}`,
 		"deep":             strings.Repeat("[", 150) + strings.Repeat("]", 150),
 		"deep comments":    `{"body": "x", "comments": ` + strings.Repeat("[", 101) + strings.Repeat("]", 101) + "}",

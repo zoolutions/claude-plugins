@@ -3,10 +3,21 @@
 //
 //	Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2
 //
-// stdout and the exit code match the script on every input the parity job
-// (tools/parity/budget) tries. stderr may differ in wording: Ruby's
-// DidYouMean hint after an invalid option ("Did you mean?  notes") is not
-// reproduced, and a warned error names Go's error, not Ruby's class.
+// stdout, the exit code and gh's arguments match the script on every input
+// the parity job (tools/parity/budget) tries. Where they cannot:
+//
+//   - stderr wording: Ruby's DidYouMean hint after an invalid option ("Did
+//     you mean?  notes") is not reproduced, and a warned error names Go's
+//     error, not Ruby's class.
+//   - --version=NAME, where NAME is a constant the Ruby process has loaded
+//     (JSON, Time, Kernel, …): Ruby prints "budget.rb: NAME version V" (or
+//     "version unknown") on stdout and exits 0. Go has no Ruby constants and
+//     always says "no version found in package NAME" on stderr, exit 1, as
+//     Ruby does for any other NAME.
+//   - A zoneless stamp under a POSIX TZ string without rules ("XYZ5ABC",
+//     or "EST5EDT" where tzdata-legacy is not installed): the C library
+//     borrows the rules of its posixrules file, glibc and macOS each in
+//     their own way; the port applies the US rule (M3.2.0,M11.1.0) from 1970.
 package budget
 
 import (

@@ -84,7 +84,12 @@ func notes(started, estimate string) string {
 	return text
 }
 
-func ago(d time.Duration) string { return time.Now().UTC().Add(-d).Format(time.RFC3339) }
+// ago is a stamp d before now. It builds flow-tools first, so the build's
+// time is not counted against the minutes a test expects.
+func ago(t *testing.T, d time.Duration) string {
+	flowTools(t)
+	return time.Now().UTC().Add(-d).Format(time.RFC3339)
+}
 
 func write(t *testing.T, dir, name, text string) {
 	t.Helper()
@@ -97,7 +102,7 @@ const plan = "## Estimate\n\n| | Estimate |\n|---|---|\n| Active time | 1–2 h 
 
 func TestCLIReadsTheNotesFile(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "implementation-notes.md", notes(ago(90*time.Minute), full))
+	write(t, dir, "implementation-notes.md", notes(ago(t, 90*time.Minute), full))
 	out, errOut, code := runBudget(t, dir, nil, "--validator", "1")
 	if code != 0 || out != "Budget: 1.5 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2\n" {
 		t.Errorf("got (%q, %q, %d)", out, errOut, code)
@@ -106,7 +111,7 @@ func TestCLIReadsTheNotesFile(t *testing.T) {
 
 func TestCLIEstimateFileIsTheFallback(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "implementation-notes.md", notes(ago(10*time.Minute), ""))
+	write(t, dir, "implementation-notes.md", notes(ago(t, 10*time.Minute), ""))
 	write(t, dir, "plan.md", plan)
 	out, errOut, code := runBudget(t, dir, nil, "--estimate", "plan.md")
 	if code != 0 || out != "Budget: 10 min of 1–2 h\n" {
@@ -119,12 +124,12 @@ func TestCLIEstimateFileIsTheFallback(t *testing.T) {
 func TestCLIUnderACLocale(t *testing.T) {
 	dir := t.TempDir()
 	cLocale := []string{"LC_ALL=C", "LANG=C", "LC_CTYPE=C"}
-	write(t, dir, "implementation-notes.md", notes(ago(90*time.Minute), full)+"\n## Problems\n- wait: CI — waited\n")
+	write(t, dir, "implementation-notes.md", notes(ago(t, 90*time.Minute), full)+"\n## Problems\n- wait: CI — waited\n")
 	out, errOut, code := runBudget(t, dir, cLocale, "--validator", "1")
 	if code != 0 || out != "Budget: 1.5 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2\n" {
 		t.Errorf("notes: got (%q, %q, %d)", out, errOut, code)
 	}
-	write(t, dir, "implementation-notes.md", notes(ago(90*time.Minute), ""))
+	write(t, dir, "implementation-notes.md", notes(ago(t, 90*time.Minute), ""))
 	write(t, dir, "plan.md", plan)
 	out, errOut, code = runBudget(t, dir, cLocale, "--estimate", "plan.md")
 	if code != 0 || out != "Budget: 1.5 h of 1–2 h\n" {
@@ -150,7 +155,7 @@ func TestCLIUnreadableNotesWarnAndExitZero(t *testing.T) {
 		t.Skip("needs a file mode that denies reading")
 	}
 	dir := t.TempDir()
-	write(t, dir, "implementation-notes.md", notes(ago(time.Hour), full))
+	write(t, dir, "implementation-notes.md", notes(ago(t, time.Hour), full))
 	if err := os.Chmod(filepath.Join(dir, "implementation-notes.md"), 0); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +180,7 @@ func TestCLIAsksGhForTheIssue(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, dir, "implementation-notes.md", notes(ago(90*time.Minute)+" (#47)", ""))
+	write(t, dir, "implementation-notes.md", notes(ago(t, 90*time.Minute)+" (#47)", ""))
 	out, errOut, code := runBudget(t, dir, []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")},
 		"--issue", "47", "--repo", "acme/w")
 	if code != 0 || out != "Budget: 1.5 h of 1–2 h\n" {

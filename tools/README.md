@@ -45,12 +45,17 @@ a change under `tools/` also runs the release build for all nine binaries
 ## Parity
 
 A port matches its Ruby script's stdout and exit code, and the arguments it gives `gh`, on every
-input its parity test tries; stderr wording may differ, and the tool's package comment names how.
+input its parity test tries. Where it cannot, the tool's package comment names how it differs.
 The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json -v 3.3.0`):
 
 ```bash
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 20m)
 ```
 
-It prints `cases: N mismatches: 0`. Ported: `budget` (stderr: no `Did you mean?` hint after an
-invalid option, and a warned error names Go's error, not Ruby's class).
+It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script in three places:
+- stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
+  error rather than Ruby's class.
+- `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that
+  constant's version on stdout and exits 0; the port reports `no version found` and exits 1.
+- A zoneless start stamp under a POSIX TZ string without rules (`XYZ5ABC`): the port applies the
+  US rule, while the C library borrows the rules of its `posixrules` file.

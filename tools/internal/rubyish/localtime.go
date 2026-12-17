@@ -21,7 +21,9 @@ type Zone struct {
 // empty is UTC, else a file under /usr/share/zoneinfo (or glibc's $TZDIR;
 // a leading ":" dropped; an absolute path as it is) or, failing that, a
 // POSIX TZ string such as "JST-9" or "CET-1CEST,M3.5.0,M10.5.0/3"
-// (on macOS only without the ":"). Anything else is UTC.
+// (on macOS only without the ":"). Anything else is UTC. A POSIX string
+// without rules gets Go's default, the US rule, where the C library would
+// borrow the rules of its posixrules file.
 func LocalZone(c Libc) Zone {
 	apple := c.Platform == "darwin"
 	tz, set := c.Getenv("TZ")
