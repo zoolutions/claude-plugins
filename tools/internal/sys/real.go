@@ -41,14 +41,16 @@ func (Real) Run(opts RunOpts) RunResult {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	// Killed by the timeout, known here rather than from the exit status:
-	// on Windows a killed process exits 1.
+	// Killed by the timeout, known here rather than from the exit status
+	// alone: on Windows a killed process exits 1. A kill that finds the
+	// process already gone is no timeout.
 	killed := false
 	if opts.Timeout > 0 {
 		cmd.WaitDelay = waitDelay
 		cmd.Cancel = func() error {
-			killed = true
-			return cmd.Process.Kill()
+			err := cmd.Process.Kill()
+			killed = err == nil
+			return err
 		}
 	}
 
@@ -65,7 +67,9 @@ func (Real) Run(opts RunOpts) RunResult {
 	result.Stdout = stdout.Bytes()
 	result.Stderr = stderr.Bytes()
 	result.ExitCode = cmd.ProcessState.ExitCode()
-	if killed {
+	// On unix a command that exited by itself just before the kill landed
+	// reports its own exit status; Windows cannot tell the two apart.
+	if killed && (runtime.GOOS == "windows" || !cmd.ProcessState.Exited()) {
 		result.TimedOut = true
 		result.ExitCode = -1
 		result.Err = nil
