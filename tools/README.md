@@ -49,7 +49,7 @@ input its parity test tries. Where it cannot, the tool's package comment names h
 The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json -v 3.3.0`):
 
 ```bash
-(cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 20m)
+(cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
 ```
 
 It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script in three places:
