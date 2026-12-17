@@ -354,6 +354,10 @@ var zones = []string{
 	"America/New_York", "Australia/Sydney", "Australia/Lord_Howe", "Europe/Moscow", "America/St_Johns", "Asia/Tokyo",
 	"Europe/Stockholm", "NZ-CHAT", "JST-9", "UTC-3", "<+03>-3", "<-0330>3:30", "EST5EDT,M3.2.0,M11.1.0",
 	"CET-1CEST,M3.5.0,M10.5.0/3", ":JST-9", ":America/New_York", "garbage", "",
+	// Rules whose January is summer, a negative DST, a signed rule time
+	// (no zone on macOS), a week-long one, and names under three letters.
+	"AEST-10AEDT,M10.1.0,M4.1.0/3", "IST-1GMT0,M10.5.0,M3.5.0/1", "<-03>3<-02>,M3.5.0/-2,M10.5.0/-1",
+	"XYZ-3XYZ,M3.5.0/168,M10.5.0", "A1", "<A>1", "ABC1A,M3.2.0,M11.1.0",
 }
 
 var zonelessStamps = []string{
@@ -361,7 +365,7 @@ var zonelessStamps = []string{
 	"2025-04-06T02:30:00", "2025-10-05T02:30:00", "2025-04-06T01:45:00", "2025-10-05T02:15:00", "2014-10-26T01:30:00",
 	"2011-03-27T02:30:00", "2025-03-30T02:30:00", "2025-10-26T02:30:00", "1883-01-01T00:00:00", "1800-01-01T00:00:00",
 	"1901-12-13T00:00:00", "1901-12-14T12:00:00", "1916-05-14T23:30:00", "1960-07-01T12:00:00", "1969-12-31T23:59:59",
-	"1970-01-01T00:00:00", "2000-04-02T02:30:00", "2000-03-20T12:00:00", "0001-01-01T00:00:00", " 2020-01-01T00:00:00Z\t",
+	"1970-01-01T00:00:00", "1970-03-24T23:05:14", "2000-04-02T02:30:00", "2000-03-20T12:00:00", "0001-01-01T00:00:00", " 2020-01-01T00:00:00Z\t",
 }
 
 func allCases() []parityCase {

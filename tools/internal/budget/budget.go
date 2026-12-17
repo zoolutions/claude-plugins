@@ -18,6 +18,9 @@
 //     or "EST5EDT" where tzdata-legacy is not installed): the C library
 //     borrows the rules of its posixrules file, glibc and macOS each in
 //     their own way; the port applies the US rule (M3.2.0,M11.1.0) from 1970.
+//   - A zoneless stamp under a POSIX TZ offset of 25 hours or more, on
+//     macOS: Ruby's own guesses before 1902 and around the epoch go astray
+//     (and at 167 hours Ruby does not start); the port keeps the offset.
 package budget
 
 import (

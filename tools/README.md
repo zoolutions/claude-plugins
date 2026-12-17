@@ -52,10 +52,12 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
 ```
 
-It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script in three places:
+It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script in four places:
 - stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
   error rather than Ruby's class.
 - `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that
   constant's version on stdout and exits 0; the port reports `no version found` and exits 1.
 - A zoneless start stamp under a POSIX TZ string without rules (`XYZ5ABC`): the port applies the
   US rule, while the C library borrows the rules of its `posixrules` file.
+- A zoneless start stamp under a POSIX TZ offset of 25 hours or more on macOS (`AAA25`): Ruby's
+  own guesses before 1902 and around the epoch go astray; the port keeps the offset.

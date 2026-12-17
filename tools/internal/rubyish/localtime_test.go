@@ -85,3 +85,20 @@ func TestLocalZone(t *testing.T) {
 		t.Errorf("a missing zone file is UTC")
 	}
 }
+
+// A POSIX TZ string, read as each C library reads it: macOS takes names
+// of any length and no signed rule time, and keeps standard time until
+// the rule's first change after the epoch; glibc wants names of three or
+// more and, before 1970, the rule's state at the start of 1970.
+func TestZoneUnixUnderPOSIXStrings(t *testing.T) {
+	for _, tc := range rubyPOSIX {
+		z := LocalZone(Libc{
+			Getenv:   func(k string) (string, bool) { return tc.zone, k == "TZ" },
+			Platform: tc.platform,
+			ReadFile: func(string) ([]byte, error) { return nil, errors.New("no file") },
+		})
+		if got := z.Unix(wallClock(t, tc.stamp)); got != tc.unix {
+			t.Errorf("%s TZ=%s %s: %d, Ruby %d (%+.1f h)", tc.platform, tc.zone, tc.stamp, got, tc.unix, float64(got-tc.unix)/3600)
+		}
+	}
+}

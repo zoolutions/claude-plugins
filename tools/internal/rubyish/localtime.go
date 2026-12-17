@@ -21,9 +21,10 @@ type Zone struct {
 // empty is UTC, else a file under /usr/share/zoneinfo (or glibc's $TZDIR;
 // a leading ":" dropped; an absolute path as it is) or, failing that, a
 // POSIX TZ string such as "JST-9" or "CET-1CEST,M3.5.0,M10.5.0/3"
-// (on macOS only without the ":"). Anything else is UTC. A POSIX string
-// without rules gets Go's default, the US rule, where the C library would
-// borrow the rules of its posixrules file.
+// (on macOS only without the ":"), with each library's grammar
+// (posixRule). Anything else is UTC. A POSIX string without rules gets
+// Go's default, the US rule, where the C library would borrow the rules of
+// its posixrules file.
 func LocalZone(c Libc) Zone {
 	apple := c.Platform == "darwin"
 	tz, set := c.Getenv("TZ")
@@ -52,28 +53,40 @@ func LocalZone(c Libc) Zone {
 	if apple && strings.HasPrefix(tz, ":") {
 		return Zone{Loc: time.UTC, Apple: apple}
 	}
-	// The C library applies a POSIX rule from 1970 on, standard time
-	// before: a TZif file whose one transition, at the epoch, hands over to
-	// the rule as its footer. Go reads the footer with the same POSIX
-	// grammar, and is UTC where it cannot.
-	probe, err := time.LoadLocationFromTZData(name, posixTZif(name, 0))
+	// A POSIX rule as a TZif file whose one transition hands over to the
+	// rule, its footer. Before it the C libraries differ: glibc keeps the
+	// rule's state at the start of 1970 (DST, for a rule whose January is
+	// summer); macOS keeps standard time until the rule's first change
+	// after the epoch.
+	rule, ok := posixRule(name, apple)
+	if !ok {
+		return Zone{Loc: time.UTC, Apple: apple}
+	}
+	probe, err := time.LoadLocationFromTZData(name, posixTZif(rule, 0, 0))
 	if err != nil {
 		return Zone{Loc: time.UTC, Apple: apple}
 	}
-	std := 0
-	for _, month := range []time.Month{time.January, time.July} {
-		if at := time.Date(1970, month, 1, 0, 0, 0, 0, probe); !at.IsDST() {
-			_, std = at.Zone()
-			break
+	epoch := time.Unix(0, 0).In(probe)
+	_, before := epoch.Zone()
+	at := int64(0)
+	if apple {
+		for _, month := range []time.Month{time.January, time.July} {
+			if t := time.Date(1970, month, 1, 0, 0, 0, 0, probe); !t.IsDST() {
+				_, before = t.Zone()
+				break
+			}
+		}
+		if _, end := epoch.ZoneBounds(); !end.IsZero() {
+			at = end.Unix()
 		}
 	}
-	loc, _ := time.LoadLocationFromTZData(name, posixTZif(name, std))
+	loc, _ := time.LoadLocationFromTZData(name, posixTZif(rule, at, before))
 	return Zone{Loc: loc, Apple: apple}
 }
 
-// posixTZif is a version 2 TZif file: standard time at std seconds east of
-// UTC until the epoch, then rule.
-func posixTZif(rule string, std int) []byte {
+// posixTZif is a version 2 TZif file: offset seconds east of UTC until
+// at, then rule.
+func posixTZif(rule string, at int64, offset int) []byte {
 	header := func(timecnt, typecnt uint32) []byte {
 		b := append([]byte("TZif2"), make([]byte, 15)...)
 		for _, n := range []uint32{0, 0, 0, timecnt, typecnt, 4} {
@@ -85,10 +98,10 @@ func posixTZif(rule string, std int) []byte {
 	data = append(data, 0, 0, 0, 0, 0, 0) // v1: UTC, which Go skips
 	data = append(data, "UTC\x00"...)
 	data = append(data, header(1, 2)...)
-	data = binary.BigEndian.AppendUint64(data, 0) // the epoch
-	data = append(data, 1)                        // to type 1, whose place the rule takes
-	data = binary.BigEndian.AppendUint32(data, uint32(int32(std)))
-	data = append(data, 0, 0) // type 0: standard time, name at 0
+	data = binary.BigEndian.AppendUint64(data, uint64(at))
+	data = append(data, 1) // to type 1, whose place the rule takes
+	data = binary.BigEndian.AppendUint32(data, uint32(int32(offset)))
+	data = append(data, 0, 0) // type 0: the offset before, name at 0
 	data = append(data, 0, 0, 0, 0, 0, 0)
 	data = append(data, "STD\x00"...)
 	return append(data, "\n"+rule+"\n"...)
