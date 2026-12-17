@@ -615,7 +615,8 @@ t_a_signal_during_a_dev_build_leaves_no_build_dir() {
 # --version is always ported: the binary answers it, and Ruby has no equivalent.
 t_version_with_no_release_pinned_exits_1() {
   setup
-  cp "$repo/plugins/flow/tools.lock" "$root/tools.lock"
+  # An unpinned lock of its own: the shipped one pins a release once one is cut.
+  write_lock "" "" ""
   run -- --version
   check "exit 1" is "$status" 1
   check "says so" has "$err" "flow-tools: no release pinned"
