@@ -78,7 +78,8 @@ FLOW_TOOLS_NO_DOWNLOAD=1 plugins/flow/bin/flow-tools --version   # the same, fro
   with other bytes, uploads only what an earlier attempt left out, and publishes a release an
   interrupted attempt left as a draft; `bump` reuses a pushed
   `tools-lock/X.Y.Z` branch that pins the same lock and ends green when the PR is already open or
-  `main` already pins the release or a newer one.
+  `main` or an open `tools-lock/X.Y.Z` PR already pins the release or a newer one (close a stale
+  bump PR and re-run `bump` to pin an older tag on purpose).
 - **An asset was left half-uploaded** and a re-run of `publish` cannot list or download it: delete
   it (`gh release delete-asset tools-vX.Y.Z <asset>`) and re-run; the other assets are still checked.
 - **A release is bad.** Cut a new patch tag. Never move a tag, delete a release or replace its

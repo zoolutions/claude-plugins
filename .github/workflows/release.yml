@@ -267,16 +267,21 @@ jobs:
             k == "version" { c = v }
             END { print c }
           ' plugins/flow/tools.lock)
-          open=$(gh pr list --state open --base main --json headRefName \
-            --jq '.[].headRefName | select(startswith("tools-lock/")) | ltrimstr("tools-lock/")')
-          for other in $current $open; do
+          # Only this repository's bump branches, named tools-lock/X.Y.Z: a fork's PR or
+          # another branch name never suppresses a bump.
+          open=$(gh pr list --state open --base main --limit 1000 \
+            --json headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository | not) | .headRefName
+              | select(test("^tools-lock/[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("tools-lock/")')
+          while IFS= read -r other; do
+            [ -n "$other" ] || continue
             if [ "$other" != "$version" ] &&
               [ "$(printf '%s\n%s\n' "$other" "$version" | sort -V | tail -n 1)" = "$other" ]; then
               echo "tools.lock on main or an open bump PR already pins $other, newer than $version: no PR." >>"$GITHUB_STEP_SUMMARY"
               echo "changed=false" >>"$GITHUB_OUTPUT"
               exit 0
             fi
-          done
+          done < <(printf '%s\n' "$current" "$open")
           .github/scripts/bump-tools-lock.sh "$version" "$RUNNER_TEMP/release/checksums.txt" "$tools"
           .github/scripts/check-tools-lock.sh "$RUNNER_TEMP/release/checksums.txt"
           if git diff --quiet -- plugins/flow/tools.lock; then
