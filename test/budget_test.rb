@@ -147,7 +147,7 @@ class BudgetTest < Minitest::Test
     lfg = skill("lfg")
 
     assert_includes lfg, "Started: "
-    assert_includes lfg, "skills/follow-through/budget.rb"
+    assert_includes lfg, "flow-tools budget --issue <n>"
     assert_match(/never a stop/i, lfg)
     assert_match(/wall clock/i, lfg)
     assert_match(/every review thread and a defect found in the path \(Phase 4\) are never\s+optional/, lfg)

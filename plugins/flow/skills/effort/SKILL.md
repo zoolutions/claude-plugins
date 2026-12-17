@@ -8,13 +8,13 @@ allowed-tools: Bash(*), Read
 # /flow:effort — $ARGUMENTS
 
 Every PR body carries an `## Effort & cost` section: what the work cost, against the estimate made
-before it began. The numbers come from `effort.rb` beside this file (stdlib only, any Ruby ≥ 2.6),
+before it began. The numbers come from `flow-tools effort`,
 which reads Claude Code's transcripts on this machine and, for a PR, GitHub through `gh`. It never
 guesses: a number it cannot read says "not measured".
 
 ## Run it
 
-`ruby <this skill's base directory>/effort.rb <arguments>` from the repository's checkout:
+`flow-tools effort <arguments>` from the repository's checkout:
 
 | When | Arguments (`<N>`: `570`, `#570` or `PR570`) |
 |---|---|
@@ -75,7 +75,7 @@ never rewrites it. A PR without an estimate gets the sentences only when somethi
 ## The estimate
 
 `/flow:plan` puts this in every plan; `/flow:lfg` makes it when the plan has none, before the first
-edit, near the top of `implementation-notes.md` (under its `Started:` line). `effort.rb` reads these row labels; other rows are notes.
+edit, near the top of `implementation-notes.md` (under its `Started:` line). `flow-tools effort` reads these row labels; other rows are notes.
 
 ```markdown
 ## Estimate

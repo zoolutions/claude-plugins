@@ -91,7 +91,7 @@ Every other finished worktree goes in 0.5's sweep.
   reach merge-ready and park at `/flow:finish-prs` gate 5); say so in 0.6.
 - Workflow → Worktree setup may depend on a variable not being exported in this session (it says
   so). Check it once; if the session breaks the isolation, stop and tell the user.
-- **Sweep.** From the main working directory, `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb --json`.
+- **Sweep.** From the main working directory, `flow-tools worktrees --json`.
   For each entry with `commands` (only a `removable` one under `.claude/worktrees/` has any), run
   Workflow → Worktree setup's undo for that worktree once (a `#` line only quotes it), then the other
   lines in order, stopping at the first that fails; then the repository's `commands` once
@@ -120,16 +120,16 @@ spawn, prepare (1.1), spawn (1.2); those that fit go in one message. Each comple
 frees a slot: book it (1.3), fill it. The next wave starts once this one is booked. An issue not
 spawned yet has no worktree: a resumed run counts it `todo` (0.4).
 
-**Load check**: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb`, plus `--max-cpu <p>`,
+**Load check**: `flow-tools load`, plus `--max-cpu <p>`,
 `--min-mem <p>` and `--min-disk <p>` when Workflow → Agents sets `busy over <p>% CPU`,
 `under <p>% memory free` or `under <p>% disk free` (it also gates below 20 GB free; `--min-disk-gb <GB>`
 changes that, `--disk-path <path>` picks the filesystem, default the current directory).
 Exit 3 (`busy`: the CPU is saturated, memory is short or the disk is nearly full; the line says which) → spawn nothing;
 re-check every minute in a foreground counted loop (`/flow:finish-prs` Phase 3, its check
-"load.rb's exit is not 3"; Bash timeout 600000), re-run, booking any notification that arrives in
+"`flow-tools load`'s exit is not 3"; Bash timeout 600000), re-run, booking any notification that arrives in
 between; after 30 min busy, spawn **one** into the free slot anyway (never above n; the next spawn
 checks afresh) and report the busy machine (Phase 2). Any other exit (`ok`, `unknown`, no
-`ruby`, a crash) → spawn.
+`flow-tools` on `PATH`, a crash) → spawn.
 
 ### 1.1 Worktree
 
@@ -291,7 +291,7 @@ issue stays open and is listed in the report.
    `credential`, `hook-denied`, `wait`, `rate-limit`), most frequent first, one line per distinct
    problem with the issues it hit. The same obstacle in two runs is what to fix in the harness.
 4. A spawn the busy machine delayed 30 min (Phase 1): its load line.
-5. The sweep again (0.5: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb --json`), then one
+5. The sweep again (0.5: `flow-tools worktrees --json`), then one
    line per worktree still under `.claude/worktrees/` with its verdict, such as
    `follow-541 kept: dirty`.
 6. Per parked issue: what the user must do (from its PR comment), then the resume command:
