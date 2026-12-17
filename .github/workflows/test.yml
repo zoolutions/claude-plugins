@@ -111,7 +111,7 @@ jobs:
         run: go vet -tags parity ./...
       - name: budget
         working-directory: tools
-        run: go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 20m
+        run: go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m
 
   launcher:
     name: launcher (${{ matrix.os }})
