@@ -116,6 +116,7 @@ if ! printf '%s\n' "$parsed" | awk -F "$tab" -v lock="$lock" -v version="$versio
     }
     close(sums)
   }
+  $1 == "sha256" && NF != 3 { bad = bad $2 ": the lock hash holds a tab\n"; next }
   $1 == "sha256" {
     asset = "flow-tools-" $2
     if ($3 == "") bad = bad $2 ": the lock has no hash\n"

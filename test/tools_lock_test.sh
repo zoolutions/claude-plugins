@@ -375,6 +375,28 @@ t_check_last_duplicate_key_wins() {
   result "check reads the last of a repeated key, as the launcher does"
 }
 
+t_check_rejects_a_hash_with_an_embedded_tab() {
+  setup
+  bump 0.1.0 "$sums" ""
+  # The launcher reads "<hash><TAB>junk" whole and rejects it as not hex.
+  awk -v h="$H_LA" '/^sha256.linux-amd64=/ { print "sha256.linux-amd64=" h "\tjunk"; next } { print }' "$lock" >"$case_dir/lock" &&
+    mv "$case_dir/lock" "$lock"
+  check_lock "$sums"
+  check "exit 1" is "$status" 1
+  check "names linux-amd64" has "$err" "linux-amd64"
+  result "check fails a hash with an embedded tab, which the launcher rejects"
+}
+
+t_bump_keeps_the_lock_mode() {
+  setup
+  chmod 640 "$lock"
+  bump 0.1.0 "$sums" ""
+  check "exit 0" is "$status" 0
+  check "mode kept" test -n "$(find "$lock" -perm 0640)"
+  check "pinned" has "$lock" "version=0.1.0"
+  result "bump replaces the lock and keeps its mode"
+}
+
 t_check_rejects_a_bad_version() {
   setup
   bump 0.1.0 "$sums" ""
@@ -396,7 +418,8 @@ for t in \
   t_check_fails_for_a_missing_platform_hash t_check_passes_an_unpinned_lock_with_a_notice \
   t_check_fails_an_unpinned_lock_with_hashes t_check_ignores_windows_and_machine_lines \
   t_check_fails_a_lock_missing_a_launcher_platform \
-  t_check_last_duplicate_key_wins t_check_rejects_a_bad_version; do
+  t_check_last_duplicate_key_wins t_check_rejects_a_bad_version \
+  t_check_rejects_a_hash_with_an_embedded_tab t_bump_keeps_the_lock_mode; do
   "$t"
 done
 

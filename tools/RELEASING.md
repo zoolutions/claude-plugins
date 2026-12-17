@@ -41,7 +41,7 @@ by hand.
 git switch main && git pull --ff-only
 (cd tools && go vet ./... && go test ./...)
 git tag tools-vX.Y.Z && git push origin tools-vX.Y.Z
-gh run watch "$(gh run list --workflow release.yml --event push --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch --exit-status "$(gh run list --workflow release.yml --event push --limit 1 --json databaseId --jq '.[0].databaseId')"
 gh release view tools-vX.Y.Z --json assets --jq '.assets[].name'   # 9 binaries and checksums.txt
 ```
 
@@ -67,7 +67,8 @@ gh release download tools-vX.Y.Z -p flow-tools-linux-amd64
 gh attestation verify flow-tools-linux-amd64 --repo zoolutions/claude-plugins
 
 # End to end from main, on a clean cache:
-rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/zoolutions-claude-plugins"
+cache=${XDG_CACHE_HOME:-$HOME/.cache}; case $cache in /*) ;; *) cache=$HOME/.cache ;; esac
+rm -rf "$cache/zoolutions-claude-plugins"   # the launcher ignores a relative XDG_CACHE_HOME
 plugins/flow/bin/flow-tools --version                            # flow-tools X.Y.Z, downloaded and verified
 FLOW_TOOLS_NO_DOWNLOAD=1 plugins/flow/bin/flow-tools --version   # the same, from the cache
 ```

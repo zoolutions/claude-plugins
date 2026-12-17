@@ -55,6 +55,8 @@ trap 'rm -f "$tmp"' EXIT
 trap 'rm -f "$tmp"; exit 129' HUP
 trap 'rm -f "$tmp"; exit 130' INT
 trap 'rm -f "$tmp"; exit 143' TERM
+# The temp file takes the lock's mode, so the rename below keeps it.
+cp -p "$lock" "$tmp" || die 1 "cannot write beside $lock"
 
 if ! awk -v version="$version" -v tools="$tools" '
   FNR == NR {
@@ -95,6 +97,6 @@ if cmp -s "$tmp" "$lock"; then
   printf '%s: %s already pins %s\n' "$me" "$lock" "$version"
   exit 0
 fi
-# Written in place, so the file keeps its mode.
-cat "$tmp" >"$lock"
+# A rename, so the lock is never half written.
+mv -f "$tmp" "$lock" || die 1 "cannot replace $lock"
 printf '%s: %s now pins %s (ported: %s)\n' "$me" "$lock" "$version" "${tools:-none}"
