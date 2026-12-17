@@ -13,7 +13,9 @@
 # keys are ignored and the last of a repeated key wins.
 #   version=V   ported=<tool> <tool> ...   sha256.<os>-<arch>=<64 lowercase hex>
 # A tool runs from the binary only when ported= names it and version= and this
-# platform's sha256 are set; otherwise it runs Ruby.
+# platform's sha256 are set; otherwise it runs Ruby. `flow-tools --version` is
+# always ported: the pinned binary answers it (`flow-tools <version>`), and with
+# no release pinned it exits 1, since Ruby has no equivalent.
 #
 # The binary is cached in ${XDG_CACHE_HOME:-$HOME/.cache}/zoolutions-claude-plugins/flow-tools/V/
 # and downloaded on first use: to a temp file in that directory, checked
@@ -42,6 +44,7 @@ die() {
 usage() {
   printf '%s\n' \
     "usage: flow-tools <tool> [args...]" \
+    "       flow-tools --version    the pinned release's version, from its binary" \
     "tools: effort budget load rigor snapshot worktrees" \
     "Runs the tool's Go binary once a release carries it (tools.lock), else its Ruby script." \
     "Environment: FLOW_TOOLS_DEV=1, FLOW_TOOLS_NO_DOWNLOAD=1, FLOW_TOOLS_RELEASE_URL (see the top of this script)."
@@ -93,6 +96,7 @@ case $tool in
   rigor) script=skills/lfg/rigor.rb ;;
   snapshot) script=skills/lfg/snapshot.rb ;;
   worktrees) script=skills/worktrees/worktrees.rb ;;
+  --version) script= ;;
   *)
     printf '%s: unknown tool "%s"\n' "$me" "$tool" >&2
     usage >&2
@@ -100,7 +104,11 @@ case $tool in
     ;;
 esac
 
+# --version has no Ruby script: the binary answers it, or it exits 1 saying why
+# there is none ($why).
+why="no release pinned"
 run_ruby() {
+  [ -n "$script" ] || die 1 "$why"
   command -v ruby >/dev/null 2>&1 ||
     die 127 "$tool runs its Ruby script ($root/$script) until a release carries it, and there is no ruby on PATH"
   exec ruby "$root/$script" "$@"
@@ -135,13 +143,15 @@ if [ "${FLOW_TOOLS_DEV:-}" = 1 ]; then
 fi
 
 platform=
-case $(uname -sm 2>/dev/null) in
+uname_sm=$(uname -sm 2>/dev/null)
+case $uname_sm in
   "Darwin arm64") platform=darwin-arm64 ;;
   "Darwin x86_64") platform=darwin-amd64 ;;
   "Linux x86_64") platform=linux-amd64 ;;
   "Linux aarch64" | "Linux arm64") platform=linux-arm64 ;;
 esac
 lock=$root/tools.lock
+[ -n "$platform" ] || why="no release for this platform ($uname_sm)"
 if [ -z "$platform" ] || [ ! -r "$lock" ]; then
   run_ruby "$@"
 fi
@@ -167,16 +177,20 @@ info=${info#*|}
 sha=${info%%|*}
 ported=${info#*|}
 
-case " $ported " in
-  *" $tool "*) ;;
-  *) run_ruby "$@" ;;
-esac
+if [ -n "$script" ]; then
+  case " $ported " in
+    *" $tool "*) ;;
+    *) run_ruby "$@" ;;
+  esac
+fi
+instead=
+[ -n "$script" ] && instead="; running the Ruby script"
 if [ -z "$version" ] || [ -z "$sha" ]; then
   run_ruby "$@"
 fi
 case $version in
   .* | *..* | *[!0-9A-Za-z._-]*)
-    printf '%s: tools.lock: version "%s" is not a release version; running the Ruby script\n' "$me" "$version" >&2
+    printf '%s: tools.lock: version "%s" is not a release version%s\n' "$me" "$version" "$instead" >&2
     run_ruby "$@"
     ;;
 esac
@@ -185,7 +199,7 @@ case $sha in
   *) [ ${#sha} -eq 64 ] && sha_ok=1 || sha_ok= ;;
 esac
 if [ -z "$sha_ok" ]; then
-  printf '%s: tools.lock: sha256.%s is not 64 lowercase hex digits; running the Ruby script\n' "$me" "$platform" >&2
+  printf '%s: tools.lock: sha256.%s is not 64 lowercase hex digits%s\n' "$me" "$platform" "$instead" >&2
   run_ruby "$@"
 fi
 
@@ -215,7 +229,9 @@ sha256_of() {
   fi
 }
 
-# Downloads, verifies and installs $bin; on failure sets $reason and returns 1.
+# Downloads, verifies and installs $bin; on failure sets $reason (and
+# $mismatch when the bytes were wrong) and returns 1.
+mismatch=
 fetch() {
   if [ "${FLOW_TOOLS_NO_DOWNLOAD:-}" = 1 ]; then
     reason="FLOW_TOOLS_NO_DOWNLOAD=1"
@@ -259,6 +275,7 @@ fetch() {
     printf '%s:   the download is  %s\n' "$me" "$sum" >&2
     printf '%s: the download may have been tampered with; it was deleted without running\n' "$me" >&2
     reason="the download of $url failed its checksum"
+    mismatch=1
     return 1
   fi
   if ! chmod 755 "$tmp" || ! mv -f "$tmp" "$bin"; then
@@ -275,13 +292,21 @@ if fetch; then
 fi
 trap - EXIT HUP INT TERM
 
-if [ -f "$root/$script" ]; then
+if [ -n "$script" ] && [ -f "$root/$script" ]; then
   printf '%s: no %s binary (%s); running the Ruby script instead\n' "$me" "$tool" "$reason" >&2
   run_ruby "$@"
 fi
 
+missing="$tool has no Ruby script and its binary"
+[ -n "$script" ] || missing="the flow-tools binary"
+if [ -n "$mismatch" ]; then
+  # Access is not the problem, so there is nothing to allow.
+  printf '%s: %s could not be fetched: %s\n' "$me" "$missing" "$reason" >&2
+  printf '%s: the release asset is not the one tools.lock pins; update the plugin, and report it if it persists\n' "$me" >&2
+  exit 69
+fi
 {
-  printf '%s: %s has no Ruby script and its binary could not be fetched: %s\n' "$me" "$tool" "$reason"
+  printf '%s: %s could not be fetched: %s\n' "$me" "$missing" "$reason"
   printf 'Allow these, then run it again:\n'
   printf '  network: %s\n' "$hosts"
   printf '  the URL: %s\n' "$url"

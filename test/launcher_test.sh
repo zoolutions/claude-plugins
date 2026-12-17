@@ -354,6 +354,7 @@ t_help_forms_exit_0() {
     check "$form exits 0" is "$status" 0
     check "$form usage on stdout" has "$out" "usage: flow-tools"
     check "$form lists tools" has "$out" "effort budget load rigor snapshot worktrees"
+    check "$form names --version" has "$out" "flow-tools --version"
   done
   result "-h, --help and help print usage and exit 0"
 }
@@ -611,6 +612,90 @@ t_a_signal_during_a_dev_build_leaves_no_build_dir() {
   result "TERM during a FLOW_TOOLS_DEV build exits 143 and leaves no build directory"
 }
 
+# --version is always ported: the binary answers it, and Ruby has no equivalent.
+t_version_with_no_release_pinned_exits_1() {
+  setup
+  cp "$repo/plugins/flow/tools.lock" "$root/tools.lock"
+  run -- --version
+  check "exit 1" is "$status" 1
+  check "says so" has "$err" "flow-tools: no release pinned"
+  check "nothing on stdout" empty "$out"
+  rm -f "$root/tools.lock"
+  run -- --version
+  check "missing lock: exit 1" is "$status" 1
+  check "missing lock: says so" has "$err" "no release pinned"
+  write_lock "" 1.2.3 ""
+  run -- --version
+  check "no hash for this platform: exit 1" is "$status" 1
+  check "no hash: says so" has "$err" "no release pinned"
+  check "ruby never ran" lacks "$out" "ruby-fallback"
+  check "never downloaded" test ! -e "$(cached_dir 1.2.3)"
+  result "--version with no release pinned exits 1 and runs no Ruby"
+}
+
+t_version_downloads_verifies_and_runs_the_pinned_binary() {
+  setup
+  write_lock ""
+  run -- --version
+  check "exit 0" is "$status" 0
+  check "the binary answered" has "$out" "binary:[--version]"
+  check "cached" test -x "$(cached_dir 1.2.3)/$asset"
+  check "no temp files" no_temp_files
+  rm -rf "$release"
+  run FLOW_TOOLS_NO_DOWNLOAD=1 -- --version
+  check "warm cache, no download: exit 0" is "$status" 0
+  check "warm cache answered" has "$out" "binary:[--version]"
+  check "warm cache quiet" empty "$err"
+  result "--version downloads, verifies and runs the pinned binary though no tool is ported"
+}
+
+t_version_wrong_sha_never_runs_the_download() {
+  setup
+  write_lock "" 1.2.3 "$(printf '%064d' 0 | tr 0 a)"
+  run RAN_MARKER="$case_dir/ran" -- --version
+  check "exit 69" is "$status" 69
+  check "tamper warning" has "$err" "may have been tampered with"
+  check "names the binary, not a Ruby script" lacks "$err" "Ruby script"
+  check "no access to allow: the bytes are wrong" lacks "$err" "Allow these"
+  check "downloaded file never executed" test ! -e "$case_dir/ran"
+  check "nothing cached" test ! -e "$(cached_dir 1.2.3)/$asset"
+  check "no temp files" no_temp_files
+  check "ruby never ran" lacks "$out" "ruby-fallback"
+  result "--version refuses a binary whose sha256 differs and leaves nothing cached"
+}
+
+t_version_without_a_binary_says_what_to_allow() {
+  setup
+  write_lock ""
+  run FLOW_TOOLS_NO_DOWNLOAD=1 -- --version
+  check "exit 69" is "$status" 69
+  check "says why" has "$err" "FLOW_TOOLS_NO_DOWNLOAD"
+  check "names the url" has "$err" "file://$release/$asset"
+  check "ruby never ran" lacks "$out" "ruby-fallback"
+  result "--version with no binary and no download exits 69 with what to allow"
+}
+
+t_version_never_runs_ruby_on_a_bad_lock_or_platform() {
+  setup
+  write_lock "" "../../etc"
+  run -- --version
+  check "bad version: exit 1" is "$status" 1
+  check "bad version: names the lock" has "$err" "tools.lock"
+  check "bad version: no Ruby promised" lacks "$err" "Ruby"
+  write_lock "" 1.2.3 "not-a-sha"
+  run -- --version
+  check "bad sha: exit 1" is "$status" 1
+  check "bad sha: no Ruby promised" lacks "$err" "Ruby"
+  write_lock ""
+  printf '#!/bin/sh\nprintf "Plan9 mips\\n"\n' >"$shim/uname"
+  chmod 755 "$shim/uname"
+  run -- --version
+  check "unsupported platform: exit 1" is "$status" 1
+  check "unsupported platform: says so" has "$err" "Plan9 mips"
+  check "ruby never ran" lacks "$out" "ruby-fallback"
+  result "--version exits 1 on an invalid lock or an unsupported platform"
+}
+
 for t in \
   t_ruby_fallback_passes_everything_through t_every_tool_maps_to_its_script \
   t_cold_cache_downloads_then_hot_path t_wrong_sha_never_runs_the_download \
@@ -623,7 +708,10 @@ for t in \
   t_no_ruby_exits_127 t_no_home_runs_ruby t_relative_xdg_cache_home_is_ignored \
   t_dev_builds_and_runs_go t_dev_without_tools_dir t_dev_without_go \
   t_cdpath_does_not_move_the_root t_a_failing_hasher_is_not_tampering \
-  t_a_signal_during_download_leaves_no_temp_file t_a_signal_during_a_dev_build_leaves_no_build_dir; do
+  t_a_signal_during_download_leaves_no_temp_file t_a_signal_during_a_dev_build_leaves_no_build_dir \
+  t_version_with_no_release_pinned_exits_1 t_version_downloads_verifies_and_runs_the_pinned_binary \
+  t_version_wrong_sha_never_runs_the_download t_version_without_a_binary_says_what_to_allow \
+  t_version_never_runs_ruby_on_a_bad_lock_or_platform; do
   "$t"
 done
 

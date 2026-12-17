@@ -20,9 +20,12 @@ From the repository root:
 ```bash
 (cd tools && go vet ./... && go test ./...)
 sh test/launcher_test.sh                      # the launcher
+sh test/tools_lock_test.sh                    # the release's tools.lock scripts
 ```
 
-CI runs both on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd64 and linux/arm64.
+CI runs them on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd64 and linux/arm64;
+a change under `tools/` also runs the release build for all nine binaries
+([`RELEASING.md`](RELEASING.md)).
 
 ## Adding a tool
 
@@ -33,8 +36,8 @@ CI runs both on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd6
 3. Run it before any release carries it: `FLOW_TOOLS_DEV=1 plugins/flow/bin/flow-tools <tool> …`
    builds this module and runs a flow tool; `(cd tools && go run ./cmd/machine-tools <tool> …)`
    runs a machine tool.
-4. Leave `plugins/flow/tools.lock` alone. The tools release workflow (#65, not in the repository
-   yet) opens a bump PR that lists the tools the released binary registers (`flow-tools --tools`);
+4. Leave `plugins/flow/tools.lock` alone. The tools release workflow ([`RELEASING.md`](RELEASING.md))
+   opens a bump PR that lists the tools the released binary registers (`flow-tools --tools`);
    until a merged bump names the tool, the launcher runs its Ruby script.
 
 ## Parity
