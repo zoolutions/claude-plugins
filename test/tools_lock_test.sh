@@ -387,6 +387,16 @@ t_check_rejects_a_hash_with_an_embedded_tab() {
   result "check fails a hash with an embedded tab, which the launcher rejects"
 }
 
+t_check_rejects_a_version_with_an_embedded_tab() {
+  setup
+  bump 0.1.0 "$sums" ""
+  awk '/^version=/ { print "version=0.1.0\tjunk"; next } { print }' "$lock" >"$case_dir/lock" && mv "$case_dir/lock" "$lock"
+  check_lock "$sums"
+  check "exit 1" is "$status" 1
+  check "names version" has "$err" "version"
+  result "check fails a version with an embedded tab, which the launcher rejects"
+}
+
 t_bump_keeps_the_lock_mode() {
   setup
   chmod 640 "$lock"
@@ -419,7 +429,8 @@ for t in \
   t_check_fails_an_unpinned_lock_with_hashes t_check_ignores_windows_and_machine_lines \
   t_check_fails_a_lock_missing_a_launcher_platform \
   t_check_last_duplicate_key_wins t_check_rejects_a_bad_version \
-  t_check_rejects_a_hash_with_an_embedded_tab t_bump_keeps_the_lock_mode; do
+  t_check_rejects_a_hash_with_an_embedded_tab t_check_rejects_a_version_with_an_embedded_tab \
+  t_bump_keeps_the_lock_mode; do
   "$t"
 done
 

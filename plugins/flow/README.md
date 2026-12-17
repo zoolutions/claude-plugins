@@ -48,7 +48,7 @@ is an absolute path, else `~/.cache`. It checks the download against the
 lock's sha256 and moves it into place; later calls run it with no network. A checksum mismatch
 deletes the download unrun and says so. `bin/flow-tools --version` always runs the pinned binary
 (`flow-tools <version>`), ported tool or not; with no release pinned it exits 1. Under
-`FLOW_TOOLS_DEV=1` it runs the checkout's build instead, which prints `flow-tools dev`.
+`FLOW_TOOLS_DEV=1` it runs the checkout's build instead, whose version is `dev`.
 
 | Variable | Effect |
 |---|---|

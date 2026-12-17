@@ -222,9 +222,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/tools-v')
     runs-on: ubuntu-latest
     # One bump at a time across tags, so the version guard and the PR it opens are
-    # never raced by another tag's bump (a newer tag's waiting bump supersedes an older one's).
+    # never raced by another tag's bump. GitHub keeps one waiting job per group: a later
+    # arrival cancels it (RELEASING.md → Recover). A pull request's skipped bump stays out.
     concurrency:
-      group: release-bump
+      group: ${{ startsWith(github.ref, 'refs/tags/tools-v') && 'release-bump' || format('release-bump-{0}', github.ref) }}
       cancel-in-progress: false
     permissions:
       contents: write # push the tools-lock/<version> branch

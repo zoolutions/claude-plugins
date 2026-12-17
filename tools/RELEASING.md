@@ -81,6 +81,7 @@ FLOW_TOOLS_NO_DOWNLOAD=1 plugins/flow/bin/flow-tools --version   # the same, fro
   `tools-lock/X.Y.Z` branch that pins the same lock and ends green when the PR is already open or
   `main` or an open `tools-lock/X.Y.Z` PR already pins the release or a newer one (close a stale
   bump PR and re-run `bump` to pin an older tag on purpose).
+- **A `bump` was cancelled** (another tag's bump arrived while it waited): re-run it.
 - **An asset was left half-uploaded** and a re-run of `publish` cannot list or download it: delete
   it (`gh release delete-asset tools-vX.Y.Z <asset>`) and re-run; the other assets are still checked.
 - **A release is bad.** Cut a new patch tag. Never move a tag, delete a release or replace its

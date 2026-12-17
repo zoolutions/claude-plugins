@@ -61,7 +61,8 @@ parsed=$(awk '
   }
 ' "$lock")
 tab=$(printf '\t')
-version=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "version" { print $2 }')
+# The whole value, a tab in it included, as the launcher reads it.
+version=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "version" { sub(/^[^\t]*\t/, ""); print }')
 ported=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "ported" { print $2 }')
 platforms=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "sha256" { print $2 }')
 pinned=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "sha256" && $3 != "" { print $2 }')
