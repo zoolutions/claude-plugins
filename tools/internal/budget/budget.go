@@ -14,8 +14,8 @@
 //     "version unknown") on stdout and exits 0. Go has no Ruby constants and
 //     always says "no version found in package NAME" on stderr, exit 1, as
 //     Ruby does for any other NAME.
-//   - A zoneless stamp under a malformed or degenerate POSIX TZ string. The
-//     port reads well-formed strings as each C library does (see
+//   - A zoneless stamp under a rule-less, malformed or degenerate POSIX TZ
+//     string. The port reads other strings as each C library does (see
 //     rubyish.LocalZone); beyond them glibc and macOS each have their own
 //     grammar and quirks, which it does not chase. For example: a string
 //     without rules ("XYZ5ABC", or "EST5EDT" without tzdata-legacy), where

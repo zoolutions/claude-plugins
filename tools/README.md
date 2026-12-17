@@ -57,9 +57,9 @@ It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script
   error rather than Ruby's class.
 - `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that
   constant's version on stdout and exits 0; the port reports `no version found` and exits 1.
-- A zoneless start stamp under a malformed or degenerate POSIX TZ string. Well-formed strings are
-  read as each C library reads them; past that, glibc and macOS each have their own grammar and
-  quirks, which the port does not chase. Examples: no rules (`XYZ5ABC`), where the C library
-  borrows its `posixrules` file; half a rule (`EST5EDT,M3.2.0`); DST all year, before 1970; an
+- A zoneless start stamp under a POSIX TZ string that is rule-less, malformed or degenerate. Other
+  strings are read as each C library reads them; past that, glibc and macOS each have their own
+  grammar and quirks, which the port does not chase. Examples: no rules (`XYZ5ABC`), where the C
+  library borrows its `posixrules` file; half a rule (`EST5EDT,M3.2.0`); DST all year, before 1970; an
   offset of more than 24 hours; a string glibc rejects (`ABC1:`), which glibc still reads near
   the epoch.
