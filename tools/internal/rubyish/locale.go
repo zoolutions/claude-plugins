@@ -19,18 +19,16 @@ type Libc struct {
 // LC_ALL, LC_CTYPE or LANG names the UTF-8 codeset. A locale that is not
 // installed is the C locale.
 //
-// On macOS the first of the three that is set wins, even when empty (the C
-// locale); the locale lives in /usr/share/locale, and one without a codeset
-// ("en_US", "UTF-8") is UTF-8 there. glibc skips an empty variable, wants
-// a "lang.codeset" name whose codeset reads "utf8" once lowercased and
-// stripped of dashes, and finds the locale in /usr/lib/locale, as a
-// directory or in locale-archive; C.utf8 is built in.
+// The first of the three that is not empty wins. On macOS the locale lives
+// in /usr/share/locale, and one without a codeset ("en_US", "UTF-8") is
+// UTF-8 there. glibc wants a "lang.codeset" name whose codeset reads "utf8"
+// once lowercased and stripped of dashes, and finds the locale in
+// /usr/lib/locale, as a directory or in locale-archive; C.utf8 is built in.
 func UTF8Locale(c Libc) bool {
 	darwin := c.Platform == "darwin"
 	name := ""
 	for _, key := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
-		v, set := c.Getenv(key)
-		if set && (v != "" || darwin) {
+		if v, _ := c.Getenv(key); v != "" {
 			name = v
 			break
 		}
