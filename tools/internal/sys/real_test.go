@@ -137,7 +137,11 @@ func TestRealProcess(t *testing.T) {
 	if value, ok := real.Getenv("FLOW_SYS_SET"); !ok || value != "" {
 		t.Errorf("Getenv of a set, empty variable = %q, %v", value, ok)
 	}
-	if _, ok := real.Getenv("FLOW_SYS_SURELY_UNSET"); ok {
+	t.Setenv("FLOW_SYS_UNSET", "") // restores the caller's value after the test
+	if err := os.Unsetenv("FLOW_SYS_UNSET"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := real.Getenv("FLOW_SYS_UNSET"); ok {
 		t.Error("Getenv of an unset variable says it is set")
 	}
 	if wd, err := real.Getwd(); err != nil || wd == "" {
@@ -178,5 +182,20 @@ func TestRealGlobIsSorted(t *testing.T) {
 	want := []string{filepath.Join(dir, "a-b", "x"), filepath.Join(dir, "a", "x")}
 	if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("Glob = %v, %v; want %v", got, err, want)
+	}
+}
+
+// An untimed run waits for everything holding its output, as Ruby's
+// Open3.capture2 does; a timed run gives up on a grandchild's pipe and says
+// the output may be incomplete.
+func TestRealRunWaitsForOutputUnlessTimed(t *testing.T) {
+	real := sys.Real{}
+	res := real.Run(sys.RunOpts{Argv: []string{"sh", "-c", "(sleep 3; echo late) & echo early"}})
+	if string(res.Stdout) != "early\nlate\n" || !res.OK() {
+		t.Errorf("untimed run = %q, %+v", res.Stdout, res)
+	}
+	res = real.Run(sys.RunOpts{Argv: []string{"sh", "-c", "sleep 30 & echo early"}, Timeout: 20 * time.Second})
+	if res.TimedOut || res.ExitCode != 0 || res.Err == nil || res.OK() {
+		t.Errorf("a timed run whose grandchild holds the pipe = %+v", res)
 	}
 }

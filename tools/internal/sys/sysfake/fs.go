@@ -288,26 +288,37 @@ func (f *Fake) Glob(pattern string) ([]string, error) {
 	return matches, nil
 }
 
-// MkdirTemp makes an empty directory in dir ("" is /tmp), named by pattern
-// with its last "*" (or its end) replaced by a counter.
+// MkdirTemp makes an empty directory in dir ("" is /tmp; symlinks are
+// followed), named by pattern with its last "*" (or its end) replaced by a
+// counter that skips every name already taken.
 func (f *Fake) MkdirTemp(dir, pattern string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("MkdirTemp", dir, pattern)
-	if dir == "" {
-		dir = "/tmp"
-	} else if f.kindOf(f.abs(dir)) != kindDir {
-		return "", pathError("mkdirtemp", dir, fs.ErrNotExist)
+	parent := "/tmp"
+	if dir != "" {
+		resolved, err := f.resolve(dir, true)
+		if err != nil {
+			return "", pathError("mkdirtemp", dir, err)
+		}
+		if f.kindOf(resolved) != kindDir {
+			return "", pathError("mkdirtemp", dir, fs.ErrNotExist)
+		}
+		parent = resolved
 	}
-	f.temps++
-	n := fmt.Sprint(f.temps)
-	name := pattern + n
-	if i := strings.LastIndex(pattern, "*"); i >= 0 {
-		name = pattern[:i] + n + pattern[i+1:]
+	for {
+		f.temps++
+		n := fmt.Sprint(f.temps)
+		name := pattern + n
+		if i := strings.LastIndex(pattern, "*"); i >= 0 {
+			name = pattern[:i] + n + pattern[i+1:]
+		}
+		path := filepath.Join(parent, name)
+		if f.kindOf(path) == kindMissing {
+			f.Dirs[path] = true
+			return path, nil
+		}
 	}
-	path := filepath.Join(f.abs(dir), name)
-	f.Dirs[path] = true
-	return path, nil
 }
 
 // RemoveAll removes path and everything under it; a missing path is fine.

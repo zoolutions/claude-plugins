@@ -15,9 +15,11 @@ plugin cache copies only the plugin directories, so users get the released binar
 
 ## Tests
 
+From the repository root:
+
 ```bash
-cd tools && go vet ./... && go test ./...
-sh test/launcher_test.sh                      # the launcher, from the repository root
+(cd tools && go vet ./... && go test ./...)
+sh test/launcher_test.sh                      # the launcher
 ```
 
 CI runs both on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd64 and linux/arm64.
@@ -26,11 +28,13 @@ CI runs both on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd6
 
 1. Write `internal/<tool>` test-first: table-driven tests against `sysfake.Fake`, never the real
    machine. A method `sys.System` lacks is added to the interface, `Real` and the fake, with a test.
-2. Register it in `cmd/flow-tools/main.go` (`machine-tools` for the machine plugin) under the
-   name the launcher uses.
+2. Register it in `cmd/flow-tools/main.go` (`cmd/machine-tools/main.go` for the machine plugin)
+   under the name the launcher uses.
 3. Run it before any release carries it: `FLOW_TOOLS_DEV=1 plugins/flow/bin/flow-tools <tool> …`
-   builds this module and runs it.
-4. Leave `plugins/flow/tools.lock` alone. The release workflow's bump PR lists the tools the
-   released binary registers (`flow-tools --tools`); until then the launcher runs the Ruby script.
+   builds this module and runs a flow tool; `(cd tools && go run ./cmd/machine-tools <tool> …)`
+   runs a machine tool.
+4. Leave `plugins/flow/tools.lock` alone. The tools release workflow (#65, not in the repository
+   yet) opens a bump PR that lists the tools the released binary registers (`flow-tools --tools`);
+   until a merged bump names the tool, the launcher runs its Ruby script.
 
 ## Parity

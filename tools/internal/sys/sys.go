@@ -19,7 +19,7 @@ type RunOpts struct {
 	Dir     string        // the working directory; "" is the caller's
 	Env     []string      // KEY=VALUE added to the inherited environment; a later entry wins
 	Stdin   []byte        // nil gives the command an empty stdin
-	Timeout time.Duration // 0 waits forever; past it the process is killed
+	Timeout time.Duration // 0 waits forever, for the output too; past it the process is killed
 }
 
 // RunResult is what a command did. A command that could not start (not
@@ -31,11 +31,12 @@ type RunResult struct {
 	ExitCode int   // -1 when it never started or did not exit by itself (a signal, the timeout)
 	StartErr error // why it could not start
 	TimedOut bool  // killed after RunOpts.Timeout
+	Err      error // it ran, but its output may be incomplete (a timed run's grandchild held the pipes)
 }
 
-// OK is true when the command started and exited 0.
+// OK is true when the command started, exited 0 and its output is whole.
 func (r RunResult) OK() bool {
-	return r.StartErr == nil && !r.TimedOut && r.ExitCode == 0
+	return r.StartErr == nil && !r.TimedOut && r.Err == nil && r.ExitCode == 0
 }
 
 // System is everything a tool asks of the machine.
@@ -58,6 +59,6 @@ type System interface {
 	Now() time.Time                            // Real's carries a monotonic reading
 	Sleep(d time.Duration)
 	Pid() int
-	Platform() string // runtime.GOOS: "darwin", "linux"
+	Platform() string // runtime.GOOS: "darwin", "linux" (also "windows", where nothing runs yet)
 	NumCPU() int
 }

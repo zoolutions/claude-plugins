@@ -16,8 +16,9 @@ import (
 // Real is the machine the binary runs on.
 type Real struct{}
 
-// waitDelay bounds the wait for a killed command's pipes: a grandchild that
-// keeps them open must not hold the tool past its timeout.
+// waitDelay bounds a timed run's wait for its pipes once the command is
+// done or killed: a grandchild that keeps them open must not hold the tool
+// past its timeout. An untimed run waits for them, as Open3.capture2 does.
 const waitDelay = 2 * time.Second
 
 // Run runs opts.Argv and collects its output.
@@ -40,19 +41,36 @@ func (Real) Run(opts RunOpts) RunResult {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	cmd.WaitDelay = waitDelay
+	// Killed by the timeout, known here rather than from the exit status:
+	// on Windows a killed process exits 1.
+	killed := false
+	if opts.Timeout > 0 {
+		cmd.WaitDelay = waitDelay
+		cmd.Cancel = func() error {
+			killed = true
+			return cmd.Process.Kill()
+		}
+	}
 
 	if err := cmd.Start(); err != nil {
 		return RunResult{ExitCode: -1, StartErr: err}
 	}
-	_ = cmd.Wait() // the exit status is in ProcessState
-	code := cmd.ProcessState.ExitCode()
-	return RunResult{
-		Stdout:   stdout.Bytes(),
-		Stderr:   stderr.Bytes(),
-		ExitCode: code,
-		TimedOut: code == -1 && errors.Is(ctx.Err(), context.DeadlineExceeded),
+	result := RunResult{}
+	if err := cmd.Wait(); err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			result.Err = err
+		}
 	}
+	result.Stdout = stdout.Bytes()
+	result.Stderr = stderr.Bytes()
+	result.ExitCode = cmd.ProcessState.ExitCode()
+	if killed {
+		result.TimedOut = true
+		result.ExitCode = -1
+		result.Err = nil
+	}
+	return result
 }
 
 func (Real) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }

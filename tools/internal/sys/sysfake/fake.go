@@ -73,13 +73,16 @@ func (f *Fake) Script(result sys.RunResult, argv ...string) {
 }
 
 func (f *Fake) record(name string, args ...string) {
-	f.Calls = append(f.Calls, Call{Name: name, Args: args})
+	f.Calls = append(f.Calls, Call{Name: name, Args: append([]string(nil), args...)})
 }
 
 // Run answers from the script; an unscripted command never starts.
 func (f *Fake) Run(opts sys.RunOpts) sys.RunResult {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	opts.Argv = append([]string(nil), opts.Argv...)
+	opts.Env = append([]string(nil), opts.Env...)
+	opts.Stdin = append([]byte(nil), opts.Stdin...)
 	f.record("Run", opts.Argv...)
 	f.Runs = append(f.Runs, opts)
 	result, ok := f.Commands[Key(opts.Argv...)]
@@ -104,12 +107,15 @@ func (f *Fake) Now() time.Time {
 	return f.Clock
 }
 
-// Sleep moves the clock forward by d and returns at once.
+// Sleep moves the clock forward by d and returns at once; like time.Sleep,
+// a d of zero or less does nothing.
 func (f *Fake) Sleep(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("Sleep", d.String())
-	f.Clock = f.Clock.Add(d)
+	if d > 0 {
+		f.Clock = f.Clock.Add(d)
+	}
 }
 
 func (f *Fake) Getwd() (string, error) {

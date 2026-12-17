@@ -41,7 +41,8 @@ carries it and [`tools.lock`](tools.lock) lists it in `ported=`. Until then, or 
 cannot be had, it runs the tool's Ruby script with the same arguments, stdin and exit code.
 
 The first call downloads `flow-tools-<os>-<arch>` from the `tools-v<version>` release into
-`${XDG_CACHE_HOME:-~/.cache}/zoolutions-claude-plugins/flow-tools/<version>/`, checks it against the
+`<cache>/zoolutions-claude-plugins/flow-tools/<version>/`, where `<cache>` is `XDG_CACHE_HOME` when it
+is an absolute path, else `~/.cache`. It checks the download against the
 lock's sha256 and moves it into place; later calls run it with no network. A checksum mismatch
 deletes the download unrun and says so.
 
@@ -53,11 +54,12 @@ deletes the download unrun and says so.
 | `FLOW_TOOLS_LAUNCHER` | set by the launcher to its own resolved path, so a command a tool prints names it |
 
 Under the Bash sandbox the cache directory is not writable and `github.com` is not reachable, so a
-ported tool runs its Ruby script (one line on stderr says why). To use the binary there, allow
+ported tool whose binary is not cached yet runs its Ruby script (one line on stderr says why). To use the binary there, allow
 writes to `~/.cache/zoolutions-claude-plugins` (or point `XDG_CACHE_HOME` at a writable directory)
 and the hosts `github.com` and `release-assets.githubusercontent.com`, where its download
-redirects. A tool with no Ruby script left exits 69 and prints the URL, the directory and the
-commands that put the binary in place by hand.
+redirects. A tool with no Ruby script left exits 69 and prints the URL and, when it has a cache
+directory, that directory and the commands that put the binary in place by hand; without one it
+asks for `HOME` or `XDG_CACHE_HOME`.
 
 ## Writing on GitHub
 

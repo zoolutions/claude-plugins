@@ -247,3 +247,42 @@ func TestConcurrentUse(t *testing.T) {
 		t.Errorf("Runs = %d", len(fake.Runs))
 	}
 }
+
+func TestRunRecordsCopies(t *testing.T) {
+	fake := sysfake.New()
+	argv := []string{"git", "status"}
+	env := []string{"A=1"}
+	stdin := []byte("in")
+	fake.Run(sys.RunOpts{Argv: argv, Env: env, Stdin: stdin})
+	argv[1], env[0], stdin[0] = "log", "A=2", 'X'
+	if run := fake.Runs[0]; run.Argv[1] != "status" || run.Env[0] != "A=1" || string(run.Stdin) != "in" {
+		t.Errorf("Runs changed with the caller's slices: %+v", run)
+	}
+	if call := fake.Calls[0]; call.Args[1] != "status" {
+		t.Errorf("Calls changed with the caller's slice: %+v", call)
+	}
+}
+
+func TestSleepNeverMovesTheClockBack(t *testing.T) {
+	fake := sysfake.New()
+	start := fake.Now()
+	fake.Sleep(-time.Minute)
+	fake.Sleep(0)
+	if got := fake.Now(); !got.Equal(start) {
+		t.Errorf("clock moved to %s", got)
+	}
+}
+
+func TestMkdirTempFollowsLinksAndNeverReuses(t *testing.T) {
+	fake := tree()
+	dir, err := fake.MkdirTemp("/repo/dirlink", "t*")
+	if err != nil || dir != "/repo/sub/t1" {
+		t.Errorf("MkdirTemp through a link = %q, %v", dir, err)
+	}
+	fake.Files["/tmp/x2"] = []byte("taken")
+	fake.Dirs["/tmp/x3"] = true
+	got, err := fake.MkdirTemp("", "x*")
+	if err != nil || got != "/tmp/x4" {
+		t.Errorf("MkdirTemp reused an existing path: %q, %v", got, err)
+	}
+}

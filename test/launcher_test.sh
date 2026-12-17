@@ -6,7 +6,8 @@
 # A `ruby` shim on PATH runs the stub scripts with sh, so no Ruby is needed.
 
 # Nothing from the caller's environment may steer a case.
-unset CDPATH FLOW_TOOLS_DEV FLOW_TOOLS_NO_DOWNLOAD FLOW_TOOLS_RELEASE_URL FLOW_TOOLS_LAUNCHER
+unset CDPATH FLOW_TOOLS_DEV FLOW_TOOLS_NO_DOWNLOAD FLOW_TOOLS_RELEASE_URL FLOW_TOOLS_LAUNCHER \
+  LAUNCHER STDIN_FILE STUB_STDIN STUB_EXIT RAN_MARKER
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 repo=$(dirname -- "$here")
 launcher_src=$repo/plugins/flow/bin/flow-tools
@@ -272,6 +273,7 @@ t_unwritable_cache() {
 t_concurrent_cold_launches() {
   setup
   write_lock "budget"
+  pids=
   i=1
   while [ $i -le 8 ]; do
     (
@@ -279,12 +281,15 @@ t_concurrent_cold_launches() {
       export HOME XDG_CACHE_HOME FLOW_TOOLS_RELEASE_URL
       exec env PATH="$shim:$PATH" "$launcher" budget "$i"
     ) >"$case_dir/out.$i" 2>"$case_dir/err.$i" &
+    pids="$pids $!"
     i=$((i + 1))
   done
-  wait
   i=1
-  while [ $i -le 8 ]; do
+  for pid in $pids; do
+    wait "$pid"
+    check "launch $i exits 0" is "$?" 0
     check "launch $i ran the binary" has "$case_dir/out.$i" "binary:[budget][$i]"
+    check "launch $i quiet" empty "$case_dir/err.$i"
     i=$((i + 1))
   done
   check "one file in the version dir" is "$(ls -A "$(cached_dir 1.2.3)")" "$asset"
