@@ -56,7 +56,7 @@ class FlowToolsCallsTest < Minitest::Test
 
   # The launcher's usage line is the list the skills may call.
   def test_the_tools_are_the_launchers
-    usage = `sh #{File.join(FLOW, "bin", "flow-tools")} --help`
+    usage = IO.popen(["sh", File.join(FLOW, "bin", "flow-tools"), "--help"], &:read)
 
     assert_includes usage, "tools: #{TOOLS.join(" ")}"
   end
@@ -82,6 +82,15 @@ class FlowToolsCallsTest < Minitest::Test
   def test_the_load_check_stays_fail_open_without_the_launcher
     assert_match(/Any exit but 3 \(no `flow-tools` on `PATH`, a crash\) counts as ok/, skill("lfg"))
     assert_match(/no\s+`flow-tools` on `PATH`, a crash\) → spawn/, skill("follow-through"))
+  end
+
+  # The README's examples are pasted into a person's terminal, where bin/ is
+  # not on PATH.
+  def test_the_readme_says_how_to_run_a_tool_outside_claude_code
+    readme = File.read(File.join(FLOW, "README.md"), encoding: "UTF-8").gsub(/\s+/, " ")
+
+    assert_includes readme, "In your own terminal `bin/` is not on `PATH`"
+    assert_includes readme, "`<the plugin's directory>/bin/flow-tools …`"
   end
 
   def test_effort_runs_from_the_checkout

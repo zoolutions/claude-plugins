@@ -39,6 +39,8 @@ run is cleaned up by the next one, and `/flow:worktrees` shows the same verdicts
 plugin is enabled, in subagents and `claude -p` too. A tool runs from the Go binary once a release
 carries it and [`tools.lock`](tools.lock) lists it in `ported=`. Until then, or when the binary
 cannot be had, it runs the tool's Ruby script with the same arguments, stdin and exit code.
+In your own terminal `bin/` is not on `PATH`: run a `flow-tools` line of this README as
+`<the plugin's directory>/bin/flow-tools …`.
 
 The first call downloads `flow-tools-<os>-<arch>` from the `tools-v<version>` release into
 `<cache>/zoolutions-claude-plugins/flow-tools/<version>/`, where `<cache>` is `XDG_CACHE_HOME` when it
