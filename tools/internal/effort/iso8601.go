@@ -4,9 +4,11 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 )
 
-var iso8601Re = regexp.MustCompile(`(?i)\A(-?\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?(Z|[+-]\d\d(?::?\d\d)?)?\z`)
+var iso8601Re = regexp.MustCompile(`(?i)\A` + rubyish.Ws + `*(-?\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?(Z|[+-]\d\d(?::?\d\d)?)?` + rubyish.Ws + `*\z`)
 
 func divmod(a, b int) (q, r int) {
 	q, r = a/b, a%b
@@ -117,13 +119,14 @@ func zoneOffset(zone string) int {
 	return sign * (hh*60 + mm) * 60
 }
 
-// ParseISO8601 is Time.iso8601 of Ruby's time.rb: strict xmlschema, a stamp
-// without a zone is in local (the process's TZ in the binary), out-of-range
+// ParseISO8601 is Time.iso8601 of Ruby's time.rb: strict xmlschema, spaces
+// around it allowed, a stamp without a zone is Time.local in local (see
+// rubyish.Zone), out-of-range
 // fields are an error, but a day past the month's end rolls over (Feb 30 is
 // Mar 1) and an offset is applied field by field as time.rb does. An offset
 // of a day or more is an error, as Ruby's localtime(offset) raises. A year
 // past ten characters is refused: Ruby would make a bignum year of it.
-func ParseISO8601(s string, local *time.Location) (time.Time, bool) {
+func ParseISO8601(s string, local rubyish.Zone) (time.Time, bool) {
 	m := iso8601Re.FindStringSubmatch(s)
 	if m == nil {
 		return time.Time{}, false
@@ -148,20 +151,22 @@ func ParseISO8601(s string, local *time.Location) (time.Time, bool) {
 		}
 		nsec, _ = strconv.Atoi(frac)
 	}
-	loc := local
 	if m[8] != "" {
 		off := zoneOffset(m[8])
 		if off >= 86400 || off <= -86400 {
 			return time.Time{}, false
 		}
 		year, mon, day, hour, min, sec = applyOffset(year, mon, day, hour, min, sec, off)
-		loc = time.UTC
 	}
 	if mon < 1 || mon > 12 || day < 1 || day > 31 || hour < 0 || hour > 24 ||
 		min < 0 || min > 59 || sec < 0 || sec > 60 || (hour == 24 && (min > 0 || sec > 0)) {
 		return time.Time{}, false
 	}
-	return time.Date(year, time.Month(mon), day, hour, min, sec, nsec, loc), true
+	wall := time.Date(year, time.Month(mon), day, hour, min, sec, nsec, time.UTC)
+	if m[8] != "" {
+		return wall, true
+	}
+	return time.Unix(local.Unix(wall), int64(nsec)), true
 }
 
 // Hours is the hours from start to now, from Unix seconds: time.Sub

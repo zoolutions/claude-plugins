@@ -108,7 +108,10 @@ var officious = []switchDef{{"help", help, Opt{}}, {"*-completion-bash", bash, O
 // quoted, each run of ASCII word characters that ends at a (Unicode) word
 // boundary followed by \w*, anchored at the start. So "val" matches
 // "validator" and "*-c-b" matches "*-completion-bash".
-func completionPattern(key string, icase bool) *regexp.Regexp {
+//
+// Unicode folding (ſ is s, ß is ss) needs a UTF-8 locale: under C, Ruby's
+// ARGV is US-ASCII and a non-ASCII byte matches only itself.
+func completionPattern(key string, icase, unicode bool) *regexp.Regexp {
 	var sb strings.Builder
 	sb.WriteString(`\A`)
 	if icase {
@@ -117,9 +120,13 @@ func completionPattern(key string, icase bool) *regexp.Regexp {
 	runes := []rune(key)
 	for i := 0; i < len(runes); {
 		if !isASCIIWord(runes[i]) {
-			if fold, ok := multiFold[runes[i]]; ok && icase {
+			fold, multi := multiFold[runes[i]]
+			switch {
+			case !unicode:
+				sb.WriteString(`(?-i:` + regexp.QuoteMeta(string(runes[i])) + `)`)
+			case multi && icase:
 				sb.WriteString(fold)
-			} else {
+			default:
 				sb.WriteString(regexp.QuoteMeta(string(runes[i])))
 			}
 			i++
@@ -165,7 +172,7 @@ func (p *parser) complete(name string, icase bool) (switchDef, string) {
 			}
 		}
 	}
-	pattern := completionPattern(name, icase)
+	pattern := completionPattern(name, icase, p.UTF8)
 	for _, list := range p.lists {
 		var hits []switchDef
 		for _, sw := range list {
@@ -223,7 +230,7 @@ func (p *parser) candidates(word string) string {
 	default:
 		return "" // a short word: no option here has a short name
 	}
-	pattern := completionPattern(word, true)
+	pattern := completionPattern(word, true, p.UTF8)
 	var out strings.Builder
 	for _, o := range p.Opts {
 		if pattern.MatchString("--" + o.Name) {

@@ -1,6 +1,7 @@
 package budget
 
 import (
+	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 	"math/big"
 	"strings"
 	"testing"
@@ -39,8 +40,8 @@ func line(in Input) (string, bool) {
 	if in.Now.IsZero() {
 		in.Now = now
 	}
-	if in.Local == nil {
-		in.Local = time.UTC
+	if in.Local.Loc == nil {
+		in.Local.Loc = time.UTC
 	}
 	return Line(in)
 }
@@ -165,7 +166,7 @@ func TestAStampNamingAnotherIssuePrintsNothing(t *testing.T) {
 
 func TestAZonelessStampIsLocalTime(t *testing.T) {
 	plus1 := time.FixedZone("plus1", 3600)
-	got, ok := line(Input{Notes: notes("2026-12-10T11:36:00", ""), Local: plus1})
+	got, ok := line(Input{Notes: notes("2026-12-10T11:36:00", ""), Local: rubyish.Zone{Loc: plus1}})
 	if !ok || got != "Budget: 1.4 h elapsed (no estimate)" {
 		t.Errorf("got (%q, %v)", got, ok)
 	}

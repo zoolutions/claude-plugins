@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/effort"
+	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 )
 
 // startRe is START: ^ and $ are line anchors, \S is not [ \t\n\v\f\r].
@@ -34,7 +35,7 @@ type Row struct {
 
 // StartedAt is the start stamp's time; false when there is none, it does
 // not parse, or it names another issue than issue (nil asks for none).
-func StartedAt(notes string, issue *big.Int, local *time.Location) (time.Time, bool) {
+func StartedAt(notes string, issue *big.Int, local rubyish.Zone) (time.Time, bool) {
 	m := startRe.FindStringSubmatch(notes)
 	if m == nil {
 		return time.Time{}, false
@@ -63,22 +64,18 @@ func Estimate(text string) map[string]Row {
 	return found
 }
 
-// Input is what Line reads. A nil count is 0; a nil Local is time.Local.
+// Input is what Line reads. A nil count is 0; a zero Local is time.Local.
 type Input struct {
 	Notes, Estimate   string // the notes file, and the fallback estimate text
 	Validator, Review *big.Int
 	Issue             *big.Int // the --issue the stamp must name, if it names one
 	Now               time.Time
-	Local             *time.Location // a zoneless stamp's zone
+	Local             rubyish.Zone // a zoneless stamp's zone
 }
 
 // Line is the budget line; false when there is no usable start.
 func Line(in Input) (string, bool) {
-	local := in.Local
-	if local == nil {
-		local = time.Local
-	}
-	start, ok := StartedAt(in.Notes, in.Issue, local)
+	start, ok := StartedAt(in.Notes, in.Issue, in.Local)
 	if !ok || start.After(in.Now) {
 		return "", false
 	}

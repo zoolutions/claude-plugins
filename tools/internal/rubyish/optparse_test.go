@@ -223,6 +223,53 @@ func TestParseMatchesOptionParser(t *testing.T) {
 	}
 }
 
+func TestParseUnderTheCLocale(t *testing.T) {
+	// Ruby's ARGV is then US-ASCII: no Unicode case folding, and bytes that
+	// are not UTF-8 are no error.
+	spec := testSpec
+	spec.UTF8 = false
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--i\u017f", "1"}, "error invalid option: --i\u017f"},
+		{[]string{"--i\u00df", "1"}, "error invalid option: --i\u00df"},
+		{[]string{"--e\ufb06", "x"}, "error invalid option: --e\ufb06"},
+		{[]string{"--ISS", "1"}, `ok issue=1 rest=[]`},
+		{[]string{"--*-completion-bash=--i\u017f"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--notes", "n.md", "\xff"}, `ok notes=n.md rest=["\xff"]`},
+		{[]string{"--\xff"}, "error invalid option: --\xff"},
+	} {
+		p, err := Parse(tc.args, spec)
+		if got := describe(p, err); got != tc.want {
+			t.Errorf("Parse(%q)\n got %s\nwant %s", tc.args, got, tc.want)
+		}
+	}
+}
+
+func TestParseAShortOptionThatIsDeclared(t *testing.T) {
+	// A declared option that starts with h takes -h from the built-in help.
+	spec := testSpec
+	spec.Opts = append([]Opt{{Name: "hours", Arg: "N", Integer: true}}, testOpts...)
+	help := "exit 0 stdout=" + fmt.Sprintf("%q", "usage: prog [opts]\n        --hours N\n"+strings.TrimPrefix(testHelp, "usage: prog [opts]\n")) + ` stderr=""`
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-h", "3"}, `ok hours=3 rest=[]`},
+		{[]string{"--h", "3"}, `ok hours=3 rest=[]`},
+		{[]string{"-h3"}, `ok hours=3 rest=[]`},
+		{[]string{"-h=3"}, `error invalid argument: -h=3`},
+		{[]string{"--he", "3"}, help},
+		{[]string{"--help"}, help},
+	} {
+		p, err := Parse(tc.args, spec)
+		if got := describe(p, err); got != tc.want {
+			t.Errorf("Parse(%q)\n got %s\nwant %s", tc.args, got, tc.want)
+		}
+	}
+}
+
 func TestParseLeavesArgsAlone(t *testing.T) {
 	args := []string{"--notes", "n.md", "x"}
 	if _, err := Parse(args, testSpec); err != nil {

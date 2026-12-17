@@ -184,7 +184,8 @@ func TestRunArgumentsThatAreNotUTF8(t *testing.T) {
 	}{
 		{"darwin", "en_US.UTF-8", "budget.rb: ArgumentError: invalid byte sequence in UTF-8 (no budget line)\n", 0},
 		{"darwin", "en_US.utf8", "budget.rb: invalid argument: \xff\n", 2},
-		{"linux", "en_US.utf8", "budget.rb: ArgumentError: invalid byte sequence in UTF-8 (no budget line)\n", 0},
+		{"linux", "C.UTF-8", "budget.rb: ArgumentError: invalid byte sequence in UTF-8 (no budget line)\n", 0},
+		{"linux", "en_US.UTF-8", "budget.rb: invalid argument: \xff\n", 2}, // not installed
 		{"linux", "C", "budget.rb: invalid argument: \xff\n", 2},
 	} {
 		f := fake(map[string]string{"n.md": notes(start14, full)})

@@ -2,6 +2,7 @@ package effort
 
 import (
 	"fmt"
+	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 	"math"
 	"testing"
 	"time"
@@ -67,6 +68,8 @@ var kolkata = [][2]string{
 	{"2020-01-01T00:00:00,5Z", "error"},
 	{"２０２０-01-01T00:00:00Z", "error"},
 	{"2020-01-01T00:00:00+05:3", "error"},
+	{" \t2020-01-01T00:00:00Z\v\n", "1577836800.000000000"},
+	{"\u00a02020-01-01T00:00:00Z", "error"},
 }
 
 func TestParseISO8601MatchesRuby(t *testing.T) {
@@ -76,7 +79,7 @@ func TestParseISO8601MatchesRuby(t *testing.T) {
 	}
 	for _, tc := range kolkata {
 		got := "error"
-		if v, ok := ParseISO8601(tc[0], loc); ok {
+		if v, ok := ParseISO8601(tc[0], rubyish.Zone{Loc: loc}); ok {
 			got = unixText(v)
 		}
 		if got != tc[1] {
@@ -95,8 +98,11 @@ func TestParseISO8601ZonelessIsLocal(t *testing.T) {
 		{"2020-01-01T00:00:00", "1577854800.000000000"},
 		{"2020-07-01T12:00:00", "1593619200.000000000"},
 		{"2020-02-30T12:00:00", "1583082000.000000000"},
+		{"2026-11-01T01:30:00", "1793514600.000000000"}, // twice: the later
+		{"2026-03-08T02:30:00", "1772955000.000000000"}, // skipped: the offset before
+		{"2026-11-01T01:30:00.25", "1793514600.250000000"},
 	} {
-		v, ok := ParseISO8601(tc[0], loc)
+		v, ok := ParseISO8601(tc[0], rubyish.Zone{Loc: loc})
 		if !ok || unixText(v) != tc[1] {
 			t.Errorf("ParseISO8601(%q) = %s %v, want %s", tc[0], unixText(v), ok, tc[1])
 		}
@@ -104,7 +110,7 @@ func TestParseISO8601ZonelessIsLocal(t *testing.T) {
 }
 
 func TestParseISO8601RejectsAYearPastTenDigits(t *testing.T) {
-	if _, ok := ParseISO8601("12345678901-01-01T00:00:00Z", time.UTC); ok {
+	if _, ok := ParseISO8601("12345678901-01-01T00:00:00Z", rubyish.Zone{Loc: time.UTC}); ok {
 		t.Error("an 11-digit year parsed")
 	}
 }
@@ -115,7 +121,7 @@ func TestHours(t *testing.T) {
 		t.Errorf("Hours = %v", got)
 	}
 	// time.Sub saturates at about 292 years; Ruby's Time#- does not.
-	far, _ := ParseISO8601("0001-01-01T00:00:00Z", time.UTC)
+	far, _ := ParseISO8601("0001-01-01T00:00:00Z", rubyish.Zone{Loc: time.UTC})
 	if got := Hours(far, start); math.Abs(got-17759026.6) > 0.1 {
 		t.Errorf("Hours over two millennia = %v", got)
 	}

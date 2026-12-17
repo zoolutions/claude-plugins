@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
@@ -31,9 +30,7 @@ var options = []rubyish.Opt{
 // stderr), 2 for a usage error; --help exits 0, --version 1, as
 // OptionParser's do.
 func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	installed := func(path string) bool { _, err := system.Stat(path); return err == nil }
-	utf8 := rubyish.UTF8Locale(system.Getenv, system.Platform(), installed)
-	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: prog, Banner: banner, UTF8: utf8})
+	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: prog, Banner: banner, UTF8: utf8Argv(system, args)})
 	var exit *rubyish.Exit
 	var usage *rubyish.Error
 	var raised *rubyish.Raise
@@ -64,6 +61,20 @@ func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer
 	return 0
 }
 
+// utf8Argv is whether Ruby's ARGV would be UTF-8; it matters only for an
+// argument that is not ASCII, so the locale is looked up only then.
+func utf8Argv(system sys.System, args []string) bool {
+	for _, arg := range args {
+		for i := 0; i < len(arg); i++ {
+			if arg[i] >= 0x80 {
+				exists := func(path string) bool { _, err := system.Stat(path); return err == nil }
+				return rubyish.UTF8Locale(rubyish.Libc{Getenv: system.Getenv, Platform: system.Platform(), Exists: exists, ReadFile: system.ReadFile})
+			}
+		}
+	}
+	return false
+}
+
 func budget(system sys.System, p *rubyish.Parsed) (string, bool, error) {
 	notesPath, given := p.Strings["notes"]
 	if !given {
@@ -89,7 +100,8 @@ func budget(system sys.System, p *rubyish.Parsed) (string, bool, error) {
 		}
 	}
 	text, ok := Line(Input{Notes: notes, Estimate: fallback, Validator: p.Integers["validator"],
-		Review: p.Integers["review"], Issue: issue, Now: system.Now(), Local: time.Local})
+		Review: p.Integers["review"], Issue: issue, Now: system.Now(),
+		Local: rubyish.LocalZone(rubyish.Libc{Getenv: system.Getenv, Platform: system.Platform(), ReadFile: system.ReadFile})})
 	return text, ok, nil
 }
 
