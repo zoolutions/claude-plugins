@@ -44,7 +44,8 @@ The first call downloads `flow-tools-<os>-<arch>` from the `tools-v<version>` re
 `<cache>/zoolutions-claude-plugins/flow-tools/<version>/`, where `<cache>` is `XDG_CACHE_HOME` when it
 is an absolute path, else `~/.cache`. It checks the download against the
 lock's sha256 and moves it into place; later calls run it with no network. A checksum mismatch
-deletes the download unrun and says so.
+deletes the download unrun and says so. `bin/flow-tools --version` always runs the pinned binary
+(`flow-tools <version>`), ported tool or not; with no release pinned it exits 1.
 
 | Variable | Effect |
 |---|---|
@@ -59,7 +60,8 @@ writes to `~/.cache/zoolutions-claude-plugins` (or point `XDG_CACHE_HOME` at a w
 and the hosts `github.com` and `release-assets.githubusercontent.com`, where its download
 redirects. A tool with no Ruby script left exits 69 and prints the URL and, when it has a cache
 directory, that directory and the commands that put the binary in place by hand; without one it
-asks for `HOME` or `XDG_CACHE_HOME`.
+asks for `HOME` or `XDG_CACHE_HOME`. After a checksum mismatch it exits 69 too, saying the asset is
+not the one the lock pins, since access is not the problem.
 
 ## Writing on GitHub
 

@@ -1,0 +1,66 @@
+name: tools-lock
+
+# Fails a change whose plugins/flow/tools.lock does not match the checksums of
+# the release it names, and tests the two scripts the release workflow shares.
+# A PR the release workflow opens does not start this by itself: close and
+# reopen it (tools/RELEASING.md).
+
+on:
+  pull_request:
+    paths:
+      - plugins/flow/tools.lock
+      - .github/scripts/**
+      - .github/workflows/tools-lock.yml
+      - test/tools_lock_test.sh
+  push:
+    branches: [main]
+    paths:
+      - plugins/flow/tools.lock
+      - .github/scripts/**
+      - .github/workflows/tools-lock.yml
+      - test/tools_lock_test.sh
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: scripts (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        if: runner.os == 'Linux'
+        run: shellcheck -s sh .github/scripts/*.sh test/tools_lock_test.sh
+      - name: every .github/scripts/* file is mode 100755
+        if: runner.os == 'Linux'
+        run: |
+          files=$(git ls-files -s '.github/scripts/*')
+          if [ -z "$files" ]; then
+            echo "::error::no file matches .github/scripts/*"
+            exit 1
+          fi
+          bad=$(printf '%s\n' "$files" | awk '$1 != "100755"')
+          if [ -n "$bad" ]; then
+            echo "::error::not mode 100755:"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+      # ubuntu's sh is dash; macOS's is bash 3.2 in POSIX mode.
+      - name: script tests
+        run: sh test/tools_lock_test.sh
+
+  check:
+    name: tools.lock matches its release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/check-tools-lock.sh
