@@ -41,7 +41,7 @@ by hand.
 git switch main && git pull --ff-only
 (cd tools && go vet ./... && go test ./...)
 git tag tools-vX.Y.Z && git push origin tools-vX.Y.Z
-gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+gh run watch "$(gh run list --workflow release.yml --event push --limit 1 --json databaseId --jq '.[0].databaseId')"
 gh release view tools-vX.Y.Z --json assets --jq '.assets[].name'   # 9 binaries and checksums.txt
 ```
 
@@ -74,8 +74,9 @@ FLOW_TOOLS_NO_DOWNLOAD=1 plugins/flow/bin/flow-tools --version   # the same, fro
 
 ## Recover
 
-- **A job failed.** "Re-run failed jobs". `publish` uploads only what an earlier attempt left out
-  and refuses to replace binaries the release already holds; `bump` reuses a pushed
+- **A job failed.** "Re-run failed jobs". `publish` fails if the release already holds an asset
+  with other bytes, uploads only what an earlier attempt left out, and publishes a release an
+  interrupted attempt left as a draft; `bump` reuses a pushed
   `tools-lock/X.Y.Z` branch that pins the same lock and ends green when the PR is already open or
   `main` already pins the release.
 - **A release is bad.** Cut a new patch tag. Never move a tag, delete a release or replace its

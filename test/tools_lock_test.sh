@@ -211,6 +211,10 @@ t_bump_rejects_bad_input() {
   check "a tool name with a ;: exit 1" is "$status" 1
   bump 0.1.0 "$case_dir/none" ""
   check "a missing checksums file: exit 1" is "$status" 1
+  : >"$case_dir/empty"
+  bump 0.1.0 "$case_dir/empty" ""
+  check "an empty checksums file: exit 1" is "$status" 1
+  check "an empty checksums file: says so" has "$err" "empty"
   bump 0.1.0 "$sums"
   check "two arguments: exit 2" is "$status" 2
   sed "s/^$H_LA /XYZ /" "$sums" >"$case_dir/badhash"
@@ -289,6 +293,21 @@ t_check_fails_on_an_empty_download() {
   result "an empty checksums download is a failure, never a pass"
 }
 
+t_check_fails_on_an_empty_or_unrelated_argument() {
+  setup
+  bump 0.1.0 "$sums" ""
+  : >"$case_dir/empty"
+  check_lock "$case_dir/empty"
+  check "an empty file: exit 1" is "$status" 1
+  check "an empty file: says so" has "$err" "empty"
+  check "an empty file: never matches" lacks "$out" "matches"
+  printf '%s  something-else\n' "$H_M" >"$case_dir/unrelated"
+  check_lock "$case_dir/unrelated"
+  check "unrelated checksums: exit 1" is "$status" 1
+  check "unrelated checksums: names a platform" has "$err" "flow-tools-linux-amd64"
+  result "check fails on an empty or unrelated checksums.txt argument"
+}
+
 t_check_fails_for_a_missing_platform_hash() {
   setup
   bump 0.1.0 "$sums" ""
@@ -359,6 +378,7 @@ for t in \
   t_bump_needs_version_and_ported_lines \
   t_check_passes_after_bump t_check_fetches_the_release_checksums t_check_names_an_altered_hash \
   t_check_fails_for_a_wrong_version t_check_fails_on_an_empty_download \
+  t_check_fails_on_an_empty_or_unrelated_argument \
   t_check_fails_for_a_missing_platform_hash t_check_passes_an_unpinned_lock_with_a_notice \
   t_check_fails_an_unpinned_lock_with_hashes t_check_ignores_windows_and_machine_lines \
   t_check_last_duplicate_key_wins t_check_rejects_a_bad_version; do

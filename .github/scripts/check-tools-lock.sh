@@ -7,7 +7,9 @@
 # fetched from the release tools-v<version> the lock names. Keys are read as
 # the launcher reads them: comments skipped, the last of a repeated key wins.
 # A lock that pins nothing (empty version=, no hash, no tool) passes with a
-# notice: that is the state before the first release.
+# notice: that is the state before the first release. It does not check
+# ported= against the binary: the release workflow's bump sets it from what the
+# released binary's --tools prints, and a port PR never edits the lock.
 #
 # TOOLS_LOCK names another lock and TOOLS_RELEASE_URL replaces the releases
 # URL before /tools-v<version>/checksums.txt (the tests use both).
@@ -80,6 +82,7 @@ esac
 if [ $# -eq 1 ]; then
   sums=$1
   [ -f "$sums" ] && [ -r "$sums" ] || die 1 "cannot read $sums"
+  [ -s "$sums" ] || die 1 "$sums is empty"
 else
   command -v curl >/dev/null 2>&1 || die 1 "no curl on PATH to fetch the release's checksums.txt"
   url=${TOOLS_RELEASE_URL:-https://github.com/zoolutions/claude-plugins/releases/download}/tools-v$version/checksums.txt
@@ -95,13 +98,16 @@ else
   fi
 fi
 
-if ! printf '%s\n' "$parsed" | awk -v lock="$lock" -v version="$version" '
-  FNR == NR {
-    sub(/\r$/, "")
-    name = $2
-    sub(/^\*/, "", name)
-    if (NF == 2) hash[name] = $1
-    next
+if ! printf '%s\n' "$parsed" | awk -F "$tab" -v lock="$lock" -v version="$version" -v sums="$sums" '
+  BEGIN {
+    while ((getline line < sums) > 0) {
+      sub(/\r$/, "", line)
+      if (split(line, f, " ") != 2) continue
+      name = f[2]
+      sub(/^\*/, "", name)
+      hash[name] = f[1]
+    }
+    close(sums)
   }
   $1 == "sha256" {
     asset = "flow-tools-" $2
@@ -111,12 +117,13 @@ if ! printf '%s\n' "$parsed" | awk -v lock="$lock" -v version="$version" '
     else ok++
   }
   END {
+    if (ok == 0 && bad == "") bad = "no platform was compared\n"
     if (bad != "") {
       printf "%s does not match the release tools-v%s:\n%s", lock, version, bad > "/dev/stderr"
       exit 1
     }
     printf "%s matches the release tools-v%s (%d platforms)\n", lock, version, ok
   }
-' FS=' ' "$sums" FS="$tab" -; then
+'; then
   exit 1
 fi

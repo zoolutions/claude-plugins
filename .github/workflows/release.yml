@@ -56,8 +56,9 @@ jobs:
           fi
           # A stray tag on a branch must not publish.
           git rev-parse --verify --quiet origin/main >/dev/null || { echo "::error::no origin/main to check the tag against"; exit 1; }
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main; tag a commit of main"
+          # HEAD, the checked-out commit, whether the tag is lightweight or annotated.
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($(git rev-parse HEAD)) is not on main; tag a commit of main"
             exit 1
           fi
           echo "version=$version" >>"$GITHUB_OUTPUT"
@@ -102,12 +103,14 @@ jobs:
           name: ${{ steps.build.outputs.flow }}
           path: dist/${{ steps.build.outputs.flow }}
           if-no-files-found: error
+          overwrite: true # a re-run of the job replaces its own artifact
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.machine
         with:
           name: ${{ steps.build.outputs.machine }}
           path: dist/${{ steps.build.outputs.machine }}
           if-no-files-found: error
+          overwrite: true # a re-run of the job replaces its own artifact
 
   publish:
     name: publish
@@ -139,10 +142,36 @@ jobs:
           sha256sum -- * >"$RUNNER_TEMP/checksums.txt"
           mv "$RUNNER_TEMP/checksums.txt" checksums.txt
           cat checksums.txt
+      - name: an earlier attempt's assets are these bytes
+        id: earlier
+        run: |
+          # A re-run. The bytes of a release whose pin may be merged never change:
+          # every asset an earlier attempt uploaded must be the one built now.
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "exists=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "exists=true" >>"$GITHUB_OUTPUT"
+          published=$RUNNER_TEMP/published
+          mkdir -p "$published"
+          assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          if [ -n "$assets" ]; then
+            gh release download "$GITHUB_REF_NAME" -D "$published"
+          fi
+          for f in "$published"/*; do
+            [ -e "$f" ] || continue
+            name=${f##*/}
+            if [ ! -f "dist/$name" ] || ! cmp -s "$f" "dist/$name"; then
+              echo "::error::$GITHUB_REF_NAME already holds another $name; a bad release is fixed by a new patch tag, never by replacing assets"
+              exit 1
+            fi
+          done
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt
       - name: release
+        env:
+          EXISTS: ${{ steps.earlier.outputs.exists }}
         run: |
           version=${GITHUB_REF_NAME#tools-v}
           {
@@ -157,24 +186,31 @@ jobs:
             echo
             echo "Verify an asset's provenance: \`gh attestation verify <asset> --repo $GITHUB_REPOSITORY\`. Hashes: \`checksums.txt\`."
           } >"$RUNNER_TEMP/notes.md"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            # A re-run. The bytes of a release whose pin may be merged never change:
-            # upload only what an earlier attempt left out, and only the same build.
+          if [ "$EXISTS" = true ]; then
+            # Upload only what the earlier attempt left out; what it uploaded was checked above.
             assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
-            if grep -qx checksums.txt <<<"$assets"; then
-              gh release download "$GITHUB_REF_NAME" -p checksums.txt -O "$RUNNER_TEMP/published-checksums.txt"
-              if ! cmp -s "$RUNNER_TEMP/published-checksums.txt" dist/checksums.txt; then
-                echo "::error::$GITHUB_REF_NAME already holds other binaries; a bad release is fixed by a new patch tag, never by replacing assets"
-                diff "$RUNNER_TEMP/published-checksums.txt" dist/checksums.txt || true
-                exit 1
-              fi
+            missing=()
+            for f in dist/*; do
+              grep -qxF "${f##*/}" <<<"$assets" || missing+=("$f")
+            done
+            if [ ${#missing[@]} -gt 0 ]; then
+              gh release upload "$GITHUB_REF_NAME" "${missing[@]}"
             fi
-            gh release upload "$GITHUB_REF_NAME" --clobber dist/*
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "tools $version" \
               --notes-file "$RUNNER_TEMP/notes.md" dist/*
           fi
-          gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name'
+          # gh publishes a release only after its uploads, so a killed attempt can leave a draft.
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
+          have=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | sort | tr '\n' ' ')
+          want=$(cd dist && printf '%s\n' * | sort | tr '\n' ' ')
+          if [ "$have" != "$want" ]; then
+            echo "::error::the release holds $have; expected $want"
+            exit 1
+          fi
+          echo "$have"
 
   bump:
     name: bump

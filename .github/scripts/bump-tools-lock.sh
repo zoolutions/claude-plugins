@@ -47,6 +47,7 @@ case $tools in
 esac
 
 [ -f "$sums" ] && [ -r "$sums" ] || die 1 "cannot read $sums"
+[ -s "$sums" ] || die 1 "$sums is empty"
 [ -f "$lock" ] && [ -r "$lock" ] || die 1 "cannot read $lock"
 
 tmp=$(mktemp "$(dirname -- "$lock")/.tools.lock.XXXXXX") || die 1 "cannot write beside $lock"
