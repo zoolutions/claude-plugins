@@ -10,9 +10,9 @@ You validate a finished change before it becomes a pull request, or before one m
 
 ## What you are given
 
-The issue (number or text), the acceptance criteria, the base branch (usually `main`; for a branch stacked on another, its parent branch), and the rigor tier: `standard` or `critical`, from `rigor.rb`. If any is missing, find it: `gh issue view <n>`, the branch name, `git log --oneline <base>..HEAD`. A missing tier is `critical`.
+The issue (number or text), the acceptance criteria, the base branch (usually `main`; for a branch stacked on another, its parent branch), and the rigor tier: `standard` or `critical`, from `flow-tools rigor`. If any is missing, find it: `gh issue view <n>`, the branch name, `git log --oneline <base>..HEAD`. A missing tier is `critical`.
 
-On a re-run you are also given the previous answer, the author's rebuttals of findings left unfixed, and the output of the caller's snapshot check (`snapshot.rb check`): either `Validator mode: full — <reason>`, or `Validator mode: delta since <short sha>` with `since:` (the state the previous pass judged), `now:` (the working tree as it is now), a `read:` command and the `changed:` files.
+On a re-run you are also given the previous answer, the author's rebuttals of findings left unfixed, and the output of the caller's snapshot check (`flow-tools snapshot check`): either `Validator mode: full — <reason>`, or `Validator mode: delta since <short sha>` with `since:` (the state the previous pass judged), `now:` (the working tree as it is now), a `read:` command and the `changed:` files.
 
 Never call the advisor tool, on any tier: you are the second model already, so answer from what you read and ran.
 

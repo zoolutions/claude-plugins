@@ -65,7 +65,10 @@ module Worktrees
   # be a local .env or a credentials file.
   REGENERABLE = %w[node_modules tmp log logs coverage build DerivedData .bundle .gradle Pods dist .next .cache
                    .terraform examples.txt .DS_Store].freeze
-  SNAPSHOT = File.expand_path("../lfg/snapshot.rb", __dir__)
+  # The plugin's launcher, for a prune line a person pastes into a terminal
+  # where bin/ is not on PATH. The launcher exports its own path, so a binary
+  # run from the cache prints the same line.
+  LAUNCHER = File.expand_path("../../bin/flow-tools", __dir__)
   LSOF = %w[lsof -n -P -w -b -O -d cwd -Fpn].freeze
   # Under a C locale lsof prints every non-ASCII byte as \xNN.
   UTF8 = { "LC_ALL" => "en_US.UTF-8" }.freeze
@@ -225,6 +228,10 @@ module Worktrees
     return false unless path && dir
 
     path == dir || path.start_with?(dir.end_with?("/") ? dir : "#{dir}/")
+  end
+
+  def launcher
+    ENV.fetch("FLOW_TOOLS_LAUNCHER", "").empty? ? LAUNCHER : ENV.fetch("FLOW_TOOLS_LAUNCHER")
   end
 
   def quote(text)
@@ -681,7 +688,7 @@ module Worktrees
     end
 
     def repository_commands
-      ["ruby #{Worktrees.quote(SNAPSHOT)} prune --root #{Worktrees.quote(@main)}",
+      ["#{Worktrees.quote(Worktrees.launcher)} snapshot prune --root #{Worktrees.quote(@main)}",
        "git -C #{Worktrees.quote(@main)} worktree prune"]
     end
 

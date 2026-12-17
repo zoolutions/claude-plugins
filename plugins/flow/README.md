@@ -27,7 +27,7 @@ claude plugin install flow@zoolutions
 [`CHECKOUTS.md`](CHECKOUTS.md) is where every skill finds a repository (`~/Code/<owner>/<repo>`, or
 an alias folder for that owner, checked against its origin) and where a worktree goes (inside the
 clone, under `.claude/worktrees/`). Numbered parallel clones (`<repo>-2`) are the owner's and never
-removed. `skills/worktrees/worktrees.rb` decides, by state alone, which worktrees are finished:
+removed. `flow-tools worktrees` decides, by state alone, which worktrees are finished:
 `/flow:follow-through` and `/flow:finish-prs` sweep at entry and before their report, so a crashed
 run is cleaned up by the next one, and `/flow:worktrees` shows the same verdicts read-only.
 `test/checkouts_test.rb` and `test/worktrees_test.rb` keep the skills and the script on that rule.
@@ -39,12 +39,16 @@ run is cleaned up by the next one, and `/flow:worktrees` shows the same verdicts
 plugin is enabled, in subagents and `claude -p` too. A tool runs from the Go binary once a release
 carries it and [`tools.lock`](tools.lock) lists it in `ported=`. Until then, or when the binary
 cannot be had, it runs the tool's Ruby script with the same arguments, stdin and exit code.
+In your own terminal `bin/` is not on `PATH`: run a `flow-tools` line of this README as
+`<the plugin's directory>/bin/flow-tools …`.
 
 The first call downloads `flow-tools-<os>-<arch>` from the `tools-v<version>` release into
 `<cache>/zoolutions-claude-plugins/flow-tools/<version>/`, where `<cache>` is `XDG_CACHE_HOME` when it
 is an absolute path, else `~/.cache`. It checks the download against the
 lock's sha256 and moves it into place; later calls run it with no network. A checksum mismatch
-deletes the download unrun and says so.
+deletes the download unrun and says so. `bin/flow-tools --version` always runs the pinned binary
+(`flow-tools <version>`), ported tool or not; with no release pinned it exits 1. Under
+`FLOW_TOOLS_DEV=1` it runs the checkout's build instead, whose version is `dev`.
 
 | Variable | Effect |
 |---|---|
@@ -59,7 +63,8 @@ writes to `~/.cache/zoolutions-claude-plugins` (or point `XDG_CACHE_HOME` at a w
 and the hosts `github.com` and `release-assets.githubusercontent.com`, where its download
 redirects. A tool with no Ruby script left exits 69 and prints the URL and, when it has a cache
 directory, that directory and the commands that put the binary in place by hand; without one it
-asks for `HOME` or `XDG_CACHE_HOME`.
+asks for `HOME` or `XDG_CACHE_HOME`. After a checksum mismatch it exits 69 too, saying the asset is
+not the one the lock pins, since access is not the problem.
 
 ## Writing on GitHub
 
@@ -120,11 +125,11 @@ label means "none". Keep it true of the tree; keep it short.
 
 `changed` is the local gate when CI runs the full suite (on the PR or in the merge queue); without
 that CI fact the full suite runs locally. `Agents` caps how many agents `/flow:follow-through` keeps
-alive; before each spawn, and before `/flow:lfg`'s heavy steps, `load.rb` samples CPU use for a
+alive; before each spawn, and before `/flow:lfg`'s heavy steps, `flow-tools load` samples CPU use for a
 second, reads the memory still available (and the kernel's memory pressure) and the free disk of
 the working directory (busy under 10% or under 20 GB free; `--min-disk`, `--min-disk-gb` and
 `--disk-path` change that): busy slows a run down, never stops it. The load average is printed, never gated on: it counts queued work, not CPU
-use, so a `max load <x>× cores` fact is no longer read and can be deleted. Beside it, `budget.rb`
+use, so a `max load <x>× cores` fact is no longer read and can be deleted. Beside it, `flow-tools budget`
 prints what the run has spent against its estimate
 (`Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, `(over)` past a high end; time is
 wall clock), from the `Started:` stamp `/flow:lfg` writes at the top of `implementation-notes.md`:
@@ -141,7 +146,7 @@ worktree while the validator does (`/flow:finish-prs` Phase 3, `/flow:lfg` 6.5; 
 
 ## Rigor: how hard a change is validated
 
-`skills/lfg/rigor.rb` classifies a change against the repository's rigor file. `/flow:lfg` Phase 6.5
+`flow-tools rigor` classifies a change against the repository's rigor file. `/flow:lfg` Phase 6.5
 and `/flow:finish-prs` 2e then spend validation by tier:
 
 | Tier | `flow:fable-validator` |
@@ -159,9 +164,9 @@ On both tiers the validator reviews every changed file, never a sample; on criti
 one whole and follows every caller and every other writer of what changed.
 
 That is the first pass, and every pass that cannot trust the last one. After each answer,
-`skills/lfg/snapshot.rb record` keeps the working tree the validator judged under
+`flow-tools snapshot record` keeps the working tree the validator judged under
 `refs/flow/validated/<branch>` (and drops those of deleted branches). A later pass gets
-`snapshot.rb check`, the previous answer and the rebuttals: it settles each earlier finding as fixed,
+`flow-tools snapshot check`, the previous answer and the rebuttals: it settles each earlier finding as fixed,
 not fixed or withdrawn, then reads only what changed since, with the same depth per tier. The check falls back to a full pass when the snapshot is missing or unreadable,
 history was rewritten, a merge is in progress, the base was merged in, the tier rose since the
 snapshot, a git command fails, or the delta touches a rigor-critical path no earlier pass saw (a
@@ -212,7 +217,7 @@ The rules:
   PR body. An orchestrator never lowers the tier.
 
 ```bash
-ruby skills/lfg/rigor.rb --base origin/main [--summary | --json] [--labels a,b]
-printf '%s\n' <paths> | ruby skills/lfg/rigor.rb --files -     # planned files, no diff yet
-ruby skills/lfg/rigor.rb --since <sha>                          # only this PR's own commits since <sha>
+flow-tools rigor --base origin/main [--summary | --json] [--labels a,b]
+printf '%s\n' <paths> | flow-tools rigor --files -     # planned files, no diff yet
+flow-tools rigor --since <sha>                          # only this PR's own commits since <sha>
 ```
