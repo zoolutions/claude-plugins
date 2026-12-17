@@ -1,7 +1,7 @@
 # Written by the tools release workflow; merging a change to this file is the update. See bin/flow-tools.
-version=
+version=0.1.0
 ported=
-sha256.darwin-arm64=
-sha256.darwin-amd64=
-sha256.linux-arm64=
-sha256.linux-amd64=
+sha256.darwin-arm64=f170a3e385938e4832ca06005b3200d018c770574239d54f6ab1fc220ab10403
+sha256.darwin-amd64=898d95dc792f885887285d421207a09f1c34b5c5fc8079151cd6386443a4d833
+sha256.linux-arm64=f8bf0aadbaad8554154a9f4e933114e017f01782afe915acc2768c0c40954a15
+sha256.linux-amd64=b5728988edf9aabd9339e74d3bbf8d02df71cdda980b810c836541d111313731
