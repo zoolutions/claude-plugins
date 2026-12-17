@@ -115,16 +115,15 @@ $1"
   done
   [ "${1-}" = -- ] && shift
   (
-    HOME=$case_dir/home XDG_CACHE_HOME=$cache_home PATH=$shim:$PATH
-    FLOW_TOOLS_RELEASE_URL=file://$release
-    export HOME XDG_CACHE_HOME PATH FLOW_TOOLS_RELEASE_URL
+    HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_RELEASE_URL=file://$release
+    export HOME XDG_CACHE_HOME FLOW_TOOLS_RELEASE_URL
     unset FLOW_TOOLS_DEV FLOW_TOOLS_NO_DOWNLOAD FLOW_TOOLS_LAUNCHER
     old_ifs=$IFS
     IFS='
 '
     for a in $assigns; do export "${a?}"; done
     IFS=$old_ifs
-    exec "${LAUNCHER:-$launcher}" "$@"
+    exec env PATH="$shim:$PATH" "${LAUNCHER:-$launcher}" "$@"
   ) <"${STDIN_FILE:-/dev/null}" >"$out" 2>"$err"
   status=$?
 }
@@ -278,7 +277,7 @@ t_concurrent_cold_launches() {
     (
       HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_RELEASE_URL=file://$release
       export HOME XDG_CACHE_HOME FLOW_TOOLS_RELEASE_URL
-      PATH=$shim:$PATH exec "$launcher" budget "$i"
+      exec env PATH="$shim:$PATH" "$launcher" budget "$i"
     ) >"$case_dir/out.$i" 2>"$case_dir/err.$i" &
     i=$((i + 1))
   done
@@ -319,7 +318,7 @@ t_launcher_env_direct() {
 t_relative_invocation() {
   setup
   write_lock ""
-  (cd "$root/bin" && HOME=$case_dir/home PATH=$shim:$PATH sh flow-tools budget r) >"$out" 2>"$err"
+  (cd "$root/bin" && exec env HOME="$case_dir/home" PATH="$shim:$PATH" sh flow-tools budget r) >"$out" 2>"$err"
   status=$?
   check "ruby ran" has "$out" "ruby-fallback:budget:[r]"
   check "launcher absolute" has "$out" "launcher=$launcher"
@@ -436,7 +435,7 @@ t_no_ruby_exits_127() {
   for cmd in sh awk uname dirname basename readlink; do
     p=$(command -v "$cmd") && ln -s "$p" "$minbin/$cmd"
   done
-  (HOME=$case_dir/home PATH=$minbin exec "$launcher" budget x) >"$out" 2>"$err"
+  (exec env HOME="$case_dir/home" PATH="$minbin" "$launcher" budget x) >"$out" 2>"$err"
   status=$?
   check "exit 127" is "$status" 127
   check "names the tool" has "$err" "budget"
@@ -447,7 +446,10 @@ t_no_ruby_exits_127() {
 t_no_home_runs_ruby() {
   setup
   write_lock "budget"
-  (unset HOME XDG_CACHE_HOME; FLOW_TOOLS_RELEASE_URL=file://$release PATH=$shim:$PATH exec "$launcher" budget h) >"$out" 2>"$err"
+  (
+    unset HOME XDG_CACHE_HOME
+    exec env FLOW_TOOLS_RELEASE_URL="file://$release" PATH="$shim:$PATH" "$launcher" budget h
+  ) >"$out" 2>"$err"
   status=$?
   check "ruby ran" has "$out" "ruby-fallback:budget:[h]"
   check "says why" has "$err" "cache"
@@ -457,7 +459,11 @@ t_no_home_runs_ruby() {
 t_relative_xdg_cache_home_is_ignored() {
   setup
   write_lock "budget"
-  (cd "$case_dir" && HOME=$case_dir/home XDG_CACHE_HOME=relative FLOW_TOOLS_RELEASE_URL=file://$release PATH=$shim:$PATH exec "$launcher" budget r) >"$out" 2>"$err"
+  (
+    cd "$case_dir" || exit 1
+    exec env HOME="$case_dir/home" XDG_CACHE_HOME=relative FLOW_TOOLS_RELEASE_URL="file://$release" \
+      PATH="$shim:$PATH" "$launcher" budget r
+  ) >"$out" 2>"$err"
   status=$?
   check "binary ran" has "$out" "binary:[budget][r]"
   check "cached under HOME" test -x "$case_dir/home/.cache/zoolutions-claude-plugins/flow-tools/1.2.3/$asset"
@@ -500,7 +506,7 @@ t_dev_without_go() {
   for cmd in sh awk uname dirname basename readlink; do
     p=$(command -v "$cmd") && ln -s "$p" "$minbin/$cmd"
   done
-  (HOME=$case_dir/home PATH=$minbin FLOW_TOOLS_DEV=1 exec "$launcher" budget x) >"$out" 2>"$err"
+  (exec env HOME="$case_dir/home" PATH="$minbin" FLOW_TOOLS_DEV=1 "$launcher" budget x) >"$out" 2>"$err"
   status=$?
   check "exit 1" is "$status" 1
   check "names go" has "$err" "needs go on PATH"
@@ -513,10 +519,9 @@ t_cdpath_does_not_move_the_root() {
   mkdir -p "$case_dir/elsewhere/plugins/flow/bin"
   (
     cd "$case_dir" || exit 1
-    CDPATH=$case_dir/elsewhere HOME=$case_dir/home PATH=$shim:$PATH
-    export CDPATH HOME PATH
-    # Not exec: bash's exec hands the script an absolute $0.
-    sh plugins/flow/bin/flow-tools budget c
+    # sh gets the relative path as given, so $0 is relative.
+    exec env CDPATH="$case_dir/elsewhere" HOME="$case_dir/home" PATH="$shim:$PATH" \
+      sh plugins/flow/bin/flow-tools budget c
   ) >"$out" 2>"$err"
   status=$?
   check "exit 0" is "$status" 0
@@ -574,9 +579,8 @@ t_a_signal_during_download_leaves_no_temp_file() {
   write_lock "budget"
   blocking_shim "$shim/curl" 28
   (
-    HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_RELEASE_URL=file://$release PATH=$shim:$PATH
-    export HOME XDG_CACHE_HOME FLOW_TOOLS_RELEASE_URL PATH
-    exec "$launcher" budget x
+    exec env HOME="$case_dir/home" XDG_CACHE_HOME="$cache_home" FLOW_TOOLS_RELEASE_URL="file://$release" \
+      PATH="$shim:$PATH" "$launcher" budget x
   ) >"$out" 2>"$err" &
   term_when_started $!
   check "the shim started" test -e "$case_dir/shim-started"
@@ -592,9 +596,8 @@ t_a_signal_during_a_dev_build_leaves_no_build_dir() {
   : >"$case_dir/tools/go.mod"
   blocking_shim "$shim/go" 1
   (
-    HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_DEV=1 PATH=$shim:$PATH
-    export HOME XDG_CACHE_HOME FLOW_TOOLS_DEV PATH
-    exec "$launcher" budget x
+    exec env HOME="$case_dir/home" XDG_CACHE_HOME="$cache_home" FLOW_TOOLS_DEV=1 \
+      PATH="$shim:$PATH" "$launcher" budget x
   ) >"$out" 2>"$err" &
   term_when_started $!
   check "the shim started" test -e "$case_dir/shim-started"
