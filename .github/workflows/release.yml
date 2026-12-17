@@ -2,8 +2,9 @@ name: release
 
 # A tools-vX.Y.Z tag builds flow-tools (5 targets) and machine-tools (the 4
 # unix targets), publishes them with checksums.txt as a GitHub Release, attests
-# their provenance, and opens a PR that pins plugins/flow/tools.lock to them.
-# A pull request that touches the build runs only `build`. See tools/RELEASING.md.
+# their provenance, and opens a PR that pins plugins/flow/tools.lock to them and
+# copies the machine-tools binaries to plugins/machine/bin.
+# A pull request that touches the build or plugins/machine/bin runs only `build`. See tools/RELEASING.md.
 
 on:
   push:
@@ -13,6 +14,7 @@ on:
       - .github/workflows/release.yml
       - .github/scripts/**
       - tools/**
+      - plugins/machine/bin/**
 
 permissions:
   contents: read
@@ -87,11 +89,18 @@ jobs:
             -o "$GITHUB_WORKSPACE/dist/$flow" ./cmd/flow-tools
           echo "flow=$flow" >>"$GITHUB_OUTPUT"
           if [ "$MACHINE" = true ]; then
-            machine=machine-tools-$GOOS-$GOARCH
-            go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$GITHUB_WORKSPACE/dist/$machine" ./cmd/machine-tools
-            echo "machine=$machine" >>"$GITHUB_OUTPUT"
+            # The flags and toolchain plugins/machine/bin is built with: no -X, so no version.
+            "$GITHUB_WORKSPACE/.github/scripts/build-machine-tools.sh" "$GITHUB_WORKSPACE/dist" "$GOOS/$GOARCH"
+            echo "machine=machine-tools-$GOOS-$GOARCH" >>"$GITHUB_OUTPUT"
           fi
           ls -l "$GITHUB_WORKSPACE/dist"
+      - name: the machine-tools binary is the committed one
+        if: matrix.machine
+        env:
+          MACHINE: ${{ steps.build.outputs.machine }}
+        # A release never ships machine bytes other than those its commit carries,
+        # and a pull request learns here that a binary built on another host is the same.
+        run: cmp "dist/$MACHINE" "plugins/machine/bin/$MACHINE"
       - name: the host's own build answers --version
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
         env:
@@ -241,13 +250,19 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: true # zizmor: ignore[artipacked] nothing here is uploaded
-      - name: the released checksums and linux binary
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache: false
+      - name: the released checksums, linux binary and machine-tools
         run: |
           rel=$RUNNER_TEMP/release
           mkdir -p "$rel"
-          gh release download "$GITHUB_REF_NAME" -p checksums.txt -p flow-tools-linux-amd64 -D "$rel"
+          gh release download "$GITHUB_REF_NAME" -p checksums.txt -p flow-tools-linux-amd64 -p 'machine-tools-*' -D "$rel"
           cd "$rel"
-          grep -q '  flow-tools-linux-amd64$' checksums.txt
+          for f in flow-tools-linux-amd64 machine-tools-darwin-arm64 machine-tools-darwin-amd64 machine-tools-linux-amd64 machine-tools-linux-arm64; do
+            grep -q "  $f\$" checksums.txt || { echo "::error::checksums.txt lists no $f"; exit 1; }
+          done
           sha256sum -c --ignore-missing checksums.txt
           chmod +x flow-tools-linux-amd64
       - name: pin tools.lock
@@ -291,10 +306,20 @@ jobs:
           done < <(printf '%s\n' "$current" "$open")
           .github/scripts/bump-tools-lock.sh "$version" "$RUNNER_TEMP/release/checksums.txt" "$tools"
           .github/scripts/check-tools-lock.sh "$RUNNER_TEMP/release/checksums.txt"
-          if git diff --quiet -- plugins/flow/tools.lock; then
-            echo "main's tools.lock already pins tools-v$version: no PR." >>"$GITHUB_STEP_SUMMARY"
+          # The released machine-tools, unless main's machine source has moved on since the
+          # tag: then main's own committed binaries (equal to a rebuild of main) stay.
+          for p in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
+            install -m 755 "$RUNNER_TEMP/release/machine-tools-$p" "plugins/machine/bin/machine-tools-$p"
+          done
+          if ! .github/scripts/build-machine-tools.sh --check; then
+            git checkout -- plugins/machine/bin
+            echo "main's machine-tools source differs from $GITHUB_REF_NAME's: its committed binaries stay." >>"$GITHUB_STEP_SUMMARY"
+          fi
+          if git diff --quiet -- plugins/flow/tools.lock plugins/machine/bin; then
+            echo "main already pins tools-v$version and carries its machine-tools: no PR." >>"$GITHUB_STEP_SUMMARY"
             echo "changed=false" >>"$GITHUB_OUTPUT"
           else
+            git diff --stat -- plugins/flow/tools.lock plugins/machine/bin
             git diff -- plugins/flow/tools.lock
             echo "changed=true" >>"$GITHUB_OUTPUT"
           fi
@@ -307,15 +332,16 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            # A re-run after the push: keep the branch if it pins the same lock.
+            # A re-run after the push: keep the branch if it pins the same lock and binaries.
             git fetch --no-tags origin "$branch"
-            if ! git diff --quiet FETCH_HEAD -- plugins/flow/tools.lock; then
-              echo "::error::the branch $branch exists with another tools.lock; delete it and re-run this job"
+            if ! git diff --quiet FETCH_HEAD -- plugins/flow/tools.lock plugins/machine/bin; then
+              echo "::error::the branch $branch exists with another tools.lock or machine-tools; delete it and re-run this job"
               exit 1
             fi
           else
             git switch -c "$branch"
-            git commit -m "$title" -- plugins/flow/tools.lock
+            git add --chmod=+x -- plugins/machine/bin
+            git commit -m "$title" -- plugins/flow/tools.lock plugins/machine/bin
             git push origin "$branch"
           fi
           existing=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
@@ -324,7 +350,7 @@ jobs:
             exit 0
           fi
           release=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME
-          body="Pins plugins/flow/tools.lock to [$GITHUB_REF_NAME]($release). Opened by the release workflow, so its checks do not start by themselves: close and reopen it to run them."
+          body="Pins plugins/flow/tools.lock to [$GITHUB_REF_NAME]($release) and carries its machine-tools binaries when plugins/machine/bin lacked them. Opened by the release workflow, so its checks do not start by themselves: close and reopen it to run them."
           if ! gh pr create --base main --head "$branch" --title "$title" --body "$body" 2>"$RUNNER_TEMP/pr-create.err"; then
             reason=$(tr '\n' ' ' <"$RUNNER_TEMP/pr-create.err")
             {
