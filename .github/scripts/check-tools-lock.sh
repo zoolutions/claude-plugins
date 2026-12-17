@@ -3,7 +3,7 @@
 #
 # Fails unless plugins/flow/tools.lock pins exactly what its release holds:
 # every sha256.<os>-<arch>= the lock lists must equal the hash checksums.txt
-# gives flow-tools-<os>-<arch>. checksums.txt is the argument, else it is
+# gives flow-tools-<os>-<arch>, and the four the launcher runs on must be listed. checksums.txt is the argument, else it is
 # fetched from the release tools-v<version> the lock names. Keys are read as
 # the launcher reads them: comments skipped, the last of a repeated key wins.
 # A lock that pins nothing (empty version=, no hash, no tool) passes with a
@@ -77,7 +77,12 @@ case $version in
   *[!0-9.]* | .* | *. | *..*) die 1 "version \"$version\" in $lock is not X.Y.Z" ;;
 esac
 [ "$(printf '%s' "$version" | tr -cd . | wc -c | tr -d ' ')" -eq 2 ] || die 1 "version \"$version\" in $lock is not X.Y.Z"
-[ -n "$platforms" ] || die 1 "$lock lists no sha256.<os>-<arch>= line"
+# Each platform the launcher runs on must be pinned, or it silently runs Ruby there.
+unlisted=
+for p in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
+  printf '%s\n' "$platforms" | grep -qxF "$p" || unlisted="$unlisted $p"
+done
+[ -z "$unlisted" ] || die 1 "$lock pins tools-v$version but lists no sha256 line for:$unlisted"
 
 if [ $# -eq 1 ]; then
   sums=$1
@@ -117,7 +122,6 @@ if ! printf '%s\n' "$parsed" | awk -F "$tab" -v lock="$lock" -v version="$versio
     else ok++
   }
   END {
-    if (ok == 0 && bad == "") bad = "no platform was compared\n"
     if (bad != "") {
       printf "%s does not match the release tools-v%s:\n%s", lock, version, bad > "/dev/stderr"
       exit 1

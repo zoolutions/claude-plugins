@@ -23,8 +23,9 @@ on:
 permissions:
   contents: read
 
+# A PR's newer push cancels its older run; every commit on main keeps its own run.
 concurrency:
-  group: tools-lock-${{ github.ref }}
+  group: tools-lock-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:

@@ -331,6 +331,16 @@ t_check_passes_an_unpinned_lock_with_a_notice() {
   result "check passes the shipped lock (empty version=) with a notice"
 }
 
+t_check_fails_a_lock_missing_a_launcher_platform() {
+  setup
+  bump 0.1.0 "$sums" ""
+  grep -v '^sha256.linux-arm64=' "$lock" >"$case_dir/lock" && mv "$case_dir/lock" "$lock"
+  check_lock "$sums"
+  check "exit 1" is "$status" 1
+  check "names linux-arm64" has "$err" "linux-arm64"
+  result "check fails a pinned lock that drops one of the four platforms the launcher runs on"
+}
+
 t_check_fails_an_unpinned_lock_with_hashes() {
   setup
   bump 0.1.0 "$sums" "budget"
@@ -381,6 +391,7 @@ for t in \
   t_check_fails_on_an_empty_or_unrelated_argument \
   t_check_fails_for_a_missing_platform_hash t_check_passes_an_unpinned_lock_with_a_notice \
   t_check_fails_an_unpinned_lock_with_hashes t_check_ignores_windows_and_machine_lines \
+  t_check_fails_a_lock_missing_a_launcher_platform \
   t_check_last_duplicate_key_wins t_check_rejects_a_bad_version; do
   "$t"
 done
