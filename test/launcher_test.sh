@@ -540,34 +540,66 @@ t_a_failing_hasher_is_not_tampering() {
   result "a hasher that fails runs Ruby without a tamper warning"
 }
 
+# A shim that signals it started, then blocks until the test releases it:
+# the launcher is killed while the shim is surely still running.
+blocking_shim() { # blocking_shim <path> <exit code> [<file the shim writes from its -o arg>]
+  cat >"$1" <<EOF2
+#!/bin/sh
+while [ \$# -gt 1 ]; do
+  case \$1 in -o) out=\$2 ;; esac
+  shift
+done
+[ -n "\${out:-}" ] && printf 'partial' >"\$out"
+: >"$case_dir/shim-started"
+i=0
+while [ ! -e "$case_dir/shim-go" ] && [ \$i -lt 300 ]; do sleep 0.1; i=\$((i + 1)); done
+exit $2
+EOF2
+  chmod 755 "$1"
+}
+
+# term_when_started <pid>: TERM once the shim started, then release it.
+term_when_started() {
+  i=0
+  while [ ! -e "$case_dir/shim-started" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+  kill -TERM "$1"
+  : >"$case_dir/shim-go"
+  wait "$1"
+  status=$?
+}
+
 t_a_signal_during_download_leaves_no_temp_file() {
   setup
   write_lock "budget"
-  cat >"$shim/curl" <<'EOF2'
-#!/bin/sh
-while [ $# -gt 1 ]; do
-  [ "$1" = -o ] && out=$2
-  shift
-done
-printf 'partial' >"$out"
-sleep 2
-exit 28
-EOF2
-  chmod 755 "$shim/curl"
+  blocking_shim "$shim/curl" 28
   (
     HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_RELEASE_URL=file://$release PATH=$shim:$PATH
     export HOME XDG_CACHE_HOME FLOW_TOOLS_RELEASE_URL PATH
     exec "$launcher" budget x
   ) >"$out" 2>"$err" &
-  pid=$!
-  sleep 1
-  kill -TERM "$pid"
-  wait "$pid"
-  status=$?
+  term_when_started $!
+  check "the shim started" test -e "$case_dir/shim-started"
   check "exit 143" is "$status" 143
   check "ruby did not run" lacks "$out" "ruby-fallback"
   check "no temp files" no_temp_files
   result "TERM during a download exits 143 and leaves no temp file"
+}
+
+t_a_signal_during_a_dev_build_leaves_no_build_dir() {
+  setup
+  mkdir -p "$case_dir/tools"
+  : >"$case_dir/tools/go.mod"
+  blocking_shim "$shim/go" 1
+  (
+    HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_DEV=1 PATH=$shim:$PATH
+    export HOME XDG_CACHE_HOME FLOW_TOOLS_DEV PATH
+    exec "$launcher" budget x
+  ) >"$out" 2>"$err" &
+  term_when_started $!
+  check "the shim started" test -e "$case_dir/shim-started"
+  check "exit 143" is "$status" 143
+  check "no build dir left" no_temp_files
+  result "TERM during a FLOW_TOOLS_DEV build exits 143 and leaves no build directory"
 }
 
 for t in \
@@ -582,7 +614,7 @@ for t in \
   t_no_ruby_exits_127 t_no_home_runs_ruby t_relative_xdg_cache_home_is_ignored \
   t_dev_builds_and_runs_go t_dev_without_tools_dir t_dev_without_go \
   t_cdpath_does_not_move_the_root t_a_failing_hasher_is_not_tampering \
-  t_a_signal_during_download_leaves_no_temp_file; do
+  t_a_signal_during_download_leaves_no_temp_file t_a_signal_during_a_dev_build_leaves_no_build_dir; do
   "$t"
 done
 
