@@ -31,9 +31,12 @@ var options = []rubyish.Opt{
 // stderr), 2 for a usage error; --help exits 0, --version 1, as
 // OptionParser's do.
 func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	parsed, err := rubyish.Parse(args, options, prog, banner)
+	installed := func(path string) bool { _, err := system.Stat(path); return err == nil }
+	utf8 := rubyish.UTF8Locale(system.Getenv, system.Platform(), installed)
+	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: prog, Banner: banner, UTF8: utf8})
 	var exit *rubyish.Exit
 	var usage *rubyish.Error
+	var raised *rubyish.Raise
 	switch {
 	case errors.As(err, &exit):
 		io.WriteString(stdout, exit.Stdout)
@@ -42,6 +45,9 @@ func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer
 	case errors.As(err, &usage):
 		fmt.Fprintf(stderr, "%s: %s\n", prog, usage.Msg)
 		return 2
+	case errors.As(err, &raised):
+		fmt.Fprintf(stderr, "%s: %s (no budget line)\n", prog, raised.Msg)
+		return 0
 	}
 	if len(parsed.Rest) > 0 {
 		fmt.Fprintf(stderr, "%s: invalid argument: %s\n", prog, strings.Join(parsed.Rest, " "))

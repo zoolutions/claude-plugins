@@ -173,3 +173,26 @@ func TestRunCommandLine(t *testing.T) {
 		}
 	}
 }
+
+func TestRunArgumentsThatAreNotUTF8(t *testing.T) {
+	// Under a UTF-8 locale Ruby's OptionParser raises ArgumentError on them,
+	// which the script warns about; under C they are bytes, and a stray one
+	// is a usage error.
+	for _, tc := range []struct {
+		os, locale, stderr string
+		code               int
+	}{
+		{"darwin", "en_US.UTF-8", "budget.rb: ArgumentError: invalid byte sequence in UTF-8 (no budget line)\n", 0},
+		{"darwin", "en_US.utf8", "budget.rb: invalid argument: \xff\n", 2},
+		{"linux", "en_US.utf8", "budget.rb: ArgumentError: invalid byte sequence in UTF-8 (no budget line)\n", 0},
+		{"linux", "C", "budget.rb: invalid argument: \xff\n", 2},
+	} {
+		f := fake(map[string]string{"n.md": notes(start14, full)})
+		f.OS = tc.os
+		f.Env["LANG"] = tc.locale
+		f.Files["/usr/share/locale/en_US.UTF-8/LC_CTYPE"] = []byte("ctype")
+		if out, errOut, code := run(f, "--notes", "n.md", "\xff"); out != "" || errOut != tc.stderr || code != tc.code {
+			t.Errorf("%s %s: got (%q, %q, %d)", tc.os, tc.locale, out, errOut, code)
+		}
+	}
+}

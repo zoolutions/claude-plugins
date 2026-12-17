@@ -61,6 +61,11 @@ func TestEstimateCells(t *testing.T) {
 		{"labels", "## Estimate\n| **Active time** | 1 h |\n| `Files` | 2 |\n| _Size_ | M |\n| ACTIVE TIME | 3 h |\n",
 			[]Cell{{ActiveHours, "1 h"}, {Files, "2"}, {Size, "M"}, {ActiveHours, "3 h"}}},
 		{"a dotted capital I is no i", "## Estimate\n| Fİles | 2 |\n", nil},
+		{"a long s", "## Eſtimate\n| Size | M |\n", []Cell{{Size, "M"}}},
+		{"the st ligature", "## E\ufb06IMATE\n| Size | M |\n", []Cell{{Size, "M"}}},
+		{"the long-s-t ligature", "## E\ufb05imate\n| Size | M |\n", []Cell{{Size, "M"}}},
+		{"a dotless i", "## Est\u0131mate\n| Size | M |\n", nil},
+		{"a Kelvin sign is no E", "## Estimat\u212a\n| Size | M |\n", nil},
 		{"the next section ends it", "## Estimate\n| Files | 2 |\n## Later\n| Size | M |\n", []Cell{{Files, "2"}}},
 		{"the last heading wins", "## Estimate\n| Files | 2 |\n##  estimate \n| Size | M |\n", []Cell{{Size, "M"}}},
 		{"a vertical tab is \\s", "## Estimate\n|\vFiles\v|\v2\v|\n", []Cell{{Files, "2"}}},
@@ -92,6 +97,10 @@ func TestRangeOfReadsEachBoundInItsOwnUnit(t *testing.T) {
 		"45+ min": {0.75, 0.75}, "30–45+ min": {0.5, 0.75}, "45-min": {0.75, 0.75}, "**45** min": {0.75, 0.75},
 		"`45` min": {0.75, 0.75}, "45 (min)": {0.75, 0.75}, "45 minimum": {0.75, 0.75}, "**2–4** h (min 2)": {2, 4},
 		"2 hé": {2, 2}, "45 MIN": {0.75, 0.75}, "1 TO 3 h": {1, 3}, "2—4 h": {2, 4},
+		// A long s (ſ) is an s to Ruby's /i; ß and ﬆ fold to no unit.
+		"90 minſ–2 h": {1.5, 2}, "90 MINſ–2 h": {1.5, 2}, "90 minß–2 h": {90, 90}, "45 minuteſ": {0.75, 0.75},
+		"30–90 minſ": {0.5, 1.5}, "2 hrſ min": {2, 2}, "45 min hrſ": {0.75, 0.75}, "2 Hourſ to 3": {2, 3},
+		"90 min\ufb06": {1.5, 1.5},
 	} {
 		got, ok := RangeOf(text, true)
 		if !ok || !near(got, want) {

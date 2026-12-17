@@ -18,6 +18,15 @@ var testOpts = []Opt{
 	{Name: "review", Arg: "N", Integer: true},
 }
 
+var testSpec = Spec{Opts: testOpts, Prog: "prog", Banner: "usage: prog [opts]", UTF8: true}
+
+// zshScript is what --*-completion-zsh=name prints for testOpts.
+func zshScript(name string) string {
+	return "#compdef " + name + "\n\ntypeset -A opt_args\nlocal context state line\n\n_arguments -s -S \\\n" +
+		"  \"--notes[]\" \\\n  \"--estimate[]\" \\\n  \"--issue[]\" \\\n  \"--repo[]\" \\\n" +
+		"  \"--validator[]\" \\\n  \"--review[]\" \\\n  '*:file:_files' && return 0\n"
+}
+
 const testHelp = "usage: prog [opts]\n        --notes FILE\n        --estimate FILE\n        --issue N\n" +
 	"        --repo OWNER/NAME\n        --validator N\n        --review N\n"
 
@@ -26,11 +35,14 @@ const testHelp = "usage: prog [opts]\n        --notes FILE\n        --estimate F
 func describe(p *Parsed, err error) string {
 	var ex *Exit
 	var pe *Error
+	var re *Raise
 	switch {
 	case errors.As(err, &ex):
 		return fmt.Sprintf("exit %d stdout=%q stderr=%q", ex.Code, ex.Stdout, ex.Stderr)
 	case errors.As(err, &pe):
 		return "error " + pe.Msg
+	case errors.As(err, &re):
+		return "raise " + re.Msg
 	case err != nil:
 		return "unexpected " + err.Error()
 	}
@@ -127,8 +139,84 @@ func TestParseMatchesOptionParser(t *testing.T) {
 		{[]string{"-e", "x"}, `ok estimate=x rest=[]`},
 		{[]string{"--notes=n.md=x"}, `ok notes=n.md=x rest=[]`},
 		{[]string{"--notes=a", "--notes", "b"}, `ok notes=b rest=[]`},
+		// The short -h is help unless "=" follows it.
+		{[]string{"-h="}, `error needless argument: -h=`},
+		{[]string{"-h=x"}, `error needless argument: -h=x`},
+		{[]string{"-hx"}, help},
+		{[]string{"-h-"}, help},
+		{[]string{"-*"}, `error ambiguous option: -*`},
+		// Completion: each word cut short, "_" read as "-", Unicode case folding.
+		{[]string{"--n-x"}, `error invalid option: --n-x`},
+		{[]string{"--val_"}, `error invalid option: --val_`},
+		{[]string{"--va-l", "1"}, `error invalid option: --va-l`},
+		{[]string{"--v.", "1"}, `error invalid option: --v.`},
+		{[]string{"--v-", "1"}, `error invalid option: --v-`},
+		{[]string{"--re-v", "1"}, `error invalid option: --re-v`},
+		{[]string{"--ISS", "1"}, `ok issue=1 rest=[]`},
+		{[]string{"--i\u017f", "1"}, `ok issue=1 rest=[]`},
+		{[]string{"--e\u017f", "x"}, `ok estimate=x rest=[]`},
+		{[]string{"--\u017f"}, "error invalid option: --\u017f"},
+		{[]string{"--e\ufb06", "x"}, `ok estimate=x rest=[]`},
+		{[]string{"--e\ufb05", "x"}, `ok estimate=x rest=[]`},
+		{[]string{"--e\ufb06imate", "x"}, `ok estimate=x rest=[]`},
+		{[]string{"--i\u00df", "1"}, `ok issue=1 rest=[]`},
+		{[]string{"--i\u1e9e", "1"}, `ok issue=1 rest=[]`},
+		{[]string{"--i\u00dfue", "1"}, `ok issue=1 rest=[]`},
+		{[]string{"--\ufb06"}, "error invalid option: --\ufb06"},
+		{[]string{"--V\ufb06"}, "error invalid option: --V\ufb06"},
+		{[]string{"--eST", "x"}, `ok estimate=x rest=[]`},
+		{[]string{"--v\u00e9", "1"}, "error invalid option: --v\u00e9"},
+		{[]string{"--\nnotes", "x"}, "error invalid option: --\nnotes"}, // Ruby adds "Did you mean?  notes"
+		{[]string{"-\n"}, "error invalid option: -\n"},
+		{[]string{"--*", "x"}, `error ambiguous option: --*`},
+		{[]string{"--*-c"}, `error ambiguous option: --*-c`},
+		{[]string{"--*-zsh"}, `error invalid option: --*-zsh`},
+		{[]string{"--*-b=--v"}, `error invalid option: --*-b=--v`},
+		// --*-completion-bash=WORD prints the long options WORD completes to.
+		{[]string{"--*-completion-bash=--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*-completion-bash=--"}, `exit 0 stdout="--notes\n--estimate\n--issue\n--repo\n--validator\n--review\n" stderr=""`},
+		{[]string{"--*-completion-bash=-"}, `exit 0 stdout="--notes\n--estimate\n--issue\n--repo\n--validator\n--review\n" stderr=""`},
+		{[]string{"--*-completion-bash="}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash"}, `error missing argument: --*-completion-bash`},
+		{[]string{"--*-completion-bash", "--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*-completion-bash=--no"}, `exit 0 stdout="--notes\n" stderr=""`},
+		{[]string{"--*-completion-bash=--no=x"}, `exit 0 stdout="--notes\n" stderr=""`},
+		{[]string{"--*-completion-bash=--r"}, `exit 0 stdout="--repo\n--review\n" stderr=""`},
+		{[]string{"--*-completion-bash=--V"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*-completion-bash=--h"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=--ver"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=--n-x"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=--va_"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=--*"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=--\u017fx"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=-v"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=-x"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-bash=x"}, `exit 0 stdout="" stderr=""`},
+		{[]string{"--*-completion-b=--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*-c-b=--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*_completion_bash=--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*-COMPLETION-BASH=--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		{[]string{"--*-completion-ba\u017fh=--v"}, `exit 0 stdout="--validator\n" stderr=""`},
+		// --*-completion-zsh[=NAME] prints a zsh completion script.
+		{[]string{"--*-completion-zsh"}, "exit 0 stdout=" + fmt.Sprintf("%q", zshScript("")) + ` stderr=""`},
+		{[]string{"--*-completion-zsh", "x"}, "exit 0 stdout=" + fmt.Sprintf("%q", zshScript("")) + ` stderr=""`},
+		{[]string{"--*-completion-zsh="}, "exit 0 stdout=" + fmt.Sprintf("%q", zshScript("")) + ` stderr=""`},
+		{[]string{"--*-completion-zsh=a:b"}, "exit 0 stdout=" + fmt.Sprintf("%q", zshScript("a:b")) + ` stderr=""`},
+		// An argument that is not UTF-8 raises under a UTF-8 locale; after "--" it is left alone.
+		{[]string{"--notes", "n.md", "\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"--validator", "\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"--notes", "\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"--\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"-\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"--notes=\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"-v\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"x\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"--repo", "a\xff"}, `raise ArgumentError: invalid byte sequence in UTF-8`},
+		{[]string{"--", "\xff"}, `ok  rest=["\xff"]`},
+		{[]string{"--bogus", "\xff"}, `error invalid option: --bogus`},
+		{[]string{"--help", "\xff"}, help},
 	} {
-		p, err := Parse(tc.args, testOpts, "prog", "usage: prog [opts]")
+		p, err := Parse(tc.args, testSpec)
 		if got := describe(p, err); got != tc.want {
 			t.Errorf("Parse(%q)\n got %s\nwant %s", tc.args, got, tc.want)
 		}
@@ -137,7 +225,7 @@ func TestParseMatchesOptionParser(t *testing.T) {
 
 func TestParseLeavesArgsAlone(t *testing.T) {
 	args := []string{"--notes", "n.md", "x"}
-	if _, err := Parse(args, testOpts, "prog", "b"); err != nil {
+	if _, err := Parse(args, testSpec); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(args, []string{"--notes", "n.md", "x"}) {

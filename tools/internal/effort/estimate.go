@@ -42,7 +42,7 @@ type Estimate struct {
 }
 
 var (
-	headingRe = regexp.MustCompile(`(?mi)^##` + rubyish.Ws + `+Estimate` + rubyish.Ws + `*$`)
+	headingRe = regexp.MustCompile(`(?mi)^##` + rubyish.Ws + `+E(?:st|\x{FB05}|\x{FB06})imate` + rubyish.Ws + `*$`)
 	sectionRe = regexp.MustCompile(`(?m)^##` + rubyish.Ws)
 	labelDrop = strings.NewReplacer("*", "", "_", "", "`", "")
 )
@@ -117,7 +117,9 @@ var (
 // is minutes if it says min and names no hour unit. A range whose low end is
 // above its high end is no estimate.
 func RangeOf(text string, hours bool) (Range, bool) {
-	text = rubyish.AsciiWords(text)
+	// Every pattern here is /i, where a long s (ſ) is an s; AsciiWords
+	// would hide it from Go's own folding.
+	text = rubyish.AsciiWords(strings.ReplaceAll(text, "ſ", "s"))
 	m := rangeRe.FindStringSubmatch(text)
 	if m == nil {
 		return Range{}, false

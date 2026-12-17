@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Opt is one long option that takes a required argument, as
@@ -15,6 +16,16 @@ type Opt struct {
 	Integer bool   // convert with OptionParser's Integer acceptor
 }
 
+// Spec is an OptionParser: its options, program name and banner.
+type Spec struct {
+	Opts   []Opt
+	Prog   string // program_name, in --version's and the completions' output
+	Banner string
+	// UTF8 is a UTF-8 locale: Ruby's ARGV is then UTF-8, and an argument
+	// that is not raises ArgumentError when OptionParser matches it.
+	UTF8 bool
+}
+
 // Parsed is what Parse found; a later occurrence of an option wins.
 type Parsed struct {
 	Strings  map[string]string
@@ -22,7 +33,7 @@ type Parsed struct {
 	Rest     []string // the arguments that are no option, in order
 }
 
-// Exit is OptionParser's built-in --help or --version: print and exit.
+// Exit is one of OptionParser's built-ins: print and exit.
 type Exit struct {
 	Code           int
 	Stdout, Stderr string
@@ -35,6 +46,14 @@ func (e *Exit) Error() string { return "exit " + strconv.Itoa(e.Code) }
 type Error struct{ Msg string }
 
 func (e *Error) Error() string { return e.Msg }
+
+// Raise is a StandardError other than a ParseError escaping parse!: an
+// argument that is not UTF-8 under a UTF-8 locale.
+type Raise struct{ Msg string }
+
+func (e *Raise) Error() string { return e.Msg }
+
+var errInvalidUTF8 = &Raise{"ArgumentError: invalid byte sequence in UTF-8"}
 
 var integerRe = regexp.MustCompile(`(?i)\A[-+]?(?:0(?:[0-7]+(?:_[0-7]+)*|b[01]+(?:_[01]+)*|x[\da-f]+(?:_[\da-f]+)*)?|\d+(?:_\d+)*)\z`)
 
@@ -66,37 +85,114 @@ func Integer(s string) (*big.Int, bool) {
 	return v, true
 }
 
+// The built-in options ("Officious"), after the declared ones.
+type kind int
+
+const (
+	declared kind = iota
+	help          // no argument
+	version       // optional argument
+	bash          // --*-completion-bash=WORD, required argument
+	zsh           // --*-completion-zsh[=NAME], optional argument
+)
+
+type switchDef struct {
+	name string
+	kind kind
+	opt  Opt
+}
+
+var officious = []switchDef{{"help", help, Opt{}}, {"*-completion-bash", bash, Opt{}}, {"*-completion-zsh", zsh, Opt{}}, {"version", version, Opt{}}}
+
+// completionPattern is OptionParser::Completion.regexp(key, icase): the key
+// quoted, each run of ASCII word characters that ends at a (Unicode) word
+// boundary followed by \w*, anchored at the start. So "val" matches
+// "validator" and "*-c-b" matches "*-completion-bash".
+func completionPattern(key string, icase bool) *regexp.Regexp {
+	var sb strings.Builder
+	sb.WriteString(`\A`)
+	if icase {
+		sb.WriteString(`(?i)`)
+	}
+	runes := []rune(key)
+	for i := 0; i < len(runes); {
+		if !isASCIIWord(runes[i]) {
+			if fold, ok := multiFold[runes[i]]; ok && icase {
+				sb.WriteString(fold)
+			} else {
+				sb.WriteString(regexp.QuoteMeta(string(runes[i])))
+			}
+			i++
+			continue
+		}
+		j := i
+		for j < len(runes) && isASCIIWord(runes[j]) {
+			j++
+		}
+		sb.WriteString(regexp.QuoteMeta(string(runes[i:j])))
+		if j == len(runes) || !IsWord(runes[j]) {
+			sb.WriteString(`\w*`)
+		}
+		i = j
+	}
+	return regexp.MustCompile(sb.String())
+}
+
+// multiFold is Onigmo's full case folding where Go's regexp has only the
+// simple one: a character that folds to two or three ASCII letters, so
+// that "--iß" completes to --issue and "--eﬆ" to --estimate.
+var multiFold = map[rune]string{
+	'ß': `(?:ss|ß|ẞ)`, 'ẞ': `(?:ss|ß|ẞ)`, 'ﬅ': `(?:st|ﬅ|ﬆ)`, 'ﬆ': `(?:st|ﬅ|ﬆ)`,
+	'ﬀ': `(?:ff|ﬀ)`, 'ﬁ': `(?:fi|ﬁ)`, 'ﬂ': `(?:fl|ﬂ)`, 'ﬃ': `(?:ffi|ﬃ)`, 'ﬄ': `(?:ffl|ﬄ)`,
+}
+
+func isASCIIWord(r rune) bool { return r < 0x80 && IsWord(r) }
+
 type parser struct {
-	opts   []Opt
+	Spec
 	parsed *Parsed
+	lists  [2][]switchDef // the declared options, then the built-ins
 }
 
-// complete resolves a name, or a unique prefix of one, among the declared
-// options; icase is a long option's case-insensitive second try.
-func (p parser) complete(name string, icase bool) (Opt, string) {
-	var hits []Opt
-	for _, o := range p.opts {
-		have, want := o.Name, name
-		if icase {
-			have, want = strings.ToLower(have), strings.ToLower(want)
-		}
-		if have == want {
-			return o, ""
-		}
-		if strings.HasPrefix(have, want) {
-			hits = append(hits, o)
+// complete is OptionParser#complete for a long name: an exact name first,
+// then, list by list, the names the completion pattern matches; one match,
+// or one that is a prefix of all the others, wins; more is ambiguous.
+func (p *parser) complete(name string, icase bool) (switchDef, string) {
+	for _, list := range p.lists {
+		for _, sw := range list {
+			if sw.name == name {
+				return sw, ""
+			}
 		}
 	}
-	switch len(hits) {
-	case 0:
-		return Opt{}, "invalid option"
-	case 1:
-		return hits[0], ""
+	pattern := completionPattern(name, icase)
+	for _, list := range p.lists {
+		var hits []switchDef
+		for _, sw := range list {
+			if pattern.MatchString(sw.name) {
+				hits = append(hits, sw)
+			}
+		}
+		if len(hits) == 0 {
+			continue
+		}
+		canon := hits[0]
+		for _, hit := range hits[1:] {
+			if len(hit.name) < len(canon.name) {
+				canon = hit
+			}
+		}
+		for _, hit := range hits {
+			if !strings.HasPrefix(hit.name, canon.name) {
+				return switchDef{}, "ambiguous option"
+			}
+		}
+		return canon, ""
 	}
-	return Opt{}, "ambiguous option"
+	return switchDef{}, "invalid option"
 }
 
-func (p parser) take(o Opt, val string) bool {
+func (p *parser) take(o Opt, val string) bool {
 	if !o.Integer {
 		p.parsed.Strings[o.Name] = val
 		return true
@@ -108,87 +204,161 @@ func (p parser) take(o Opt, val string) bool {
 	return ok
 }
 
+func (p *parser) help() string {
+	text := p.Banner + "\n"
+	for _, o := range p.Opts {
+		text += "        --" + o.Name + " " + o.Arg + "\n"
+	}
+	return text
+}
+
+// candidates is OptionParser#candidate(word), what --*-completion-bash
+// prints: the declared long options a word starting with "--" (or "-"
+// alone) completes to.
+func (p *parser) candidates(word string) string {
+	switch {
+	case word == "-":
+	case strings.HasPrefix(word, "--"):
+		word, _, _ = strings.Cut(word, "=")
+	default:
+		return "" // a short word: no option here has a short name
+	}
+	pattern := completionPattern(word, true)
+	var out strings.Builder
+	for _, o := range p.Opts {
+		if pattern.MatchString("--" + o.Name) {
+			out.WriteString("--" + o.Name + "\n")
+		}
+	}
+	return out.String()
+}
+
+// compsys is what --*-completion-zsh[=NAME] prints.
+func (p *parser) compsys(name string) string {
+	text := "#compdef " + name + "\n\ntypeset -A opt_args\nlocal context state line\n\n_arguments -s -S \\\n"
+	for _, o := range p.Opts {
+		text += `  "--` + o.Name + `[]" \` + "\n"
+	}
+	return text + "  '*:file:_files' && return 0\n"
+}
+
 // Parse is OptionParser#parse! for long options that take a required
-// argument: options may come anywhere, a long option may be cut to a unique
-// prefix in any case (--val) and take `--x=v` or `--x v`, a short option is
-// a long one's first letter and takes the rest of its word, "=" included
-// (-v=3 is "=3"), else the next word; "--" ends the options. --help, -h and
-// --version are built in. It returns *Exit for those, *Error for a
-// ParseError; banner and the options make up the help text.
-func Parse(args []string, opts []Opt, prog, banner string) (*Parsed, error) {
-	p := parser{opts: opts, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{}}}
-	help := banner + "\n"
-	for _, o := range opts {
-		help += "        --" + o.Name + " " + o.Arg + "\n"
+// argument, with the built-ins --help (-h), --version and the
+// --*-completion-bash/zsh helpers. Options may come anywhere; a long option
+// may be cut short as OptionParser's completion allows, in any case, with
+// "_" read as "-", and takes `--x=v` or `--x v`; a short option completes a
+// long one's name from its first letter and takes the rest of its word, "="
+// included (-v=3 is "=3"), else the next word; "--" ends the options. It
+// returns *Exit for a built-in that exits, *Error for a ParseError and
+// *Raise for an ArgumentError. --version=NAME, where Ruby would look NAME
+// up as a constant and print its VERSION, always reports no version.
+func Parse(args []string, spec Spec) (*Parsed, error) {
+	p := &parser{Spec: spec, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{}}}
+	for _, o := range spec.Opts {
+		p.lists[0] = append(p.lists[0], switchDef{o.Name, declared, o})
+	}
+	p.lists[1] = officious
+
+	next := func(i *int) (string, bool, error) {
+		if *i >= len(args) {
+			return "", false, nil
+		}
+		val := args[*i]
+		*i++
+		if p.UTF8 && !utf8.ValidString(val) {
+			return "", false, errInvalidUTF8
+		}
+		return val, true, nil
 	}
 
 	for i := 0; i < len(args); {
 		arg := args[i]
 		i++
-		switch {
-		case arg == "--":
+		if arg == "--" {
 			p.parsed.Rest = append(p.parsed.Rest, args[i:]...)
 			return p.parsed, nil
+		}
+		if p.UTF8 && !utf8.ValidString(arg) {
+			return nil, errInvalidUTF8
+		}
+		switch {
 		case strings.HasPrefix(arg, "--"):
 			name, val, eq := strings.Cut(arg[2:], "=")
 			if name == "" && eq {
 				return nil, &Error{"needless argument: " + arg}
 			}
-			o, why := p.complete(name, true)
-			if why == "ambiguous option" {
-				return nil, &Error{why + ": " + arg}
-			}
-			if why != "" { // the built-ins come after the declared options
-				lower := strings.ToLower(name)
-				switch {
-				case name != "" && strings.HasPrefix("help", lower):
-					if eq {
-						return nil, &Error{"needless argument: " + arg}
-					}
-					return nil, &Exit{Code: 0, Stdout: help}
-				case name != "" && strings.HasPrefix("version", lower):
-					if eq {
-						return nil, &Exit{Code: 1, Stderr: prog + ": no version found in package " + val + "\n"}
-					}
-					return nil, &Exit{Code: 1, Stderr: prog + ": version unknown\n"}
-				}
-				return nil, &Error{why + ": " + arg}
-			}
-			if !eq {
-				if i >= len(args) {
-					return nil, &Error{"missing argument: " + arg}
-				}
-				val = args[i]
-				i++
-			}
-			if !p.take(o, val) {
-				if eq {
-					return nil, &Error{"invalid argument: " + arg}
-				}
-				return nil, &Error{"invalid argument: " + arg + " " + val}
-			}
-		case len(arg) > 1 && arg[0] == '-':
-			r := []rune(arg[1:])
-			ch, rest := string(r[0]), string(r[1:])
-			if ch == "h" {
-				return nil, &Exit{Code: 0, Stdout: help}
-			}
-			o, why := p.complete(ch, false)
+			sw, why := p.complete(strings.ReplaceAll(name, "_", "-"), true)
 			if why != "" {
 				return nil, &Error{why + ": " + arg}
 			}
-			// The value is the rest of the word, else the next word; only
-			// the latter is named in an error.
-			val, next := rest, false
-			if rest == "" {
-				if i >= len(args) {
+			switch sw.kind {
+			case help:
+				if eq {
+					return nil, &Error{"needless argument: " + arg}
+				}
+				return nil, &Exit{Code: 0, Stdout: p.help()}
+			case version:
+				if eq {
+					return nil, &Exit{Code: 1, Stderr: p.Prog + ": no version found in package " + val + "\n"}
+				}
+				return nil, &Exit{Code: 1, Stderr: p.Prog + ": version unknown\n"}
+			case zsh:
+				return nil, &Exit{Code: 0, Stdout: p.compsys(val)}
+			}
+			fromNext := false
+			if !eq {
+				v, ok, err := next(&i)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
 					return nil, &Error{"missing argument: " + arg}
 				}
-				val, next = args[i], true
-				i++
+				val, fromNext = v, true
 			}
-			if !p.take(o, val) {
-				if next {
+			if sw.kind == bash {
+				return nil, &Exit{Code: 0, Stdout: p.candidates(val)}
+			}
+			if !p.take(sw.opt, val) {
+				if fromNext {
+					return nil, &Error{"invalid argument: " + arg + " " + val}
+				}
+				return nil, &Error{"invalid argument: " + arg}
+			}
+		case len(arg) > 1 && arg[0] == '-':
+			r, size := utf8.DecodeRuneInString(arg[1:])
+			ch, rest := string(r), arg[1+size:]
+			sw, why := p.complete(ch, false)
+			if why != "" || sw.kind == zsh || sw.kind == bash {
+				if why == "" {
+					why = "ambiguous option" // "-*" matches both completion helpers
+				}
+				return nil, &Error{why + ": " + arg}
+			}
+			switch sw.kind {
+			case help:
+				if strings.HasPrefix(rest, "=") {
+					return nil, &Error{"needless argument: " + arg}
+				}
+				return nil, &Exit{Code: 0, Stdout: p.help()}
+			case version: // reached only when no declared option starts with "v"
+				return nil, &Exit{Code: 1, Stderr: p.Prog + ": version unknown\n"}
+			}
+			// The value is the rest of the word, else the next word; only
+			// the latter is named in an error.
+			val, fromNext := rest, false
+			if rest == "" {
+				v, ok, err := next(&i)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					return nil, &Error{"missing argument: " + arg}
+				}
+				val, fromNext = v, true
+			}
+			if !p.take(sw.opt, val) {
+				if fromNext {
 					return nil, &Error{"invalid argument: " + arg + " " + val}
 				}
 				return nil, &Error{"invalid argument: " + arg}
