@@ -45,14 +45,14 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `Base: <review base>` under the stamp (kept on a resume). Phases 6.5 and 7 read the review base
    from that line, because Phase 7's push changes the upstream; a missing line
    means `origin/main`.
-5. **Machine load.** `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/load.rb` (add
+5. **Machine load.** `flow-tools load` (add
    `--max-cpu <p>`, `--min-mem <p>` and `--min-disk <p>` when Workflow → Agents sets
    `busy over <p>% CPU`, `under <p>% memory free` or `under <p>% disk free`), now and before each
    heavy step: the full suite run locally, a system or browser test run, `flow:fable-validator`.
    `busy` (the CPU is saturated, memory is short or the disk is nearly full) → say so once, run tests one file at a time, never two test commands at once, and go on: load
-   slows this run down, never stops it. Any exit but 3 (no `ruby`, a crash) counts as ok.
+   slows this run down, never stops it. Any exit but 3 (no `flow-tools` on `PATH`, a crash) counts as ok.
 6. **Budget.** At each phase boundary and with every load check, run
-   `ruby ${CLAUDE_PLUGIN_ROOT}/skills/follow-through/budget.rb --issue <n> --validator <passes so far> --review <rounds so far>`
+   `flow-tools budget --issue <n> --validator <passes so far> --review <rounds so far>`
    (`--estimate <plan file>` for a plan file). It prints one line, such as
    `Budget: 1.4 h of 2–4 h · validator 1 of 1–2 · review 0 of 1–2`, or nothing before the stamp.
    Time is wall clock since the stamp, so a long wait counts; a resumed run's line includes the time
@@ -88,7 +88,7 @@ Files to change and why; new files; migrations; the tests to write first. A libr
 never worked around silently: `/flow:plan upstream <owner/repo> <limitation>`, linked from the PR.
 
 **Rigor.** Classify the planned files:
-`printf '%s\n' <planned paths> | ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --files - --summary`.
+`printf '%s\n' <planned paths> | flow-tools rigor --files - --summary`.
 It prints `Rigor: <tier> — <why>` from the rigor file that Workflow → Rigor names in the working
 tree (there is no diff yet), and `critical` when there is none. Log the line in `implementation-notes.md`, so a critical change is known before
 the first edit. Phase 6.5 decides on the real diff.
@@ -153,7 +153,7 @@ from the top against it. The branch still pushes with `git push -u origin HEAD`,
 is still the parent's branch. Closed unmerged: ask, or park under an orchestrator.
 
 **The tier.** Run
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base <review base> --summary --labels <the issue's labels, comma-separated>`.
+`flow-tools rigor --base <review base> --summary --labels <the issue's labels, comma-separated>`.
 It prints `Rigor: <tier> — <why>`. The tier is the highest that any changed path, added-line
 signal or label reaches in the rigor file that Workflow → Rigor names, both read at the merge base,
 so a change never chooses its own gate. A change that touches that rigor file, adds or removes a
@@ -188,14 +188,14 @@ the delta.
 - A usage or rate limit on `flow:fable-validator` stops the run, or parks it under an orchestrator,
   logged as `rate-limit`: never another model in its place, never a skipped pass.
 - **Snapshot each answer.** The moment an answer arrives, before the first edit it causes, run
-  `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. It records
+  `flow-tools snapshot record --tier <the tier it ran at>`. It records
   the working tree the validator judged, untracked files included, under
   `refs/flow/validated/<branch>`, and leaves the index and the working tree untouched. A fix made
   before the snapshot would count as validated.
 - **Every run after the first** reads only the delta. Before each check, run the tier command again
   (a fix can add a critical signal): the tier in force is the higher of it and the tier so far, and
   the validator gets it. A tier lowered with `--why` stays lowered while the command prints no higher than the
-  tier it was lowered from. After the last edit, immediately before the spawn, run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base <review base> --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
+  tier it was lowered from. After the last edit, immediately before the spawn, run `flow-tools snapshot check --base <review base> --tier <the tier in force> --labels <the issue's labels, comma-separated; "" for none>`
   and give the validator its output verbatim, the previous answer whole and your rebuttals (a
   disputed finding with no code change can only be withdrawn if the validator sees why). When the
   snapshot cannot stand for what was read (the tier rose, the base was merged in, a rigor-critical

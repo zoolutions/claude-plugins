@@ -66,14 +66,14 @@ class ValidatorTest < Minitest::Test
   def test_finish_prs_prunes_the_snapshot_of_a_deleted_branch
     finish = File.read(File.expand_path("../plugins/flow/skills/finish-prs/SKILL.md", __dir__))
 
-    assert_includes finish, "skills/lfg/snapshot.rb prune"
+    assert_includes finish, "flow-tools snapshot prune"
   end
 
   def test_lfg_records_a_snapshot_after_each_answer
     lfg = File.read(File.expand_path("../plugins/flow/skills/lfg/SKILL.md", __dir__))
 
-    assert_includes lfg, "skills/lfg/snapshot.rb record"
-    assert_includes lfg, "skills/lfg/snapshot.rb check"
+    assert_includes lfg, "flow-tools snapshot record"
+    assert_includes lfg, "flow-tools snapshot check"
   end
 
   # The check decides on the labels and the tier in force; record keeps the
@@ -82,8 +82,8 @@ class ValidatorTest < Minitest::Test
     %w[lfg finish-prs].each do |skill|
       text = File.read(File.expand_path("../plugins/flow/skills/#{skill}/SKILL.md", __dir__))
 
-      assert_match(/snapshot\.rb record --tier </, text, skill)
-      assert_match(/snapshot\.rb check --base (<review base>|origin\/<base>) --tier <[^>]+> --labels </, text, skill)
+      assert_match(/flow-tools snapshot record --tier </, text, skill)
+      assert_match(/flow-tools snapshot check --base (<review base>|origin\/<base>) --tier <[^>]+> --labels </, text, skill)
     end
   end
 
@@ -107,8 +107,8 @@ class ValidatorTest < Minitest::Test
   def test_finish_prs_follows_the_same_mode_rules
     finish = File.read(File.expand_path("../plugins/flow/skills/finish-prs/SKILL.md", __dir__))
 
-    assert_includes finish, "skills/lfg/snapshot.rb record"
-    assert_includes finish, "skills/lfg/snapshot.rb check"
+    assert_includes finish, "flow-tools snapshot record"
+    assert_includes finish, "flow-tools snapshot check"
   end
 
   def test_no_line_conditions_the_advisor_on_a_tier

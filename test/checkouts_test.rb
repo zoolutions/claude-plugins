@@ -11,7 +11,7 @@ class CheckoutsTest < Minitest::Test
   PLUGINS = File.join(ROOT, "plugins")
   FLOW = File.join(PLUGINS, "flow")
   RULE = File.join(FLOW, "CHECKOUTS.md")
-  SWEEP = "skills/worktrees/worktrees.rb --json"
+  SWEEP = "flow-tools worktrees --json"
 
   def read(path)
     File.read(path, encoding: "UTF-8")
@@ -139,8 +139,8 @@ class CheckoutsTest < Minitest::Test
     assert_match(/^name: worktrees$/, text)
     assert_match(/^description: .*read-only/i, text)
     assert_match(/^model: haiku$/, text)
-    assert_match(/^allowed-tools: Bash\(ruby:\*\), Read$/, text)
-    assert_includes text, "ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb $ARGUMENTS"
+    assert_match(/^allowed-tools: Bash\(flow-tools:\*\), Read$/, text)
+    assert_includes text, "flow-tools worktrees $ARGUMENTS"
     assert_includes text, "${CLAUDE_PLUGIN_ROOT}/CHECKOUTS.md"
   end
 

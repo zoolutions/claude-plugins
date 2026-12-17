@@ -702,12 +702,31 @@ class WorktreesTest < Minitest::Test
     assert_equal ["git -C #{MAIN} worktree remove #{TREES}/onmain"], commands
   end
 
+  # The prune line is for a person's own terminal, where the plugin's bin/ is
+  # not on PATH: it names the launcher by its absolute path.
   def test_the_repository_lines_run_once_after_every_removal
     sys = repo([tree("a", "a" * 40, ancestor: 0), tree("b", "b" * 40, ancestor: 0)])
 
-    commands = report(sys)[:repos].first[:commands]
-    snapshot = File.expand_path("../plugins/flow/skills/lfg/snapshot.rb", __dir__)
-    assert_equal ["ruby #{snapshot} prune --root #{MAIN}", "git -C #{MAIN} worktree prune"], commands
+    commands = with_launcher(nil) { report(sys)[:repos].first[:commands] }
+    launcher = File.expand_path("../plugins/flow/bin/flow-tools", __dir__)
+    assert_equal ["#{launcher} snapshot prune --root #{MAIN}", "git -C #{MAIN} worktree prune"], commands
+  end
+
+  # The launcher exports its resolved path, so a binary run from the cache
+  # prints the same line.
+  def test_the_launcher_the_environment_names_wins
+    sys = repo([tree("a", "a" * 40, ancestor: 0)])
+
+    commands = with_launcher("/opt/flow tools/bin/flow-tools") { report(sys)[:repos].first[:commands] }
+    assert_equal "/opt/flow\\ tools/bin/flow-tools snapshot prune --root #{MAIN}", commands.first
+  end
+
+  def with_launcher(path)
+    saved = ENV.fetch("FLOW_TOOLS_LAUNCHER", nil)
+    path ? ENV["FLOW_TOOLS_LAUNCHER"] = path : ENV.delete("FLOW_TOOLS_LAUNCHER")
+    yield
+  ensure
+    saved ? ENV["FLOW_TOOLS_LAUNCHER"] = saved : ENV.delete("FLOW_TOOLS_LAUNCHER")
   end
 
   def test_no_repository_lines_when_nothing_is_removable

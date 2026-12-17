@@ -3,12 +3,12 @@ name: worktrees
 description: Read-only report of this repository's worktrees (or, with --all, every clone under ~/Code) — which are safe to remove, which are kept and why (dirty, open PR, unpushed, a live process, ignored files that hold work), how big and how recently active each is, dangling directories, duplicate and misplaced clones — with the exact removal commands for the user to run. Never removes anything.
 argument-hint: "[--repo <path>] [--all [--root <dir>]] [--json] [--no-size]"
 model: haiku
-allowed-tools: Bash(ruby:*), Read
+allowed-tools: Bash(flow-tools:*), Read
 ---
 
 # /flow:worktrees $ARGUMENTS
 
-Run `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb $ARGUMENTS` and relay its output as it
+Run `flow-tools worktrees $ARGUMENTS` and relay its output as it
 is: the table per repository (with each worktree's size and last activity), then
 `Safe to remove (frees <size>):`, `Manual:` and, with `--all`,
 `Duplicate clones:`, `Parallel clones:` and `Not at the canonical path:`.

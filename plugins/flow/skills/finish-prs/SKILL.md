@@ -41,7 +41,7 @@ One task per PR (TaskCreate). Confirm in one line:
 
 ## Phase 1: A working tree per PR
 
-**Sweep first**, once before the first PR: `ruby ${CLAUDE_PLUGIN_ROOT}/skills/worktrees/worktrees.rb --json`.
+**Sweep first**, once before the first PR: `flow-tools worktrees --json`.
 For each entry with `commands` (only a `removable` one under `.claude/worktrees/` has any), run
 Workflow → Worktree setup's undo for that worktree once (a `#` line only quotes it), then the other
 lines in order, stopping at the first that fails; then the repository's `commands` once
@@ -164,14 +164,14 @@ Still not `APPROVED` → park: `cubic did not approve <short sha>`. One trigger 
 ### 2e. Hand off
 
 **The tier.** Classify again:
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --base origin/<base> --summary --labels <the PR's labels, comma-separated>`.
+`flow-tools rigor --base origin/<base> --summary --labels <the PR's labels, comma-separated>`.
 
 The tier only rises within a PR. Take the higher of this tier and the one on the PR body's `Rigor:`
 line, and rewrite the line when the tier rose. A line that says `lowered from <tier>: <reason>`
 keeps its lower tier only while the new tier is no higher than the one it was lowered from.
 
 **Code changed** means either of these:
-- `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/rigor.rb --since <the line's last sha>` prints `standard`
+- `flow-tools rigor --since <the line's last sha>` prints `standard`
   or `critical`. The script diffs each of the PR's own first-parent, non-merge commits since that sha
   against its parent. It reads both paths of a rename and checks signals on added lines, and it
   prints `light` when there are no such commits.
@@ -205,9 +205,9 @@ After each run, write the new `Validator: <verdict> at <short sha> (<mode>)` lin
 `<mode>` from the answer's `Mode:` line.
 
 **Delta re-runs, as in `/flow:lfg` 6.5.** After each answer, before the first edit it causes, run
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb record --tier <the tier it ran at>`. Every later
+`flow-tools snapshot record --tier <the tier it ran at>`. Every later
 run in this invocation gets the output of
-`ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb check --base origin/<base> --tier <the tier in force> --labels <the PR's labels, comma-separated; "" for none>`,
+`flow-tools snapshot check --base origin/<base> --tier <the tier in force> --labels <the PR's labels, comma-separated; "" for none>`,
 run after the last edit, and the previous answer whole and your rebuttals. A tier that rose since
 the last run makes the check print full. The first run of an invocation is full: it has no previous answer, and a merge
 of main since the snapshot makes the check print full anyway. When the parent merges and the PR is
@@ -311,7 +311,7 @@ Note the time you queued it (`date -u +%FT%TZ`).
 
 **Then advance.** `automerge`: once merged, if you created `.claude/worktrees/finish-<PR>`, undo
 Workflow → Worktree setup (drop what it created), `git worktree remove` it, `git branch -D` the
-branch and `ruby ${CLAUDE_PLUGIN_ROOT}/skills/lfg/snapshot.rb prune` (its validated snapshot); a
+branch and `flow-tools snapshot prune` (its validated snapshot); a
 worktree you were given is left to its creator's sweep. Default: the user merges; on the next turn
 re-check `gh pr view <PR> --json state`; not merged → report and stop, never spin. A single PR (the
 `/flow:lfg` case) ends at merge-ready. Before the next PR, always fetch and merge the new main (2a).
