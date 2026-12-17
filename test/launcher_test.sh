@@ -5,7 +5,8 @@
 # release served from a file:// directory whose "binary" is a shell script.
 # A `ruby` shim on PATH runs the stub scripts with sh, so no Ruby is needed.
 
-unset CDPATH
+# Nothing from the caller's environment may steer a case.
+unset CDPATH FLOW_TOOLS_DEV FLOW_TOOLS_NO_DOWNLOAD FLOW_TOOLS_RELEASE_URL FLOW_TOOLS_LAUNCHER
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 repo=$(dirname -- "$here")
 launcher_src=$repo/plugins/flow/bin/flow-tools
