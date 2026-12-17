@@ -73,7 +73,11 @@ func budget(system sys.System, p *rubyish.Parsed) (string, bool, error) {
 	}
 	issue := p.Integers["issue"]
 	if !haveFallback && issue != nil && len(Estimate(notes)) == 0 {
-		fallback, _, err = IssueText(system, issue, p.Strings["repo"])
+		var repo *string
+		if r, given := p.Strings["repo"]; given {
+			repo = &r
+		}
+		fallback, _, err = IssueText(system, issue, repo)
 		if err != nil {
 			return "", false, err
 		}

@@ -13,13 +13,14 @@ import (
 
 // IssueText is issue_text: the issue's estimate as /flow:effort finds it,
 // its latest comment whose table parses, else its body ("" when the body is
-// no string). read is false when gh fails or prints no JSON. err is where
+// no string). repo, when not nil, is passed as -R even when empty, as the
+// script does. read is false when gh fails or prints no JSON. err is where
 // the script raises instead (valid JSON it cannot index, such as null or an
 // array): main then warns and prints no line at all.
-func IssueText(system sys.System, issue *big.Int, repo string) (text string, read bool, err error) {
+func IssueText(system sys.System, issue *big.Int, repo *string) (text string, read bool, err error) {
 	argv := []string{"gh", "issue", "view", issue.String(), "--json", "body,comments"}
-	if repo != "" {
-		argv = append(argv, "-R", repo)
+	if repo != nil {
+		argv = append(argv, "-R", *repo)
 	}
 	result := system.Run(sys.RunOpts{Argv: argv})
 	if !result.OK() {

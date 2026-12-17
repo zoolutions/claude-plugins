@@ -84,7 +84,8 @@ A tool a skill runs is Go: its code lives in `tools/internal/<tool>` behind `flo
 ported tool ships when the release bump PR lists it in `plugins/flow/tools.lock`; a port PR never
 edits the lock. Until a tool is ported, its Ruby script stays beside its `SKILL.md` (stdlib only,
 tests in `test/`, outside the plugins so they do not ship), and no new Ruby tool is added. Run
-`cd tools && go vet ./... && go test ./...`, `sh test/launcher_test.sh` and the Ruby tests that
+`cd tools && go vet ./... && go test ./...`, the parity tests ([`tools/README.md`](tools/README.md) → Parity),
+`sh test/launcher_test.sh` and the Ruby tests that
 remain, each on its own: `ruby test/effort_test.rb`, `ruby test/budget_test.rb`,
 `ruby test/machine_test.rb`, `ruby test/load_test.rb`, `ruby test/worktrees_test.rb`,
 `ruby test/checkouts_test.rb` and every other `test/*_test.rb`. CI

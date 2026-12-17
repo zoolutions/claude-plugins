@@ -76,6 +76,38 @@ jobs:
             exit 1
           fi
 
+  # Each ported tool against its Ruby script on the same inputs: stdout, exit
+  # code and gh's arguments must match. The json gem 3.3 is the strictness
+  # the ports reproduce; Ruby 3.4 ships 2.9.1.
+  parity:
+    name: parity (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+      - run: gem install json -v 3.3.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache: false
+      - name: go vet -tags parity
+        working-directory: tools
+        run: go vet -tags parity ./...
+      - name: budget
+        working-directory: tools
+        run: go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 20m
+
   launcher:
     name: launcher (${{ matrix.os }})
     strategy:

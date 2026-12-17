@@ -63,7 +63,7 @@ func TestIssueTextSkipsACommentWhoseTableDoesNotParse(t *testing.T) {
 	} {
 		f := sysfake.New()
 		f.Script(tc.result, ghView...)
-		got, ok, err := IssueText(f, n(47), "")
+		got, ok, err := IssueText(f, n(47), nil)
 		if err != nil || ok != tc.ok || got != tc.want {
 			t.Errorf("%s: got (%q, %v, %v), want (%q, %v)", tc.name, got, ok, err, tc.want, tc.ok)
 		}
@@ -85,7 +85,8 @@ func TestIssueTextPassesTheRepo(t *testing.T) {
 	f := sysfake.New()
 	argv := []string{"gh", "issue", "view", "99999999999999999999", "--json", "body,comments", "-R", "acme/widgets"}
 	f.Script(answered(`{"body":"x","comments":[]}`), argv...)
-	if got, ok, err := IssueText(f, bigOf("99999999999999999999"), "acme/widgets"); got != "x" || !ok || err != nil {
+	repo := "acme/widgets"
+	if got, ok, err := IssueText(f, bigOf("99999999999999999999"), &repo); got != "x" || !ok || err != nil {
 		t.Errorf("got (%q, %v, %v)", got, ok, err)
 	}
 	if len(f.Runs) != 1 || !reflect.DeepEqual(f.Runs[0].Argv, argv) || f.Runs[0].Timeout != 0 {
@@ -103,7 +104,7 @@ func TestIssueTextRaisesWhereRubyRaises(t *testing.T) {
 	} {
 		f := sysfake.New()
 		f.Script(answered(out), ghView...)
-		if _, _, err := IssueText(f, n(47), ""); err == nil {
+		if _, _, err := IssueText(f, n(47), nil); err == nil {
 			t.Errorf("%s: no error", out)
 		}
 	}

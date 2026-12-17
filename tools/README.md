@@ -10,8 +10,10 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity; empty until a port adds one |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")` |
+| `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/<tool>` | one package per ported tool |
+| `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
 
 ## Tests
 
@@ -38,3 +40,14 @@ CI runs both on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd6
    until a merged bump names the tool, the launcher runs its Ruby script.
 
 ## Parity
+
+A port matches its Ruby script's stdout and exit code, and the arguments it gives `gh`, on every
+input its parity test tries; stderr wording may differ, and the tool's package comment names how.
+The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json -v 3.3.0`):
+
+```bash
+(cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 20m)
+```
+
+It prints `cases: N mismatches: 0`. Ported: `budget` (stderr: no `Did you mean?` hint after an
+invalid option, and a warned error names Go's error, not Ruby's class).
