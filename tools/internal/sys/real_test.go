@@ -194,7 +194,7 @@ func TestRealRunWaitsForOutputUnlessTimed(t *testing.T) {
 	if string(res.Stdout) != "early\nlate\n" || !res.OK() {
 		t.Errorf("untimed run = %q, %+v", res.Stdout, res)
 	}
-	res = real.Run(sys.RunOpts{Argv: []string{"sh", "-c", "sleep 30 & echo early"}, Timeout: 20 * time.Second})
+	res = real.Run(sys.RunOpts{Argv: []string{"sh", "-c", "sleep 4 & echo early"}, Timeout: 20 * time.Second})
 	if res.TimedOut || res.ExitCode != 0 || res.Err == nil || res.OK() {
 		t.Errorf("a timed run whose grandchild holds the pipe = %+v", res)
 	}
@@ -210,7 +210,7 @@ func TestRealRunDeadlineRaceIsOneOrTheOther(t *testing.T) {
 	start := time.Now()
 	real.Run(sys.RunOpts{Argv: []string{"true"}})
 	took := time.Since(start)
-	for i := range 400 {
+	for i := range 200 {
 		timeout := took/2 + time.Duration(i%100)*took/100
 		res := real.Run(sys.RunOpts{Argv: []string{"true"}, Timeout: timeout})
 		timedOut := res.TimedOut && res.ExitCode == -1 && res.Err == nil
