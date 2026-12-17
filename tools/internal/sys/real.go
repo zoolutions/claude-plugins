@@ -73,6 +73,10 @@ func (Real) Run(opts RunOpts) RunResult {
 		result.TimedOut = true
 		result.ExitCode = -1
 		result.Err = nil
+	} else if errors.Is(result.Err, context.DeadlineExceeded) {
+		// The kill landed on a process that had already exited, and Wait
+		// reports the deadline in place of the command's own success.
+		result.Err = nil
 	}
 	return result
 }

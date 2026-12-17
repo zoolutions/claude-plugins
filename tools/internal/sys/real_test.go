@@ -199,3 +199,23 @@ func TestRealRunWaitsForOutputUnlessTimed(t *testing.T) {
 		t.Errorf("a timed run whose grandchild holds the pipe = %+v", res)
 	}
 }
+
+// A deadline that fires as the command exits by itself gives either a
+// timeout or the command's own result, never a mix of the two.
+func TestRealRunDeadlineRaceIsOneOrTheOther(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no true(1)")
+	}
+	real := sys.Real{}
+	start := time.Now()
+	real.Run(sys.RunOpts{Argv: []string{"true"}})
+	took := time.Since(start)
+	for i := range 400 {
+		timeout := took/2 + time.Duration(i%100)*took/100
+		res := real.Run(sys.RunOpts{Argv: []string{"true"}, Timeout: timeout})
+		timedOut := res.TimedOut && res.ExitCode == -1 && res.Err == nil
+		if !timedOut && !res.OK() {
+			t.Fatalf("timeout %s: neither a timeout nor a success: %+v", timeout, res)
+		}
+	}
+}
