@@ -28,6 +28,8 @@
 #   FLOW_TOOLS_LAUNCHER       set by this script to its own resolved path for what it runs
 
 me=flow-tools
+# An exported CDPATH would send `cd` to another directory, and make it print.
+unset CDPATH
 hosts="github.com and release-assets.githubusercontent.com (where its download redirects)"
 
 die() {
@@ -119,12 +121,16 @@ if [ "${FLOW_TOOLS_DEV:-}" = 1 ]; then
   [ -n "$cache" ] || die 1 "FLOW_TOOLS_DEV=1 needs a cache directory: set HOME or XDG_CACHE_HOME"
   mkdir -p "$cache/dev" 2>/dev/null || die 1 "cannot create $cache/dev"
   build=$(mktemp -d "$cache/dev/.flow-tools.XXXXXX") || die 1 "cannot write to $cache/dev"
+  trap 'rm -rf "$build"' EXIT
+  trap 'rm -rf "$build"; exit 129' HUP
+  trap 'rm -rf "$build"; exit 130' INT
+  trap 'rm -rf "$build"; exit 143' TERM
   if (cd "$src" && go build -o "$build/flow-tools" ./cmd/flow-tools) &&
     mv -f "$build/flow-tools" "$cache/dev/flow-tools"; then
     rmdir "$build"
+    trap - EXIT HUP INT TERM
     exec "$cache/dev/flow-tools" "$tool" "$@"
   fi
-  rm -rf "$build"
   die 1 "go build of $src/cmd/flow-tools failed"
 fi
 
@@ -239,13 +245,18 @@ fetch() {
     reason="the download of $url failed"
     return 1
   fi
-  sum=$(sha256_of "$tmp" 2>/dev/null)
+  sum=$(sha256_of "$tmp" 2>/dev/null) || sum=
   sum=${sum%% *}
+  if [ -z "$sum" ]; then
+    cleanup
+    reason="could not compute the sha256 of the download"
+    return 1
+  fi
   if [ "$sum" != "$sha" ]; then
     cleanup
     printf '%s: SHA-256 MISMATCH for %s\n' "$me" "$url" >&2
     printf '%s:   tools.lock wants %s\n' "$me" "$sha" >&2
-    printf '%s:   the download is  %s\n' "$me" "${sum:-(unreadable)}" >&2
+    printf '%s:   the download is  %s\n' "$me" "$sum" >&2
     printf '%s: the download may have been tampered with; it was deleted without running\n' "$me" >&2
     reason="the download of $url failed its checksum"
     return 1

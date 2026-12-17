@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"time"
 )
 
@@ -62,7 +63,12 @@ func (Real) WriteFile(path string, data []byte, perm fs.FileMode) error {
 
 func (Real) ReadDir(path string) ([]fs.DirEntry, error) { return os.ReadDir(path) }
 
-func (Real) Glob(pattern string) ([]string, error) { return filepath.Glob(pattern) }
+// Glob sorts the whole paths: filepath.Glob sorts per directory.
+func (Real) Glob(pattern string) ([]string, error) {
+	matches, err := filepath.Glob(pattern)
+	sort.Strings(matches)
+	return matches, err
+}
 
 func (Real) Readlink(path string) (string, error) { return os.Readlink(path) }
 

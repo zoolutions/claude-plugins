@@ -161,3 +161,22 @@ func TestRealProcess(t *testing.T) {
 		t.Errorf("Now carries no monotonic reading: %s", before)
 	}
 }
+
+// Glob is sorted as whole strings, as the fake's is: filepath.Glob sorts
+// per directory, which puts a/x before a-b/x.
+func TestRealGlobIsSorted(t *testing.T) {
+	dir := realpath(t, t.TempDir())
+	for _, sub := range []string{"a", "a-b"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, sub, "x"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := sys.Real{}.Glob(filepath.Join(dir, "*", "x"))
+	want := []string{filepath.Join(dir, "a-b", "x"), filepath.Join(dir, "a", "x")}
+	if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("Glob = %v, %v; want %v", got, err, want)
+	}
+}

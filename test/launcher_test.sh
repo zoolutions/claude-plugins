@@ -5,6 +5,7 @@
 # release served from a file:// directory whose "binary" is a shell script.
 # A `ruby` shim on PATH runs the stub scripts with sh, so no Ruby is needed.
 
+unset CDPATH
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 repo=$(dirname -- "$here")
 launcher_src=$repo/plugins/flow/bin/flow-tools
@@ -501,8 +502,72 @@ t_dev_without_go() {
   (HOME=$case_dir/home PATH=$minbin FLOW_TOOLS_DEV=1 exec "$launcher" budget x) >"$out" 2>"$err"
   status=$?
   check "exit 1" is "$status" 1
-  check "names go" has "$err" "go"
+  check "names go" has "$err" "needs go on PATH"
   result "FLOW_TOOLS_DEV=1 without go exits 1"
+}
+
+t_cdpath_does_not_move_the_root() {
+  setup
+  write_lock ""
+  mkdir -p "$case_dir/elsewhere/plugins/flow/bin"
+  (
+    cd "$case_dir" || exit 1
+    CDPATH=$case_dir/elsewhere HOME=$case_dir/home PATH=$shim:$PATH
+    export CDPATH HOME PATH
+    # Not exec: bash's exec hands the script an absolute $0.
+    sh plugins/flow/bin/flow-tools budget c
+  ) >"$out" 2>"$err"
+  status=$?
+  check "exit 0" is "$status" 0
+  check "ruby ran from the right root" has "$out" "ruby-fallback:budget:[c]"
+  check "launcher is the real path" has "$out" "launcher=$launcher"
+  result "an exported CDPATH does not move the plugin root"
+}
+
+t_a_failing_hasher_is_not_tampering() {
+  setup
+  write_lock "budget"
+  printf '#!/bin/sh\nexit 1\n' >"$shim/shasum"
+  printf '#!/bin/sh\nexit 1\n' >"$shim/sha256sum"
+  chmod 755 "$shim/shasum" "$shim/sha256sum"
+  run RAN_MARKER="$case_dir/ran" -- budget x
+  check "ruby ran" has "$out" "ruby-fallback:budget:[x]"
+  check "says the hash could not be computed" has "$err" "could not compute"
+  check "not reported as tampering" lacks "$err" "tampered"
+  check "download never executed" test ! -e "$case_dir/ran"
+  check "nothing cached" test ! -e "$(cached_dir 1.2.3)/$asset"
+  check "no temp files" no_temp_files
+  result "a hasher that fails runs Ruby without a tamper warning"
+}
+
+t_a_signal_during_download_leaves_no_temp_file() {
+  setup
+  write_lock "budget"
+  cat >"$shim/curl" <<'EOF2'
+#!/bin/sh
+while [ $# -gt 1 ]; do
+  [ "$1" = -o ] && out=$2
+  shift
+done
+printf 'partial' >"$out"
+sleep 2
+exit 28
+EOF2
+  chmod 755 "$shim/curl"
+  (
+    HOME=$case_dir/home XDG_CACHE_HOME=$cache_home FLOW_TOOLS_RELEASE_URL=file://$release PATH=$shim:$PATH
+    export HOME XDG_CACHE_HOME FLOW_TOOLS_RELEASE_URL PATH
+    exec "$launcher" budget x
+  ) >"$out" 2>"$err" &
+  pid=$!
+  sleep 1
+  kill -TERM "$pid"
+  wait "$pid"
+  status=$?
+  check "exit 143" is "$status" 143
+  check "ruby did not run" lacks "$out" "ruby-fallback"
+  check "no temp files" no_temp_files
+  result "TERM during a download exits 143 and leaves no temp file"
 }
 
 for t in \
@@ -515,7 +580,9 @@ for t in \
   t_unsupported_platform_runs_ruby t_empty_or_missing_lock_runs_ruby t_shipped_lock_ports_nothing \
   t_invalid_lock_values_run_ruby t_last_duplicate_key_wins t_only_listed_tools_are_ported \
   t_no_ruby_exits_127 t_no_home_runs_ruby t_relative_xdg_cache_home_is_ignored \
-  t_dev_builds_and_runs_go t_dev_without_tools_dir t_dev_without_go; do
+  t_dev_builds_and_runs_go t_dev_without_tools_dir t_dev_without_go \
+  t_cdpath_does_not_move_the_root t_a_failing_hasher_is_not_tampering \
+  t_a_signal_during_download_leaves_no_temp_file; do
   "$t"
 done
 
