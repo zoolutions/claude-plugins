@@ -338,6 +338,10 @@ t_check_fails_a_lock_missing_a_launcher_platform() {
   check_lock "$sums"
   check "exit 1" is "$status" 1
   check "names linux-arm64" has "$err" "linux-arm64"
+  sed "s/^sha256.darwin-arm64=.*/sha256.darwin-arm64=$H_M/" "$lock" >"$case_dir/lock" && mv "$case_dir/lock" "$lock"
+  check_lock "$sums"
+  check "both problems in one report: linux-arm64" has "$err" "linux-arm64"
+  check "both problems in one report: darwin-arm64" has "$err" "darwin-arm64"
   result "check fails a pinned lock that drops one of the four platforms the launcher runs on"
 }
 

@@ -3,9 +3,10 @@
 #
 # Fails unless plugins/flow/tools.lock pins exactly what its release holds:
 # every sha256.<os>-<arch>= the lock lists must equal the hash checksums.txt
-# gives flow-tools-<os>-<arch>, and the four the launcher runs on must be listed. checksums.txt is the argument, else it is
-# fetched from the release tools-v<version> the lock names. Keys are read as
-# the launcher reads them: comments skipped, the last of a repeated key wins.
+# gives flow-tools-<os>-<arch>, and the four platforms the launcher runs on
+# must be listed. checksums.txt is the argument, else it is fetched from the
+# release tools-v<version> the lock names. Keys are read as the launcher reads
+# them: comments skipped, the last of a repeated key wins.
 # A lock that pins nothing (empty version=, no hash, no tool) passes with a
 # notice: that is the state before the first release. It does not check
 # ported= against the binary: the release workflow's bump sets it from what the
@@ -82,7 +83,6 @@ unlisted=
 for p in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
   printf '%s\n' "$platforms" | grep -qxF "$p" || unlisted="$unlisted $p"
 done
-[ -z "$unlisted" ] || die 1 "$lock pins tools-v$version but lists no sha256 line for:$unlisted"
 
 if [ $# -eq 1 ]; then
   sums=$1
@@ -103,8 +103,10 @@ else
   fi
 fi
 
-if ! printf '%s\n' "$parsed" | awk -F "$tab" -v lock="$lock" -v version="$version" -v sums="$sums" '
+if ! printf '%s\n' "$parsed" | awk -F "$tab" -v lock="$lock" -v version="$version" -v sums="$sums" -v unlisted="$unlisted" '
   BEGIN {
+    n = split(unlisted, missing, " ")
+    for (i = 1; i <= n; i++) bad = bad missing[i] ": the lock has no sha256." missing[i] "= line\n"
     while ((getline line < sums) > 0) {
       sub(/\r$/, "", line)
       if (split(line, f, " ") != 2) continue
