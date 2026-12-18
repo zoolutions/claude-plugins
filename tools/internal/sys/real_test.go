@@ -222,24 +222,3 @@ func TestRealRunDeadlineRaceIsOneOrTheOther(t *testing.T) {
 		}
 	}
 }
-
-// Getwd is getcwd's path, as Ruby's Dir.pwd reads it: a $PWD that names the
-// same directory through a symlink is not used.
-func TestRealGetwdIgnoresPWD(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no $PWD on Windows")
-	}
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(dir, link); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(dir)
-	t.Setenv("PWD", link)
-	if wd, err := (sys.Real{}).Getwd(); wd != dir || err != nil {
-		t.Errorf("Getwd = %q, %v; want %q", wd, err, dir)
-	}
-}

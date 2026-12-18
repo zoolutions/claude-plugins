@@ -51,7 +51,7 @@ func crash(stderr io.Writer, err error) int {
 // search permission (Linux's getcwd answers there). On macOS Ruby composes
 // the path (rubyish.NormalizeOSPath).
 func pwd(system sys.System) (string, error) {
-	wd, err := system.Getwd()
+	wd, err := getwd(system)
 	if err != nil {
 		return "", getcwdRaise(err)
 	}

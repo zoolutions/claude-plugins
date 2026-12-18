@@ -2,6 +2,7 @@ package rubyish
 
 import (
 	"bufio"
+	"compress/gzip"
 	"encoding/hex"
 	"os"
 	"strings"
@@ -16,6 +17,8 @@ func TestNormalizeOSPathNamedRows(t *testing.T) {
 		"\u2000a\u0301":   "\u2000\u00e1",
 		"a\xffb":          "a\ufffdb",
 		"a\u0301\xe2\x82": "\u00e1\ufffd\ufffd",
+		"a\u0f75\u0301":   "a\u0f71\u0f74\u0301", // NFC: \u00e1\u0f71\u0f74
+		"q\u0301\u0f75":   "q\u0301\u0f71\u0f74", // NFC: q\u0f71\u0f74\u0301
 		"":                "",
 	} {
 		if got := NormalizeOSPath(in); got != want {
@@ -24,16 +27,20 @@ func TestNormalizeOSPathNamedRows(t *testing.T) {
 	}
 }
 
-// testdata/ospath.txt is what Dir.pwd read back on macOS inside a directory
-// of each name (testdata/ospath.rb).
+// testdata/ospath.txt.gz is what Dir.pwd read back on macOS inside a
+// directory of each name (testdata/ospath.rb).
 func TestNormalizeOSPathMatchesRuby(t *testing.T) {
-	f, err := os.Open("testdata/ospath.txt")
+	f, err := os.Open("testdata/ospath.txt.gz")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
 	n, changed := 0, 0
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(z)
 	for scanner.Scan() {
 		if strings.HasPrefix(scanner.Text(), "#") {
 			continue
@@ -49,7 +56,10 @@ func TestNormalizeOSPathMatchesRuby(t *testing.T) {
 			changed++
 		}
 	}
-	if n < 2000 || changed < 1000 {
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n < 130000 || changed < 18000 {
 		t.Errorf("only %d names, %d changed", n, changed)
 	}
 }
