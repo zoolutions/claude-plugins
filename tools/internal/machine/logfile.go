@@ -141,11 +141,12 @@ func readLog(dir string, cutoff time.Time) []logRecord {
 	return out
 }
 
-// xmlschema is Time.iso8601: a date, or a date and time with an optional
-// fraction and zone; with no zone, local time. Out-of-range fields are
+// xmlschema is Time.iso8601: a date and time with an optional fraction and
+// zone; with no zone, local time. A bare date is refused, as Ruby 2.6 and
+// 3.4 refuse it. Out-of-range fields are
 // refused as Ruby's Time.utc refuses them; a day past the month's end rolls
 // over as it does there.
-var xmlschemaRe = regexp.MustCompile(`(?i)\A` + space + `*(-?\d+)-(\d\d)-(\d\d)(?:T(\d\d):(\d\d):(\d\d)(\.\d+)?(Z|[+-]\d\d(?::?\d\d)?)?)?` + space + `*\z`)
+var xmlschemaRe = regexp.MustCompile(`(?i)\A` + space + `*(-?\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?(Z|[+-]\d\d(?::?\d\d)?)?` + space + `*\z`)
 
 var errTime = errors.New("invalid xmlschema format")
 

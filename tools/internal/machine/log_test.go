@@ -351,3 +351,16 @@ func Test_normalise_keeps_the_executable_and_the_first_meaningful_argument(t *te
 	assertEqual(t, "Google Chrome Helper (Renderer)",
 		normalise("/A/Google Chrome.app/Contents/MacOS/Google Chrome Helper (Renderer) --type=renderer"))
 }
+
+// Time.iso8601 refuses a bare date: such a line is skipped like any other
+// unreadable one.
+func Test_show_skips_a_line_whose_time_is_a_bare_date(t *testing.T) {
+	entries := []map[string]any{entry(logNow.Add(-60*time.Second), "ruby a.rb"), {"time": "2026-12-17", "cpu": 90.0, "top": []any{}}}
+	matches(t, `1 busy samples in the last 1d`, show(t, entries, nil), true)
+	if _, err := xmlschema("2026-12-17"); err == nil {
+		t.Error("a bare date reads as a time")
+	}
+	if _, err := xmlschema("2026-12-17T01:02:03"); err != nil {
+		t.Error(err)
+	}
+}

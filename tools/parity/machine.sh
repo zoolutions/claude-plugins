@@ -148,6 +148,7 @@ show_log=$work/fixture/load.jsonl
    [7300, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome Helper --type=gpu"], [3 * 86_400, "old"]].each do |ago, cmd|
     puts JSON.generate("time" => (now - ago).iso8601, "cpu" => 90.0, "top" => [{ "pid" => 1, "cpu" => 50.0, "command" => cmd }])
   end
+  puts JSON.generate("time" => now.strftime("%Y-%m-%d"), "cpu" => 90.0, "top" => [])
   puts "not json"
 ' >"$show_log" || exit 1
 
@@ -245,6 +246,8 @@ check reap --auto --dry-run
 check reap -ad
 check reap --kill idle-session headless-claude --dry-run
 check reap --kill=orphan,gone-worktree --dry-run --older-than 0
+check reap --kill ,idle-session,,headless-claude --dry-run
+check reap --kill ,bogus
 check reap --auto --notify
 expect out "already gone"
 expect calls "killed 0"
@@ -293,6 +296,8 @@ check report --version
 check report --x
 check report -j=1
 check report '--*-completion-bash=--k'
+check report '--*-completion-bash=x'
+check report '--*-completion-bash=--zz'
 check run
 check run --timeout soon -- true
 check run --max-mem lots -- true

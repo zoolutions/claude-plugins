@@ -128,8 +128,25 @@ func Test_reap_refuses_an_unknown_class_and_a_missing_mode(t *testing.T) {
 	res = cli(t, cliOpts{}, "reap", "--auto", "--kill", "orphan")
 	assertEqual(t, 2, res.code)
 	assertEqual(t, 0, len(res.sent))
-	assertEqual(t, 2, cli(t, cliOpts{}, "reap", "--kill", ",orphan").code)
 	assertEqual(t, 2, cli(t, cliOpts{}, "reap", "--kill", ",").code)
+	res = cli(t, cliOpts{}, "reap", "--kill", ",bogus")
+	assertEqual(t, 2, res.code)
+	if !strings.HasPrefix(res.err, "machine: unknown class: , bogus (classes: ") {
+		t.Errorf("err %q", res.err)
+	}
+}
+
+// An empty element of a --kill list is nil in Ruby's Array acceptor: it
+// names no class and is not an unknown one.
+func Test_an_empty_element_of_a_kill_list_is_skipped(t *testing.T) {
+	for _, list := range []string{",idle-session", "idle-session,,headless-claude"} {
+		res := cli(t, cliOpts{}, "reap", "--kill", list, "--dry-run")
+		assertEqual(t, 0, res.code)
+		assertEqual(t, "", res.err)
+		if !strings.Contains(res.out, "would kill idle-session") {
+			t.Errorf("%s: out %q", list, res.out)
+		}
+	}
 }
 
 // What is left after the four auto targets are killed: the fixture table is
@@ -322,7 +339,10 @@ func Test_the_option_parser_builtins_print_and_exit(t *testing.T) {
 	assertEqual(t, 1, cli(t, cliOpts{}, "report", "-vx").code)
 	assertEqual(t, "--kill\n--keep\n", cli(t, cliOpts{}, "report", "--*-completion-bash=--k=x").out)
 	assertEqual(t, "--show\n--since\n", cli(t, cliOpts{}, "report", "--*-c-b", "--s").out)
-	assertEqual(t, "\n", cli(t, cliOpts{}, "report", "--*-completion-bash=--h").out)
+	for _, word := range []string{"--h", "x", "--zz", ""} {
+		res := cli(t, cliOpts{}, "report", "--*-completion-bash="+word)
+		assertEqual(t, []any{0, ""}, []any{res.code, res.out}) // nothing to complete prints nothing
+	}
 	res = cli(t, cliOpts{}, "log", "--*-completion-zsh=foo")
 	if res.code != 0 || !strings.HasPrefix(res.out, "#compdef foo\n") || !strings.Contains(res.out, `  "--since[]" \`) {
 		t.Errorf("zsh %d %q", res.code, res.out)

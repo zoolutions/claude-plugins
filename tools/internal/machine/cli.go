@@ -350,8 +350,11 @@ func reportJSON(found []Finding) string {
 }
 
 func reap(ctx *Context, o *options) error {
+	// An empty list element is nil in Ruby: listed among the unknown (", bogus")
+	// but never unknown by itself.
 	var unknown []string
 	var classes []string
+	named := false
 	for _, c := range o.classes {
 		if c == nil {
 			unknown = append(unknown, "")
@@ -359,10 +362,11 @@ func reap(ctx *Context, o *options) error {
 		}
 		if _, ok := classNamed(*c); !ok {
 			unknown = append(unknown, *c)
+			named = true
 		}
 		classes = append(classes, *c)
 	}
-	if len(unknown) > 0 {
+	if named {
 		names := make([]string, len(Classes))
 		for i, c := range Classes {
 			names[i] = c.Name

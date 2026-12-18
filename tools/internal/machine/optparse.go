@@ -377,7 +377,7 @@ func (p *optParser) candidates(word string) string {
 	case strings.HasPrefix(word, "--"):
 		word, _, _ = strings.Cut(word, "=")
 	default:
-		return "\n"
+		return ""
 	}
 	var re *regexp.Regexp
 	if word != "" {
@@ -390,7 +390,7 @@ func (p *optParser) candidates(word string) string {
 		}
 	}
 	if len(out) == 0 {
-		return "\n"
+		return "" // Ruby's puts of an empty list prints nothing
 	}
 	return strings.Join(out, "\n") + "\n"
 }
