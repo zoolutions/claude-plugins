@@ -8,7 +8,7 @@ import (
 )
 
 func TestRegistersThePortedTools(t *testing.T) {
-	if names := program().Names(); !reflect.DeepEqual(names, []string{"budget"}) {
+	if names := program().Names(); !reflect.DeepEqual(names, []string{"budget", "load"}) {
 		t.Errorf("flow-tools registers %v", names)
 	}
 }
@@ -19,11 +19,11 @@ func TestVersionAndTools(t *testing.T) {
 		t.Errorf("--version = %d %q %q", code, stdout.String(), stderr.String())
 	}
 	stdout.Reset()
-	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "budget\n" {
+	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "budget load\n" {
 		t.Errorf("--tools = %d %q", code, stdout.String())
 	}
 	stderr.Reset()
-	if code := run([]string{"load"}, strings.NewReader(""), &stdout, &stderr); code != 2 ||
+	if code := run([]string{"rigor"}, strings.NewReader(""), &stdout, &stderr); code != 2 ||
 		!strings.Contains(stderr.String(), "is not a tool of this binary") {
 		t.Errorf("an unregistered tool = %d %q", code, stderr.String())
 	}
