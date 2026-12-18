@@ -131,7 +131,7 @@ you are done: a draft cannot be merged, so its readiness tells the user the work
   check on the head; none: skip). No review of the head after one wait: with the cubic MCP loaded,
   2d′'s one trigger for this head; still none → not merge-ready: default mode reports ⚠️ needs-user
   with `review bot has not reviewed <short sha>`, `automerge` parks (2f) with the same reason.
-- **Ready → draft.** A round that will push a code change to a ready PR (a CI fix, a review
+- **Ready → draft.** A round that will push a code change to a ready PR you opened (a CI fix, a review
   finding, a validator blocker, a conflict resolution) first runs `gh pr ready <PR> --undo`, then
   marks it ready again when the gates hold anew: 2a and 2c run it before their first push. A body edit, a thread reply or a merge of the base
   that resolves no conflict leaves it ready.
@@ -144,8 +144,8 @@ you are done: a draft cannot be merged, so its readiness tells the user the work
 Wait first while anything is still running (Phase 3): every gate reads a finished state.
 
 **Not a draft.** 2c′ reads gates 1–3 and its own validator condition on the draft. Gates 4 and 5,
-the merge-ready report and the merge need a PR 2c′ marked ready and its after-ready wait done: a
-draft is never merge-ready, in either mode.
+the merge-ready report and the merge need a ready PR, and one 2c′ marked ready also has its
+after-ready wait done: a draft is never merge-ready, in either mode.
 
 **Default mode:** `mergeable == MERGEABLE`; every check finished and green
 (`gh pr checks <PR> --json name,state,bucket`: each bucket `pass` or `skipping`); `reviewDecision`

@@ -80,7 +80,7 @@ class DraftTest < Minitest::Test
   end
 
   def test_a_draft_is_never_merge_ready_or_merged
-    assert_match(/draft is never merge-ready, in either mode/, finish)
+    assert_match(/need a ready PR, and one 2c′ marked ready also has its\s+after-ready wait done: a\s+draft is never merge-ready, in either mode/, finish)
     assert_match(/^- Merge a draft, or report one merge-ready/, finish)
     assert_match(/The PR is ready \(2c′\), never a draft: a trigger spent on a draft/, finish)
   end
