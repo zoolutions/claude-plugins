@@ -40,6 +40,8 @@ class DraftTest < Minitest::Test
     assert_includes finish, "### 2c′. Ready for review"
     assert_match(/\*\*Draft → ready\.\*\* Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass/, finish)
     assert_match(/Then run `gh pr ready <PR>`\./, finish)
+    assert_match(/standard: once its one\s+run of this invocation is spent, a later change calls for none\)/, finish)
+    assert_match(/2c′ reads gates 1–3 and its own validator condition on the draft/, finish)
   end
 
   # The bot skips drafts, so nothing is merge-ready until it has seen the head.
@@ -47,6 +49,11 @@ class DraftTest < Minitest::Test
     assert_match(/\*\*After ready, wait for the bot\.\*\*/, finish)
     assert_match(/the bot has reviewed `headRefOid` in any state/, finish)
     assert_match(/The review bot has reviewed the head\s+\(2c′'s after-ready wait\)/, finish)
+    assert_match(/2d′'s one trigger for this head; still none → default mode reports merge-ready with\s+`review bot has not reviewed <short sha>`, `automerge` parks \(2f\)/, finish)
+  end
+
+  def test_standard_after_its_one_run_parks_instead_of_merging
+    assert_match(/park \(2f\)\s+with `standard: validated at <short sha>, changed since`/, finish)
   end
 
   def test_a_code_change_after_ready_goes_back_to_draft
@@ -59,7 +66,7 @@ class DraftTest < Minitest::Test
   end
 
   def test_a_draft_is_never_merge_ready_or_merged
-    assert_match(/a draft is never merge-ready,\s+in either mode/, finish)
+    assert_match(/draft is never merge-ready, in either mode/, finish)
     assert_match(/^- Merge a draft, or report one merge-ready/, finish)
     assert_match(/The PR is ready \(2c′\), never a draft: a trigger spent on a draft/, finish)
   end

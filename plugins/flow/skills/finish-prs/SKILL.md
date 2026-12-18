@@ -136,9 +136,9 @@ you are done: a draft cannot be merged, so its readiness tells the user the work
 
 Wait first while anything is still running (Phase 3): every gate reads a finished state.
 
-**Not a draft.** 2c′ reads gates 1–3 and 6 on the draft. Gates 4 and 5, the merge-ready report and
-the merge need a PR 2c′ marked ready and its after-ready wait done: a draft is never merge-ready,
-in either mode.
+**Not a draft.** 2c′ reads gates 1–3 and its own validator condition on the draft. Gates 4 and 5,
+the merge-ready report and the merge need a PR 2c′ marked ready and its after-ready wait done: a
+draft is never merge-ready, in either mode.
 
 **Default mode:** `mergeable == MERGEABLE`; every check finished and green
 (`gh pr checks <PR> --json name,state,bucket`: each bucket `pass` or `skipping`); `reviewDecision`
@@ -179,7 +179,9 @@ A PR whose base is not `main` needs only gates 1–3 and 6: 2e parks it instead 
 6. **Validated by rigor** (2e). Light needs no validator. Standard and critical need all of these:
    - the PR body's `Validator:` line says `PASS` or `PASS WITH NOTES`, never `BLOCK`;
    - every note was fixed or rebutted, as `/flow:lfg` 6.5 requires;
-   - no code change since the line's last sha (`notes addressed at` when present, 2e).
+   - no code change since the line's last sha (`notes addressed at` when present, 2e). On standard,
+     once its one run of this invocation is spent, a later change fails this gate for good: park (2f)
+     with `standard: validated at <short sha>, changed since`.
 
 ### 2d′. Cubic quiet (`automerge`)
 
