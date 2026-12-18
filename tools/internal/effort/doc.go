@@ -1,0 +1,37 @@
+// Package effort is plugins/flow/skills/effort/effort.rb in Go: what a pull
+// request (or a branch before it has one) cost, from Claude Code's
+// transcripts on this machine and from GitHub through gh, against the
+// estimate made before the work began. `flow-tools effort` runs it; budget
+// shares its "## Estimate" table, ranges, hours text and ISO 8601 stamps.
+//
+// Its stdout, exit code and --json match the Ruby script's on every input
+// the parity job (tools/parity/effort) tries, and so do the arguments and
+// stdin it gives git and gh. It differs in these places:
+//
+//   - --since and --until read a documented set of forms, where Ruby's
+//     Time.parse guesses at anything: a date (2026-10-18), or a date and a
+//     time after a T or a space, seconds and a fraction optional, with a Z,
+//     a ±hh:mm, ±hhmm or ±hh offset, or none (local time). Any other value
+//     (`Oct 18`, `10:00`, `yesterday`) exits 1, as Ruby does on a value it
+//     cannot read.
+//   - stderr: its wording differs. -h prints Ruby's banner unchanged, so it
+//     still says effort.rb.
+//   - Ruby crashes with a backtrace on an unreadable transcript, .meta.json
+//     or --estimate file, a .meta.json that is JSON but not an object, gh
+//     output that is JSON but not an object (or holds a commit, comment or
+//     issue reference that is not one), a carried estimate it cannot
+//     render, a size that is not XS–XL; the port prints `effort: <what>`
+//     and exits 1, after the same git and gh calls, except where Ruby reads
+//     a JSON string as a String (String#[]) or gh's `false` as no PR.
+//   - A token count that is true, false, an Array or a Hash (Ruby raises
+//     NoMethodError on to_i) counts 0; one past int64 saturates.
+//   - A transcript field Claude Code writes as a string or a number (a
+//     command, a model, an agent type, a text block) that holds an Array or
+//     a Hash is read as its JSON text, not Ruby's inspect; token lines whose
+//     models are not all strings sort by that text.
+//   - Globs: a projects directory, or a --session id, containing glob
+//     characters (`*`, `?`, `[`, `{`) is matched literally; Ruby expands
+//     them. A projects directory written with trailing slashes is read
+//     without them. `~user` in a --session path is not expanded.
+//   - Under a locale that is not UTF-8, an argument that is not ASCII.
+package effort
