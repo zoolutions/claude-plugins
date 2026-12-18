@@ -7,55 +7,37 @@ import (
 	"unicode/utf8"
 )
 
-// Encoding is the encoding of a Ruby string the port must mimic: ARGV's is
-// the locale's, which is UTF-8, BINARY (macOS's C locale) or US-ASCII
-// (glibc's).
+// Encoding is the encoding of an ARGV string: UTF-8 under a UTF-8 locale
+// (UTF8Locale), else BINARY. Under the C locale Ruby makes an ASCII-only
+// argument US-ASCII and any other BINARY (rb_external_str_new_with_enc),
+// which neither a regexp nor inspect can tell from BINARY.
 type Encoding int
 
 const (
 	UTF8 Encoding = iota
 	Binary
-	ASCII
 )
 
-// ArgvEncoding is the encoding Ruby gives ARGV: UTF-8 under a UTF-8 locale
-// (UTF8Locale), else US-ASCII on Linux and BINARY elsewhere.
-func ArgvEncoding(utf8Locale bool, platform string) Encoding {
-	switch {
-	case utf8Locale:
+// ArgvEncoding is ARGV's Encoding under a locale that is UTF-8 or not.
+func ArgvEncoding(utf8Locale bool) Encoding {
+	if utf8Locale {
 		return UTF8
-	case platform == "linux":
-		return ASCII
 	}
 	return Binary
 }
 
 // Valid is String#valid_encoding?: a regexp match on a string that is not
-// raises "invalid byte sequence in <encoding>".
-func (e Encoding) Valid(s string) bool {
-	switch e {
-	case UTF8:
-		return utf8.ValidString(s)
-	case ASCII:
-		for i := 0; i < len(s); i++ {
-			if s[i] >= 0x80 {
-				return false
-			}
-		}
-	}
-	return true
-}
+// raises "invalid byte sequence in UTF-8".
+func (e Encoding) Valid(s string) bool { return e != UTF8 || utf8.ValidString(s) }
 
 // String is the encoding's Ruby name, as an ArgumentError names it.
-func (e Encoding) String() string {
-	return [...]string{"UTF-8", "BINARY (ASCII-8BIT)", "US-ASCII"}[e]
-}
+func (e Encoding) String() string { return [...]string{"UTF-8", "BINARY (ASCII-8BIT)"}[e] }
 
 // Inspect is String#inspect for a string in e, where e is also the default
 // external encoding (so it is for ARGV). In UTF-8 a printable character
 // (Onigmo's Print, Unicode 15.0) stays as it is, other characters become
-// \uXXXX or \u{XXXXX}; in BINARY and US-ASCII every byte outside printable
-// ASCII becomes \xXX, as does every byte of an invalid UTF-8 sequence.
+// \uXXXX or \u{XXXXX}; in BINARY every byte outside printable ASCII
+// becomes \xXX, as does every byte of an invalid UTF-8 sequence.
 func Inspect(s string, e Encoding) string {
 	var sb strings.Builder
 	sb.WriteByte('"')
@@ -64,7 +46,7 @@ func Inspect(s string, e Encoding) string {
 		if e == UTF8 {
 			r, n = utf8.DecodeRuneInString(s[i:])
 		}
-		if r == utf8.RuneError && n == 1 || e == ASCII && r >= 0x80 {
+		if r == utf8.RuneError && n == 1 {
 			fmt.Fprintf(&sb, "\\x%02X", s[i])
 			i++
 			continue

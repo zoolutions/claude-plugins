@@ -19,6 +19,10 @@
 //     the live /proc/stat, which no two runs share, so the CLI level runs
 //     on macOS only.
 //
+//   - TestCLIEncodings, on any OS: arguments past ASCII under a UTF-8 and
+//     the C locale on the real machine; whether the run raised (exit 1,
+//     nothing on stdout) and stderr must be equal.
+//
 //     cd tools && go test -tags parity ./parity/load -v -count=1
 package load
 
@@ -142,49 +146,77 @@ type outcome struct {
 	code                int
 }
 
-// prepare makes a case's directory: the stubs in _bin, each command's
-// output and exit code beside them.
-func prepare(c cliCase, work string) (string, error) {
-	dir, err := os.MkdirTemp(work, "case")
+// bins holds one directory of stubs per set of missing commands: macOS
+// scans an executable the first time it runs, so a stub written per case
+// would cost most of a second each.
+var (
+	binsMu sync.Mutex
+	bins   = map[string]string{}
+)
+
+func binDir(work string, missing []string) (string, error) {
+	key := strings.Join(missing, ",")
+	binsMu.Lock()
+	defer binsMu.Unlock()
+	if dir, ok := bins[key]; ok {
+		return dir, nil
+	}
+	dir, err := os.MkdirTemp(work, "bin")
 	if err != nil {
 		return "", err
 	}
-	bin := filepath.Join(dir, "_bin")
-	if err := os.Mkdir(bin, 0o755); err != nil {
-		return "", err
-	}
 	for name, script := range map[string]string{"sysctl": sysctlStub, "iostat": plainStub, "df": plainStub} {
-		missing := false
-		for key, s := range c.stubs {
-			if s.missing && (key == name || strings.HasPrefix(key, name+" ")) {
-				missing = true
-			}
-		}
-		if !missing {
-			if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+		if !strings.Contains(","+key+",", ","+name+",") {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
 				return "", err
 			}
 		}
 	}
-	for key, s := range c.stubs {
-		file := map[string]string{"sysctl vm.loadavg": "loadavg", "sysctl pressure": "pressure", "sysctl level": "level",
-			"iostat": "iostat", "df": "df"}[key]
-		if err := os.WriteFile(filepath.Join(bin, file+".out"), []byte(s.out), 0o644); err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(filepath.Join(bin, file+".code"), []byte(fmt.Sprint(s.code)), 0o644); err != nil {
-			return "", err
-		}
-	}
+	bins[key] = dir
 	return dir, nil
 }
 
+// prepare makes a case's directory, each command's output and exit code
+// in its _stub, and finds its stubs' directory.
+func prepare(c cliCase, work string) (dir, bin string, err error) {
+	var missing []string
+	for _, name := range []string{"df", "iostat", "sysctl"} {
+		for key, s := range c.stubs {
+			if s.missing && (key == name || strings.HasPrefix(key, name+" ")) {
+				missing = append(missing, name)
+				break
+			}
+		}
+	}
+	if bin, err = binDir(work, missing); err != nil {
+		return "", "", err
+	}
+	if dir, err = os.MkdirTemp(work, "case"); err != nil {
+		return "", "", err
+	}
+	data := filepath.Join(dir, "_stub")
+	if err := os.Mkdir(data, 0o755); err != nil {
+		return "", "", err
+	}
+	for key, s := range c.stubs {
+		file := map[string]string{"sysctl vm.loadavg": "loadavg", "sysctl pressure": "pressure", "sysctl level": "level",
+			"iostat": "iostat", "df": "df"}[key]
+		if err := os.WriteFile(filepath.Join(data, file+".out"), []byte(s.out), 0o644); err != nil {
+			return "", "", err
+		}
+		if err := os.WriteFile(filepath.Join(data, file+".code"), []byte(fmt.Sprint(s.code)), 0o644); err != nil {
+			return "", "", err
+		}
+	}
+	return dir, bin, nil
+}
+
 // runCLI runs one side of a case in its directory, the stubs alone on PATH.
-func runCLI(argv []string, c cliCase, dir string) (outcome, error) {
-	bin := filepath.Join(dir, "_bin")
-	logFile := filepath.Join(bin, "log")
+func runCLI(argv []string, c cliCase, dir, bin string) (outcome, error) {
+	data := filepath.Join(dir, "_stub")
+	logFile := filepath.Join(data, "log")
 	os.Remove(logFile)
-	env := []string{"PATH=" + bin, "STUB_DIR=" + bin, "HOME=" + dir, "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8"}
+	env := []string{"PATH=" + bin, "STUB_DIR=" + data, "HOME=" + dir, "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8"}
 	cmd := exec.Command(argv[0], append(argv[1:], c.args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(env, c.env...)
@@ -249,11 +281,11 @@ func TestCLI(t *testing.T) {
 			defer wg.Done()
 			for c := range queue {
 				var r, g outcome
-				dir, err1 := prepare(c, work)
+				dir, bin, err1 := prepare(c, work)
 				var err2 error
 				if err1 == nil {
-					r, err1 = runCLI([]string{ruby, script}, c, dir)
-					g, err2 = runCLI([]string{flowTools, "load"}, c, dir)
+					r, err1 = runCLI([]string{ruby, script}, c, dir, bin)
+					g, err2 = runCLI([]string{flowTools, "load"}, c, dir, bin)
 				}
 				mu.Lock()
 				switch {
@@ -348,4 +380,52 @@ func cliCases() []cliCase {
 		cases = append(cases, cliCase{name: "C locale", args: args, env: []string{"LANG=C", "LC_ALL=C"}, stubs: normal})
 	}
 	return cases
+}
+
+// TestCLIEncodings runs both on the real machine with arguments past ASCII
+// under a UTF-8 and the C locale: which runs raise (exit 1, empty stdout)
+// and their warnings must agree, whatever the live figures print.
+func TestCLIEncodings(t *testing.T) {
+	ruby := rubyPath(t)
+	work := t.TempDir()
+	flowTools := filepath.Join(work, "flow-tools")
+	if out, err := exec.Command("go", "build", "-o", flowTools, "../../cmd/flow-tools").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	raised := 0
+	for _, locale := range []string{"en_US.UTF-8", "C"} {
+		if locale != "C" && runtime.GOOS == "linux" {
+			locale = "C.UTF-8"
+		}
+		for _, args := range [][]string{{"--max-cpu", "\xff"}, {"--max-cpu=\xc3\xa9"}, {"--min-mem", "\x01é"}, {"\xff"},
+			{"--max-cpu", "1", "--min-mem", "1", "--min-disk", "1", "--min-disk-gb", "1", "\xff"}, {"--disk-path", "\x1b\xff-"}} {
+			var outcomes [2]outcome
+			for i, argv := range [][]string{{ruby, script}, {flowTools, "load"}} {
+				cmd := exec.Command(argv[0], append(argv[1:], args...)...)
+				cmd.Dir = work
+				cmd.Env = append(os.Environ(), "LANG="+locale, "LC_ALL="+locale)
+				var stdout, stderr bytes.Buffer
+				cmd.Stdout, cmd.Stderr = &stdout, &stderr
+				err := cmd.Run()
+				code := 0
+				if exit, ok := err.(*exec.ExitError); ok {
+					code = exit.ExitCode()
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				outcomes[i] = outcome{stdout: stdout.String(), stderr: stderr.String(), code: code}
+			}
+			r, g := outcomes[0], outcomes[1]
+			rRaised, gRaised := r.code == 1 && r.stdout == "", g.code == 1 && g.stdout == ""
+			if rRaised {
+				raised++
+			}
+			if rRaised != gRaised || !rRaised && (r.stderr != g.stderr || g.stdout == "") || rRaised && !same(r, g) {
+				t.Errorf("%s %q\n  ruby: %q %q %d\n  go:   %q %q %d", locale, args, r.stdout, r.stderr, r.code, g.stdout, g.stderr, g.code)
+			}
+		}
+	}
+	if raised < 3 {
+		t.Errorf("only %d runs raised: the UTF-8 locale is not in effect", raised)
+	}
 }

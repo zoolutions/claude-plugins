@@ -17,7 +17,7 @@ func TestInspectNamedRows(t *testing.T) {
 	}{
 		{"\xff", UTF8, `"\xFF"`}, {"\x1b", UTF8, `"\e"`}, {"#{", UTF8, `"\#{"`}, {"\x01\x7f", UTF8, `"\u0001\u007F"`},
 		{"\u00a0\u0085", UTF8, "\"\u00a0\\u0085\""}, {"\U0010FFFF\u0378", UTF8, `"\u{10FFFF}\u0378"`},
-		{"é", Binary, `"\xC3\xA9"`}, {"é", ASCII, `"\xC3\xA9"`}, {"\x01", Binary, `"\x01"`}, {`a"b\`, UTF8, `"a\"b\\"`},
+		{"é", Binary, `"\xC3\xA9"`}, {"\x01", Binary, `"\x01"`}, {`a"b\`, UTF8, `"a\"b\\"`},
 	} {
 		if got := Inspect(tc.in, tc.enc); got != tc.want {
 			t.Errorf("Inspect(%q, %v) = %s, want %s", tc.in, tc.enc, got, tc.want)
@@ -27,7 +27,7 @@ func TestInspectNamedRows(t *testing.T) {
 
 // testdata/inspect.txt is Ruby 3.4's String#inspect: "R first last" for
 // each range of code points a UTF-8 inspect leaves as they are, then
-// "<U|B|A> input-hex inspect-hex" for strings in UTF-8, BINARY and US-ASCII.
+// "<U|B> input-hex inspect-hex" for strings in UTF-8 and BINARY.
 func TestInspectMatchesRuby(t *testing.T) {
 	f, err := os.Open("testdata/inspect.txt")
 	if err != nil {
@@ -62,7 +62,7 @@ func TestInspectMatchesRuby(t *testing.T) {
 			}
 			in, _ := hex.DecodeString(fields[1])
 			want, _ := hex.DecodeString(fields[2])
-			enc := map[string]Encoding{"U": UTF8, "B": Binary, "A": ASCII}[fields[0]]
+			enc := map[string]Encoding{"U": UTF8, "B": Binary}[fields[0]]
 			if got := Inspect(string(in), enc); got != string(want) {
 				t.Errorf("Inspect(%q, %v) = %s, Ruby %s", in, enc, got, want)
 			}
@@ -76,19 +76,19 @@ func TestInspectMatchesRuby(t *testing.T) {
 			}
 		}
 	}
-	if ranges < 700 || cases < 2000 {
+	if ranges < 700 || cases < 1300 {
 		t.Fatalf("only %d ranges and %d cases", ranges, cases)
 	}
 }
 
 func TestArgvEncoding(t *testing.T) {
-	if ArgvEncoding(true, "linux") != UTF8 || ArgvEncoding(false, "linux") != ASCII || ArgvEncoding(false, "darwin") != Binary {
+	if ArgvEncoding(true) != UTF8 || ArgvEncoding(false) != Binary {
 		t.Error("ArgvEncoding")
 	}
-	if UTF8.Valid("\xff") || !UTF8.Valid("é") || ASCII.Valid("é") || !Binary.Valid("\xff") {
+	if UTF8.Valid("\xff") || !UTF8.Valid("é") || !Binary.Valid("\xff") {
 		t.Error("Valid")
 	}
-	if UTF8.String() != "UTF-8" || ASCII.String() != "US-ASCII" {
+	if UTF8.String() != "UTF-8" || Binary.String() != "BINARY (ASCII-8BIT)" {
 		t.Error("String")
 	}
 }

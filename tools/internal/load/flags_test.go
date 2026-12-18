@@ -137,7 +137,7 @@ func TestFlagLookupAsTheScriptDoesIt(t *testing.T) {
 
 // An argument that is not valid in ARGV's encoding raises once a flag's
 // exact form is absent (its regexp meets every argument); warnings before
-// it stand. Under macOS's C locale ARGV is binary and nothing raises.
+// it stand. Under the C locale such an argument is binary and nothing raises.
 func TestAnInvalidArgumentRaisesInTheRegexp(t *testing.T) {
 	var w bytes.Buffer
 	_, err := Options([]string{"--max-cpu", "\xff"}, rubyish.UTF8, &w)
@@ -148,9 +148,6 @@ func TestAnInvalidArgumentRaisesInTheRegexp(t *testing.T) {
 	got, err := Options([]string{"--max-cpu=\xc3\xa9", "\x01"}, rubyish.Binary, &w)
 	if err != nil || got != Defaults || w.String() != "load.rb: ignoring --max-cpu \"\\xC3\\xA9\" (want a number in (0, 100]); using 85\n" {
 		t.Errorf("binary: %v %q", err, w.String())
-	}
-	if _, err := Options([]string{"é"}, rubyish.ASCII, &w); err == nil {
-		t.Error("US-ASCII did not raise")
 	}
 	if _, err := DiskPath([]string{"\xff"}, rubyish.UTF8, &w, nil); err == nil {
 		t.Error("DiskPath did not raise")

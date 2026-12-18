@@ -13,7 +13,7 @@ import (
 // not valid in ARGV's encoding, a NaN that must be rounded) exits 1 with
 // nothing on stdout, as Ruby's uncaught exception does.
 func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	enc := rubyish.ArgvEncoding(utf8Argv(system), system.Platform())
+	enc := rubyish.ArgvEncoding(utf8Argv(system))
 	e := NewEnv(system)
 	thresholds, err := Options(args, enc, stderr)
 	if err != nil {

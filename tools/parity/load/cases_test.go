@@ -227,7 +227,7 @@ func functionCases() []string {
 				args = append(args, name, value)
 			}
 		}
-		enc := byte("UUUUBA"[c.rng.IntN(6)])
+		enc := byte("UUUB"[c.rng.IntN(4)])
 		c.add("options", encArgv(enc, args))
 		c.add("disk_path", encArgv(enc, args))
 	}

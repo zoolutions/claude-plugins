@@ -47,7 +47,7 @@ func decode(text string) value {
 		n, _ := new(big.Int).SetString(text[1:], 10)
 		return n
 	case 'v':
-		a := argv{enc: map[byte]rubyish.Encoding{'U': rubyish.UTF8, 'B': rubyish.Binary, 'A': rubyish.ASCII}[text[1]]}
+		a := argv{enc: map[byte]rubyish.Encoding{'U': rubyish.UTF8, 'B': rubyish.Binary}[text[1]]}
 		for _, h := range strings.Split(text[2:], ",") {
 			switch h {
 			case "":

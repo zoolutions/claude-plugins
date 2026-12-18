@@ -6,7 +6,7 @@
 # separated, each argument typed by its first letter:
 #
 #   n nil · s<hex> a binary string · f<hex> a Float's bits · i<dec> an Integer
-#   v<enc><hex>,<hex>… an argv in encoding U (UTF-8), B (BINARY) or A (US-ASCII)
+#   v<enc><hex>,<hex>… an argv in encoding U (UTF-8) or B (BINARY)
 #   r<hex>:<x|e|s<hex>>,… a runner: command → cannot start, exits 1, prints
 #
 # A result is nil, f<hex>, i<dec>, s<hex>, [a,b], {key=value,…} or
@@ -26,7 +26,7 @@ def arg(text)
   when "f" then [text[1..]].pack("H*").unpack1("G")
   when "i" then Integer(text[1..])
   when "v"
-    enc = { "U" => "UTF-8", "B" => "BINARY", "A" => "US-ASCII" }.fetch(text[1])
+    enc = { "U" => "UTF-8", "B" => "BINARY" }.fetch(text[1])
     text[2..].split(",", -1).reject(&:empty?).map { |hex| [hex == "-" ? "" : hex].pack("H*").force_encoding(enc) }
   when "r"
     text[1..].split(",").to_h do |entry|

@@ -17,10 +17,12 @@
 //     port one line ("load.rb: invalid byte sequence in UTF-8
 //     (ArgumentError)"). Both exit 1 with nothing on stdout.
 //   - ARGV's encoding comes from the locale as rubyish.UTF8Locale reads it:
-//     UTF-8, else BINARY on macOS and US-ASCII on Linux. A locale with
-//     another codeset (ISO-8859-1) is read as one of those, which changes
-//     only how a warning inspects a byte past ASCII.
+//     UTF-8, else BINARY for an argument past ASCII. A locale with another
+//     codeset (ISO-8859-1, EUC-JP) is read as C, which changes how a
+//     warning inspects such an argument and whether one invalid in that
+//     codeset raises.
 //   - Etc.nprocessors is runtime.NumCPU: both count the CPUs the process may
-//     run on under Linux; on macOS Ruby asks for the online CPUs and Go for
-//     hw.ncpu, the same number unless a CPU is offline.
+//     run on under Linux (sched_getaffinity); on macOS Ruby asks for the
+//     online CPUs (_SC_NPROCESSORS_ONLN) and Go for hw.ncpu, the same
+//     number unless a CPU is offline. Neither reads a cgroup: cores does.
 package load
