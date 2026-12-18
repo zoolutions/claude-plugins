@@ -59,7 +59,8 @@ class DraftTest < Minitest::Test
   def test_a_code_change_after_ready_goes_back_to_draft
     assert_match(/first runs `gh pr ready <PR> --undo`, then\s+marks it ready again/, finish)
     # Before the push, not after: 2a's conflict merge and 2c's round each undo first.
-    assert_match(/A conflict to resolve on a ready PR: `gh pr ready <PR> --undo` before the merge commit/, finish)
+    assert_match(/A conflict to resolve on a ready PR you opened: `gh pr ready <PR> --undo` before the merge commit/, finish)
+    assert_match(/A ready PR you opened, with anything the round will change code for/, finish)
     assert_match(/`gh pr ready <PR> --undo` first, before any push \(2c′\)\. Then invoke `\/flow:github-review-pr <PR>`/, finish)
     assert_operator finish.index("--undo` first, before any push"), :<, finish.index("### 2c′.")
   end
@@ -69,6 +70,13 @@ class DraftTest < Minitest::Test
     assert_match(/`automerge` parks it \(2f\) with `draft by <author>`/, finish)
     # Checked before anything that would change the branch.
     assert_operator finish.index("**Someone else's draft, first.**"), :<, finish.index("### 2a.")
+  end
+
+  # The undo is for the agent's own PR: a colleague's ready PR is never turned into a draft.
+  def test_someone_elses_ready_pr_stays_ready
+    assert_match(/Someone else's ready PR\s+stays ready through every round \(never turned into a draft\)/, finish)
+    refute_match(/on a ready PR: `gh pr ready <PR> --undo`/, finish)
+    refute_match(/^A ready PR with anything/, finish)
   end
 
   def test_a_draft_is_never_merge_ready_or_merged

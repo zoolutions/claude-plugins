@@ -85,7 +85,7 @@ git fetch origin <base> --quiet && git merge origin/<base>
 Merging `main` into a stacked PR would put main's commits in its diff against the parent. A rebase needs a force-push, which orphans the review bot's inline comments and rewrites a shared
 branch. The PR is squashed on merge anyway. "Already up to date" → 2c.
 
-A conflict to resolve on a ready PR: `gh pr ready <PR> --undo` before the merge commit (2c′).
+A conflict to resolve on a ready PR you opened: `gh pr ready <PR> --undo` before the merge commit (2c′).
 Conflicts: resolve by Workflow → Conflicts first, then semantically (read both sides, keep both
 intents). Lockfiles are never hand-merged: take the base's and re-run the resolver. Generated files
 are regenerated, never merged. If the right combination is not decidable from the code,
@@ -98,8 +98,8 @@ the conflict touched, then `git commit --no-edit`.
 
 ### 2c. One review round
 
-A ready PR with anything for the round to fix (a failed check, an open thread, a validator blocker):
-`gh pr ready <PR> --undo` first, before any push (2c′). Then invoke `/flow:github-review-pr <PR>`
+A ready PR you opened, with anything the round will change code for (a failed check, a finding to
+fix, a validator blocker): `gh pr ready <PR> --undo` first, before any push (2c′). Then invoke `/flow:github-review-pr <PR>`
 (Skill tool). It runs conflicts → CI failures → review threads; do not re-implement it.
 
 **Rounds.** A round is one review pass, the CI run its push causes, and the review bot's re-review of
@@ -135,7 +135,9 @@ you are done: a draft cannot be merged, so its readiness tells the user the work
   finding, a validator blocker, a conflict resolution) first runs `gh pr ready <PR> --undo`, then
   marks it ready again when the gates hold anew: 2a and 2c run it before their first push. A body edit, a thread reply or a merge of the base
   that resolves no conflict leaves it ready.
-- **Someone else's draft** is never marked ready for them; Phase 2 leaves it before 2a.
+- **Only your own PR cycles.** The draft cycle applies to a PR you opened. Someone else's ready PR
+  stays ready through every round (never turned into a draft), and someone else's draft is never
+  marked ready for them; Phase 2 leaves it before 2a.
 
 ### 2d. Merge-ready
 
