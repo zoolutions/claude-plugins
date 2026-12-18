@@ -160,10 +160,7 @@ func xmlschema(text string) (time.Time, error) {
 		return time.Time{}, errTime
 	}
 	mon, day := atoi(m[2]), atoi(m[3])
-	hour, min, sec := 0, 0, 0
-	if m[4] != "" {
-		hour, min, sec = atoi(m[4]), atoi(m[5]), atoi(m[6])
-	}
+	hour, min, sec := atoi(m[4]), atoi(m[5]), atoi(m[6])
 	if mon < 1 || mon > 12 || day < 1 || day > 31 || hour > 24 || min > 59 || sec > 60 || (hour == 24 && (min > 0 || sec > 0)) {
 		return time.Time{}, errTime
 	}
@@ -173,7 +170,7 @@ func xmlschema(text string) (time.Time, error) {
 		nsec = atoi(frac)
 	}
 	loc := time.Local
-	if m[4] != "" && m[8] != "" {
+	if m[8] != "" {
 		zone := m[8]
 		if strings.EqualFold(zone, "Z") {
 			loc = time.UTC
