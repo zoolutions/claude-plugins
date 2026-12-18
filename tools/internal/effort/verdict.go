@@ -124,7 +124,7 @@ func wordsAsQ(s string) string {
 var problemLineRe = regexp.MustCompile(`\A[` + wsClass + `]*[-*][` + wsClass + `]+` + "`?" + `(tool-failed|credential|hook-denied|wait|rate-limit)` + "`?" + `:`)
 
 var (
-	harnessRe    = regexp.MustCompile(`(?im)^###?[` + wsClass + `]+Harness problems[` + wsClass + `]*$`)
+	harnessRe    = regexp.MustCompile(`(?im)^###?[` + wsClass + `]+Harne(?:ss|ß|ẞ) problems[` + wsClass + `]*$`) // /i folds ß to ss
 	sectionEndRe = regexp.MustCompile(`(?m)^#|^<!--|^---`)
 )
 

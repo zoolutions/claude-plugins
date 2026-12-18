@@ -2,6 +2,7 @@ package effort
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -42,28 +43,51 @@ type Row struct {
 type Transcript struct {
 	Path  string
 	Rows  []*Row
-	meta  *rubyish.Hash // a subagent's, {} without the file; nil for a session
+	meta  any // a subagent's .meta.json as parsed, {} without it or when it is no JSON; nil for a session
 	brief *string
 }
 
 func (t *Transcript) subagent() bool { return strings.Contains(t.Path, "/subagents/") }
 
 // AgentType is the meta's agentType, "subagent" when it has none.
-func (t *Transcript) AgentType() string {
-	if t.meta == nil {
-		return "subagent"
+func (t *Transcript) AgentType() (string, error) {
+	v, err := metaField(t.meta, "agentType")
+	if err != nil || v == nil {
+		return "subagent", err
 	}
-	if s := toS(t.meta.Value("agentType")); s != "" {
-		return s
+	if v == false {
+		return "", errMeta // type.empty? on false
 	}
-	return "subagent"
+	if s := toS(v); s != "" {
+		return s, nil
+	}
+	return "subagent", nil
 }
 
-func (t *Transcript) spawnedBy() any {
-	if t.meta == nil {
-		return nil
+func (t *Transcript) spawnedBy() (any, error) { return metaField(t.meta, "toolUseId") }
+
+var errMeta = errors.New("an agent's .meta.json is JSON Ruby cannot index")
+
+// metaField is `meta && meta[field]` as Ruby evaluates it on whatever the
+// .meta.json held: a Hash's value, a String's substring (String#[]), nil
+// and false themselves; any other value raises.
+func metaField(meta any, field string) (any, error) {
+	switch m := meta.(type) {
+	case nil:
+		return nil, nil
+	case bool:
+		if !m {
+			return false, nil
+		}
+	case *rubyish.Hash:
+		return m.Value(field), nil
+	case string:
+		if strings.Contains(m, field) {
+			return field, nil
+		}
+		return nil, nil
 	}
-	return t.meta.Value("toolUseId")
+	return nil, errMeta
 }
 
 func (t *Transcript) commits() bool {
@@ -105,7 +129,7 @@ func (e *env) transcript(path, branch string) (*Transcript, error) {
 	return t, nil
 }
 
-func (e *env) readMeta(path string) (*rubyish.Hash, error) {
+func (e *env) readMeta(path string) (any, error) {
 	file := strings.TrimSuffix(path, ".jsonl")
 	if file != path {
 		file += ".meta.json"
@@ -121,11 +145,7 @@ func (e *env) readMeta(path string) (*rubyish.Hash, error) {
 	if err != nil {
 		return rubyish.NewHash(), nil
 	}
-	h := asHash(v)
-	if h == nil {
-		return nil, fmt.Errorf("the agent's meta is not a JSON object (%s)", file)
-	}
-	return h, nil
+	return v, nil
 }
 
 func (e *env) ingest(t *Transcript, line, branch string) {

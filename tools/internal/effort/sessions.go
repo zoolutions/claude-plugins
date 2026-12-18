@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -379,6 +380,7 @@ func (e *env) glob2(dir string, first, second func(string) bool) []string {
 	for _, sub := range e.globDirs(dir, first) {
 		out = append(out, e.globEntries(sub, second)...)
 	}
+	sort.Strings(out) // whole paths: "-a--b/x" before "-a/x"
 	return out
 }
 

@@ -49,9 +49,17 @@ func (e *env) Pick(found *Found, branch string, w Window) ([]Picked, error) {
 				spawned[key(id)] = true
 			}
 		}
-		for _, sub := range attribute(subs, spawned, branch) {
+		chosen, err := attribute(subs, spawned, branch)
+		if err != nil {
+			return nil, err
+		}
+		for _, sub := range chosen {
 			if subRows := within(sub.Rows, w); len(subRows) > 0 {
-				picked = append(picked, Picked{sub.AgentType(), sub, subRows})
+				role, err := sub.AgentType()
+				if err != nil {
+					return nil, err
+				}
+				picked = append(picked, Picked{role, sub, subRows})
 			}
 		}
 	}
@@ -113,18 +121,29 @@ func sessionRows(session *Transcript, how, branch string) []*Row {
 // attribute is attribute: an agent belongs to the branch when its brief
 // names the branch, or when a counted row, or an agent already counted,
 // spawned it.
-func attribute(subs []*Transcript, spawned map[string]bool, branch string) []*Transcript {
+func attribute(subs []*Transcript, spawned map[string]bool, branch string) ([]*Transcript, error) {
 	var chosen []*Transcript
 	in := map[*Transcript]bool{}
 	for {
 		var added []*Transcript
 		for _, sub := range subs {
-			if !in[sub] && (briefed(sub, branch) || spawned[key(sub.spawnedBy())]) {
+			if in[sub] {
+				continue
+			}
+			if briefed(sub, branch) {
+				added = append(added, sub)
+				continue
+			}
+			by, err := sub.spawnedBy()
+			if err != nil {
+				return nil, err
+			}
+			if spawned[key(by)] {
 				added = append(added, sub)
 			}
 		}
 		if len(added) == 0 {
-			return chosen
+			return chosen, nil
 		}
 		for _, sub := range added {
 			for _, row := range sub.Rows {

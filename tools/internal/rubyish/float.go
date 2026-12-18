@@ -9,7 +9,8 @@ import (
 
 // FloatToS is Float#to_s: the shortest digits that read back as x, in
 // fixed notation with at least one decimal ("2.0", "0.0001") while the
-// decimal exponent is in -4 < e <= 16, else "1.0e+20", "1.0e-05".
+// decimal point falls after at most 15 digits or before at most 3 zeros
+// (decpt in -4 < decpt < 16), else "1.0e+15", "1.0e-05".
 func FloatToS(x float64) string {
 	switch {
 	case math.IsNaN(x):
@@ -35,7 +36,7 @@ func FloatToS(x float64) string {
 	n, _ := strconv.Atoi(exp)
 	decpt := n + 1
 	switch {
-	case decpt > 0 && decpt <= 16:
+	case decpt > 0 && decpt < 16:
 		if len(digits) <= decpt {
 			return sign + digits + strings.Repeat("0", decpt-len(digits)) + ".0"
 		}
@@ -85,7 +86,7 @@ func Round(x float64, ndigits int) float64 {
 	if ndigits >= floatDig-over {
 		return x
 	}
-	if x > 0 && ndigits < -under {
+	if ndigits < -under { // +0.0 for a negative x too, as Ruby
 		return 0
 	}
 	s := math.Pow(10, float64(ndigits))
