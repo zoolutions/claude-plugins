@@ -264,11 +264,16 @@ func (s *Supervisor) stop(code int, why string) int {
 	s.endGroup()
 	var ws syscall.WaitStatus
 	for {
-		if _, err := syscall.Wait4(s.pid, &ws, 0, nil); !errors.Is(err, syscall.EINTR) {
-			break
+		_, err := syscall.Wait4(s.pid, &ws, 0, nil)
+		if errors.Is(err, syscall.EINTR) {
+			continue
 		}
+		if err != nil { // as in watch: Ruby's Process.wait2 raises past main
+			fmt.Fprintf(s.Err, "machine: %s\n", strerror(err))
+			return 1
+		}
+		return code
 	}
-	return code
 }
 
 // endGroup: TERM to the group, KILL after the grace period for survivors.

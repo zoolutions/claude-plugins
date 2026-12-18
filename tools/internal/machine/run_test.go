@@ -135,6 +135,10 @@ func Test_a_failed_wait_exits_1(t *testing.T) {
 	ch := make(chan os.Signal, 1)
 	assertEqual(t, 1, s.watch(ch))
 	assertEqual(t, "machine: No child processes\n", errw.String())
+	// The same after a timeout or a memory kill (Ruby's Process.wait2 in stop).
+	errw.Reset()
+	assertEqual(t, 1, s.stop(exitTimeout, "timed out after 1s"))
+	assertEqual(t, "machine: run: timed out after 1s, killing its process group\nmachine: No child processes\n", errw.String())
 }
 
 // Notify without Stop (or Stop without Notify) takes the default pair.

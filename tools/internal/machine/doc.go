@@ -29,6 +29,9 @@
 //     sort_by leaves that order to qsort.
 //   - Invalid UTF-8 in a process's command line: Ruby raises in report and
 //     reap (exit 1) and status prints nothing; the binary reports the bytes.
+//   - With $HOME unset, the static binary finds the home directory in
+//     /etc/passwd (or, on macOS, the directory service); Ruby's getpwuid
+//     also asks NSS sources such as LDAP on Linux.
 //   - `report --json` with nothing to report prints `[]`, as Ruby 3.4's json
 //     does; /usr/bin/ruby 2.6's json 2.1 prints "[\n\n]".
 package machine
