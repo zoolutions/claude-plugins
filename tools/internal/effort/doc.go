@@ -22,9 +22,9 @@
 //     that is JSON but not an object (or holds a commit, comment or issue
 //     reference that is not one), a carried estimate it cannot render, a
 //     size that is not XS–XL; the port prints `effort: <what>` and exits 1,
-//     after the same git and gh calls. Ruby does not crash on two of these:
-//     gh's `false` reads as no PR, and a commit or comment that is a JSON
-//     string reads as an empty body (no trailer, no estimate).
+//     after the same git and gh calls. Ruby does not crash where gh's value
+//     is `false` or a JSON string: it reads no PR, no issue data, no issue,
+//     or an empty body.
 //   - A --branch or --session id that is not ASCII crashes Ruby on the first
 //     transcript holding a byte that is not ASCII; the port exits 1 there
 //     too (#84).
@@ -38,7 +38,7 @@
 //     characters (`*`, `?`, `[`, `{`) is matched literally; Ruby expands
 //     them. A projects directory written with trailing slashes is read
 //     without them. `~user` in a --session path is not expanded. On a
-//     case-insensitive (or normalizing) disk, a --session id or projects
+//     case-insensitive disk, a --session id or projects
 //     directory spelled otherwise than on disk keeps its typed spelling,
 //     where Ruby's glob returns the on-disk one: a file found both ways is
 //     then held twice or once where Ruby holds it once or twice.
