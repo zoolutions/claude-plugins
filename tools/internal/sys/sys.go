@@ -44,6 +44,7 @@ type System interface {
 	Run(opts RunOpts) RunResult
 
 	ReadFile(path string) ([]byte, error)
+	ReadFileHead(path string, n int64) ([]byte, error) // at most the first n bytes
 	WriteFile(path string, data []byte, perm fs.FileMode) error
 	ReadDir(path string) ([]fs.DirEntry, error) // sorted by name
 	Glob(pattern string) ([]string, error)      // filepath.Match patterns, sorted

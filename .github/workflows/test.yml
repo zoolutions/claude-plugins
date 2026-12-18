@@ -112,6 +112,9 @@ jobs:
       - name: budget
         working-directory: tools
         run: go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m
+      - name: rigor
+        working-directory: tools
+        run: go test -tags parity ./parity/rigor -v -count=1 -timeout 40m
 
   # The machine plugin's committed binaries, their dispatcher, the process name
   # they run under, and their parity with machine.rb while it exists.

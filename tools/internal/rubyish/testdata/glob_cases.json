@@ -1,0 +1,3272 @@
+[
+  {
+    "pattern": "docs/**/*",
+    "path": "docs/a/b.md",
+    "expected": true
+  },
+  {
+    "pattern": "docs/**/*",
+    "path": "docs/b.md",
+    "expected": true
+  },
+  {
+    "pattern": "docs/**/*",
+    "path": "docsx/b.md",
+    "expected": false
+  },
+  {
+    "pattern": "**/*.md",
+    "path": "README.md",
+    "expected": true
+  },
+  {
+    "pattern": "**/*.md",
+    "path": "app/models/MEMORY.md",
+    "expected": true
+  },
+  {
+    "pattern": "**/*",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "**/*",
+    "path": ".a/b",
+    "expected": true
+  },
+  {
+    "pattern": "app/models/{account,posting}.rb",
+    "path": "app/models/posting.rb",
+    "expected": true
+  },
+  {
+    "pattern": "app/models/{account,posting}.rb",
+    "path": "app/models/user.rb",
+    "expected": false
+  },
+  {
+    "pattern": ".i18n-state/**/*",
+    "path": ".i18n-state/a/b.json",
+    "expected": true
+  },
+  {
+    "pattern": "config/deploy*.yml",
+    "path": "config/deploy.ma-staging.yml",
+    "expected": true
+  },
+  {
+    "pattern": "config/*.yml",
+    "path": "config/locales/en.yml",
+    "expected": false
+  },
+  {
+    "pattern": "app/models/account.rb",
+    "path": "app/models/account.rb",
+    "expected": true
+  },
+  {
+    "pattern": "{a,b",
+    "path": "{a,b",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "a}",
+    "path": "a}",
+    "expected": true
+  },
+  {
+    "pattern": "{a,{b,c}}",
+    "path": "c",
+    "expected": true
+  },
+  {
+    "pattern": "{a,{b,c}}",
+    "path": "{b,c}",
+    "expected": false
+  },
+  {
+    "pattern": "{}",
+    "path": "",
+    "expected": true
+  },
+  {
+    "pattern": "{}",
+    "path": "{}",
+    "expected": false
+  },
+  {
+    "pattern": "{,a}",
+    "path": "",
+    "expected": true
+  },
+  {
+    "pattern": "{,a}",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "{a,}b",
+    "path": "b",
+    "expected": true
+  },
+  {
+    "pattern": "\\{a}",
+    "path": "{a}",
+    "expected": true
+  },
+  {
+    "pattern": "\\{a,b}",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "{a\\,b,c}",
+    "path": "a,b",
+    "expected": true
+  },
+  {
+    "pattern": "{a\\}b,c}",
+    "path": "a}b",
+    "expected": true
+  },
+  {
+    "pattern": "[a-c]",
+    "path": "b",
+    "expected": true
+  },
+  {
+    "pattern": "[c-a]",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "[c-a]",
+    "path": "c",
+    "expected": true
+  },
+  {
+    "pattern": "[!a]",
+    "path": "b",
+    "expected": true
+  },
+  {
+    "pattern": "[^a]",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]",
+    "path": "]",
+    "expected": false
+  },
+  {
+    "pattern": "[a",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "[a",
+    "path": "[a",
+    "expected": false
+  },
+  {
+    "pattern": "[\\]]",
+    "path": "]",
+    "expected": true
+  },
+  {
+    "pattern": "[a-]",
+    "path": "-",
+    "expected": true
+  },
+  {
+    "pattern": "[-a]",
+    "path": "-",
+    "expected": true
+  },
+  {
+    "pattern": "[/]",
+    "path": "/",
+    "expected": false
+  },
+  {
+    "pattern": "a[/]b",
+    "path": "a/b",
+    "expected": false
+  },
+  {
+    "pattern": "*",
+    "path": ".a",
+    "expected": true
+  },
+  {
+    "pattern": "*",
+    "path": "a/b",
+    "expected": false
+  },
+  {
+    "pattern": "?",
+    "path": "/",
+    "expected": false
+  },
+  {
+    "pattern": "a/*",
+    "path": "a/",
+    "expected": true
+  },
+  {
+    "pattern": "a/",
+    "path": "a/",
+    "expected": true
+  },
+  {
+    "pattern": "a/**",
+    "path": "a/b",
+    "expected": true
+  },
+  {
+    "pattern": "**",
+    "path": "a/b",
+    "expected": false
+  },
+  {
+    "pattern": "**/",
+    "path": "a/",
+    "expected": true
+  },
+  {
+    "pattern": "***/a",
+    "path": "x/a",
+    "expected": true
+  },
+  {
+    "pattern": "**/**/a",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "a/**/b",
+    "path": "a/b",
+    "expected": true
+  },
+  {
+    "pattern": "a/**/b",
+    "path": "a/x/y/b",
+    "expected": true
+  },
+  {
+    "pattern": "a**/b",
+    "path": "ax/b",
+    "expected": true
+  },
+  {
+    "pattern": "a**/b",
+    "path": "a/x/b",
+    "expected": false
+  },
+  {
+    "pattern": "**a/b",
+    "path": "xa/b",
+    "expected": true
+  },
+  {
+    "pattern": "\\*",
+    "path": "*",
+    "expected": true
+  },
+  {
+    "pattern": "\\*",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "a\\",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "a\\",
+    "path": "a\\",
+    "expected": false
+  },
+  {
+    "pattern": "\\",
+    "path": "\\",
+    "expected": false
+  },
+  {
+    "pattern": "é",
+    "path": "é",
+    "expected": true
+  },
+  {
+    "pattern": "?",
+    "path": "é",
+    "expected": true
+  },
+  {
+    "pattern": "[é]",
+    "path": "é",
+    "expected": true
+  },
+  {
+    "pattern": "[a-é]",
+    "path": "b",
+    "expected": true
+  },
+  {
+    "pattern": "[a-é]",
+    "path": "ü",
+    "expected": false
+  },
+  {
+    "pattern": "*.{md,MD}",
+    "path": "x.MD",
+    "expected": true
+  },
+  {
+    "pattern": "*.md",
+    "path": "X.MD",
+    "expected": false
+  },
+  {
+    "pattern": "a//b",
+    "path": "a//b",
+    "expected": true
+  },
+  {
+    "pattern": "a//b",
+    "path": "a/b",
+    "expected": false
+  },
+  {
+    "pattern": "a/*/b",
+    "path": "a//b",
+    "expected": true
+  },
+  {
+    "pattern": "",
+    "path": "",
+    "expected": true
+  },
+  {
+    "pattern": "",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "*",
+    "path": "",
+    "expected": true
+  },
+  {
+    "pattern": "**/*",
+    "path": "",
+    "expected": true
+  },
+  {
+    "pattern": "/a",
+    "path": "/a",
+    "expected": true
+  },
+  {
+    "pattern": "/**/a",
+    "path": "/a",
+    "expected": true
+  },
+  {
+    "pattern": "a/.",
+    "path": "a/.",
+    "expected": true
+  },
+  {
+    "pattern": "./a",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}].md{",
+    "path": "b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": ",",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "\\*?a",
+    "path": "c/x/é/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "]\\*",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": "{.docs[^b]",
+    "path": "-/abc",
+    "expected": false
+  },
+  {
+    "pattern": "a\\x\\*",
+    "path": ",//docs",
+    "expected": false
+  },
+  {
+    "pattern": ",.\\*x",
+    "path": "b.MD/a/,/a",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]",
+    "path": ".a/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}c",
+    "path": ",/x/b/-",
+    "expected": false
+  },
+  {
+    "pattern": "[^b][]a]**[!a]",
+    "path": "a.md/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "*\\a,é",
+    "path": "é",
+    "expected": false
+  },
+  {
+    "pattern": "-]-",
+    "path": "{a}/b",
+    "expected": false
+  },
+  {
+    "pattern": "é",
+    "path": "a/ab/abc/",
+    "expected": false
+  },
+  {
+    "pattern": "./**/.",
+    "path": "ab/-",
+    "expected": false
+  },
+  {
+    "pattern": "}x*b",
+    "path": "abc/x/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}[!a]?**/*",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "é",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": ",{a,{b,c}}[b",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": "é{a,{b,c}}{\\?",
+    "path": "{a}",
+    "expected": false
+  },
+  {
+    "pattern": "***/*{,x}[]a]",
+    "path": "{a}/b/b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\docs",
+    "path": "b/x.md/,/b",
+    "expected": false
+  },
+  {
+    "pattern": ".md**/*.[/]",
+    "path": "é",
+    "expected": false
+  },
+  {
+    "pattern": "?docs**",
+    "path": "x/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "éax*",
+    "path": ".a/{a}/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "docs.md\\?a",
+    "path": "a/a]b/,/{a}",
+    "expected": false
+  },
+  {
+    "pattern": ".md}",
+    "path": "*/a.md/ab",
+    "expected": false
+  },
+  {
+    "pattern": "[[a-c]",
+    "path": "c/c/ab/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": ".{x",
+    "path": "abc/*/[",
+    "expected": false
+  },
+  {
+    "pattern": "c-{a,{b,c}}",
+    "path": ".a",
+    "expected": false
+  },
+  {
+    "pattern": ".x.md",
+    "path": "[/x",
+    "expected": false
+  },
+  {
+    "pattern": "b**{a,{b,c}}**/",
+    "path": "",
+    "expected": false
+  },
+  {
+    "pattern": "b\\[[a-c][/]é",
+    "path": "a]b/a/-/,",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}éa",
+    "path": ",/abc",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}[",
+    "path": "abc/x.md/,",
+    "expected": false
+  },
+  {
+    "pattern": "a**/*",
+    "path": ",/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "a**/b",
+    "path": "*/*/b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\?{a,b}docs?\\?",
+    "path": "b.MD/x.md/x.md/ab",
+    "expected": false
+  },
+  {
+    "pattern": "**\\[[]a][/]",
+    "path": "x/ab/b",
+    "expected": false
+  },
+  {
+    "pattern": "**}\\?[!a]/",
+    "path": "x.md/,",
+    "expected": false
+  },
+  {
+    "pattern": "é{a,{b,c}}}?",
+    "path": "{a}/abc/c/x",
+    "expected": false
+  },
+  {
+    "pattern": "[/][!a]x{,x}",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "docsb.",
+    "path": "a.md/abc/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "bdocs[/]**/}",
+    "path": "{a}",
+    "expected": false
+  },
+  {
+    "pattern": "c[/]{a,{b,c}}{a,{b,c}}\\?",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]",
+    "path": "x.md/docs",
+    "expected": false
+  },
+  {
+    "pattern": "?",
+    "path": ".a/a]b/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "**/**[/]",
+    "path": "c/b.MD/ab/ab",
+    "expected": false
+  },
+  {
+    "pattern": "c**/",
+    "path": "abc/a]b/x/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "{,x},.md[^b]",
+    "path": "-/docs/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "-\\[**/*\\[",
+    "path": "ab/abc/,",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]]",
+    "path": "a.md/x",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}{,x}\\?.md",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]cé\\[c",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\\\",
+    "path": "b.MD/b/docs",
+    "expected": false
+  },
+  {
+    "pattern": "*",
+    "path": "b/docs/x.md/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "}**}é",
+    "path": "*/ab",
+    "expected": false
+  },
+  {
+    "pattern": "x",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "}\\[**/",
+    "path": "/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "**/**/*\\***/*docs",
+    "path": "b.MD",
+    "expected": false
+  },
+  {
+    "pattern": ",",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "ac\\.",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "{\\*",
+    "path": "b.MD/.a/é",
+    "expected": false
+  },
+  {
+    "pattern": "a\\*{a,{b,c}}**/*",
+    "path": "/*/a/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "**/*\\*a{a,b}a",
+    "path": "b/c",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]",
+    "path": "{a}/-/*/é",
+    "expected": false
+  },
+  {
+    "pattern": "*[^b]x",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]",
+    "path": "docs/*/*",
+    "expected": false
+  },
+  {
+    "pattern": "x{-\\[",
+    "path": "a]b/x/,",
+    "expected": false
+  },
+  {
+    "pattern": "\\.**/",
+    "path": "a]b/b.MD/c/b",
+    "expected": false
+  },
+  {
+    "pattern": "bx[-",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "**\\?]/",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "**/[a-c]{",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "\\[{c{x",
+    "path": "-/b.MD/docs",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "[^b]",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "***/b{a,{b,c}}{",
+    "path": ".a/c/-/*",
+    "expected": false
+  },
+  {
+    "pattern": "\\a**/",
+    "path": "a]b/a",
+    "expected": false
+  },
+  {
+    "pattern": "é-",
+    "path": "b.MD//,/abc",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]**/*",
+    "path": "/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "-",
+    "path": "b/abc/-/b",
+    "expected": false
+  },
+  {
+    "pattern": "\\?a[[",
+    "path": "[/*/x/,",
+    "expected": false
+  },
+  {
+    "pattern": "-.{",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": ".",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "[/][]a]{a",
+    "path": "docs/x/x.md/x",
+    "expected": false
+  },
+  {
+    "pattern": "{[^b]",
+    "path": "x/b/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "[/]",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "\\[é",
+    "path": "a/.a",
+    "expected": false
+  },
+  {
+    "pattern": "[/]**/,",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}\\[!a]b",
+    "path": "c/b",
+    "expected": false
+  },
+  {
+    "pattern": "\\?b*",
+    "path": "[/[/-",
+    "expected": false
+  },
+  {
+    "pattern": "[^b][^b]",
+    "path": "x/-",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}[a-c]",
+    "path": "/a]b/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "docs.md\\[{,x}[^b]",
+    "path": "-/b/*/-",
+    "expected": false
+  },
+  {
+    "pattern": "{}",
+    "path": "x.md/ab/a.md/*",
+    "expected": false
+  },
+  {
+    "pattern": "\\?****/{a,{b,c}}{,x}",
+    "path": "a]b/abc/.a/x",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}*docs[]a]",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}]",
+    "path": ".a/c/x/abc",
+    "expected": false
+  },
+  {
+    "pattern": "b}[!a]b",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[/]\\?c",
+    "path": "b.MD/.a/.a",
+    "expected": false
+  },
+  {
+    "pattern": "c[^b]\\?ac",
+    "path": "*/,",
+    "expected": false
+  },
+  {
+    "pattern": "}***/",
+    "path": "a]b/[/*/c",
+    "expected": false
+  },
+  {
+    "pattern": "\\[xx{a,b}a",
+    "path": "/docs/*/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "[\\[**{,x}",
+    "path": "x/a.md/ab/-",
+    "expected": false
+  },
+  {
+    "pattern": "**{,x}",
+    "path": "a//",
+    "expected": false
+  },
+  {
+    "pattern": "**/\\é",
+    "path": ",/-/x/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "é[a-c]\\*{a,b/c}.",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]{docs{a,{b,c}}",
+    "path": "/a.md/abc/a",
+    "expected": false
+  },
+  {
+    "pattern": "é**/*\\*",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]-",
+    "path": "*/-/abc",
+    "expected": false
+  },
+  {
+    "pattern": "/",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "b{a,b/c}éa{a,b/c}",
+    "path": ",/",
+    "expected": false
+  },
+  {
+    "pattern": ",[a-c]/",
+    "path": "a.md/",
+    "expected": false
+  },
+  {
+    "pattern": "\\*\\[{\\*x",
+    "path": "a]b/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "[/]\\{a,{b,c}}\\*.md",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "b",
+    "path": "a/.a/[",
+    "expected": false
+  },
+  {
+    "pattern": "docs[/]",
+    "path": "a/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]\\[",
+    "path": ",",
+    "expected": false
+  },
+  {
+    "pattern": "{][!a]**/***/*",
+    "path": "{a}",
+    "expected": false
+  },
+  {
+    "pattern": "x.md}**",
+    "path": "a]b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]",
+    "path": "é/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "**/*[a-c][/]b",
+    "path": "ab/b",
+    "expected": false
+  },
+  {
+    "pattern": "{",
+    "path": "/x.md/é/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "[!a],é",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "?{**\\[",
+    "path": "é/{a}/*",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]",
+    "path": "*//[",
+    "expected": false
+  },
+  {
+    "pattern": "[/]b,",
+    "path": "c/ab/abc",
+    "expected": false
+  },
+  {
+    "pattern": "\\-",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "é{,x}é**/",
+    "path": "",
+    "expected": false
+  },
+  {
+    "pattern": "]**.?-",
+    "path": ".a/{a}/-/.a",
+    "expected": false
+  },
+  {
+    "pattern": "\\x[^b].md\\[",
+    "path": ".a/é",
+    "expected": false
+  },
+  {
+    "pattern": "é**docs",
+    "path": "b.MD/x/,",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]**/?{",
+    "path": ",",
+    "expected": false
+  },
+  {
+    "pattern": "b",
+    "path": ",/[/.a/.a",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]\\",
+    "path": "a/x",
+    "expected": false
+  },
+  {
+    "pattern": "**/**",
+    "path": "[/.a",
+    "expected": true
+  },
+  {
+    "pattern": "{a,b/c}b",
+    "path": "b.MD/*/{a}/docs",
+    "expected": false
+  },
+  {
+    "pattern": "cb]",
+    "path": "a]b/.a/docs/,",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b},{a,b}\\",
+    "path": "b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "c]{a,b/c}",
+    "path": "[/docs/é/",
+    "expected": false
+  },
+  {
+    "pattern": "x[x",
+    "path": "[/ab/",
+    "expected": false
+  },
+  {
+    "pattern": "a]x[^b]",
+    "path": "abc/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "}**b",
+    "path": "{a}/é/abc",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}{{",
+    "path": "abc/b.MD/a.md/docs",
+    "expected": false
+  },
+  {
+    "pattern": "*cdocs**/*",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "]\\[**/}",
+    "path": "*/b.MD/ab/ab",
+    "expected": false
+  },
+  {
+    "pattern": "**/*[^b][/]",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "-?{,x}",
+    "path": "b/*",
+    "expected": false
+  },
+  {
+    "pattern": "-\\?\\\\*",
+    "path": "a/*",
+    "expected": false
+  },
+  {
+    "pattern": "\\*[**/[]a][",
+    "path": "b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "c{,x}[^b]}b",
+    "path": "ab/a.md/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "docs{b{a,b/c}",
+    "path": "é/[/é",
+    "expected": false
+  },
+  {
+    "pattern": "-\\*",
+    "path": "x.md/a]b/",
+    "expected": false
+  },
+  {
+    "pattern": "/[!a]b-\\",
+    "path": "{a}/,/a]b/[",
+    "expected": false
+  },
+  {
+    "pattern": "[{a,b}\\[/]",
+    "path": "*/abc",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}**/*.md\\[",
+    "path": "{a}",
+    "expected": false
+  },
+  {
+    "pattern": "/[]a]{a,{b,c}}[!a]{,x}",
+    "path": "b.MD/",
+    "expected": false
+  },
+  {
+    "pattern": "\\?\\]",
+    "path": "a]b/c/,/[",
+    "expected": false
+  },
+  {
+    "pattern": "é.[/]**/",
+    "path": ".a/x/.a",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]\\.mdé.md",
+    "path": ".a/a.md/x",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": "x/{a}/.a",
+    "expected": false
+  },
+  {
+    "pattern": "docs\\[[\\?b",
+    "path": ",/x",
+    "expected": false
+  },
+  {
+    "pattern": "**/*",
+    "path": "b.MD",
+    "expected": true
+  },
+  {
+    "pattern": "}docs**",
+    "path": "a]b/x/é",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]",
+    "path": ",/é",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}**/",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "\\?-{a,b}",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "**/*",
+    "path": "a.md/x.md",
+    "expected": true
+  },
+  {
+    "pattern": "\\[",
+    "path": "a]b/ab",
+    "expected": false
+  },
+  {
+    "pattern": "/\\***/*",
+    "path": "x/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\",
+    "path": "x/c",
+    "expected": false
+  },
+  {
+    "pattern": "\\[b",
+    "path": "x/x.md/é/docs",
+    "expected": false
+  },
+  {
+    "pattern": "docs{,x}x\\*{a,b/c}",
+    "path": "x.md/b",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]é",
+    "path": "é/docs",
+    "expected": false
+  },
+  {
+    "pattern": "[/]docs-",
+    "path": "a]b/",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}c[!a][a-c]",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": ".{a,{b,c}}{.md]",
+    "path": "x/*/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "}x",
+    "path": ".a/b",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]{,x}{a,{b,c}}[/].",
+    "path": "{a}/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "/[a-c]**/*.mdc",
+    "path": "*/abc",
+    "expected": false
+  },
+  {
+    "pattern": "xdocs\\[[/][a-c]",
+    "path": "b.MD/x",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}\\*,",
+    "path": "c/a/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}[^b],",
+    "path": "*/{a}/b.MD/-",
+    "expected": false
+  },
+  {
+    "pattern": "]**/*",
+    "path": "a.md/x",
+    "expected": false
+  },
+  {
+    "pattern": ",bb-",
+    "path": "a/x/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": ",/",
+    "expected": false
+  },
+  {
+    "pattern": "?",
+    "path": "-/b.MD/docs/*",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}/",
+    "path": "a/abc/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c][^b]",
+    "path": ",/x.md/a",
+    "expected": false
+  },
+  {
+    "pattern": "x\\[}",
+    "path": "b/a]b/ab/ab",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]},b",
+    "path": "a/b.MD/c/b",
+    "expected": false
+  },
+  {
+    "pattern": "\\?/\\?**/*",
+    "path": "*/[",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}[a-c]",
+    "path": "*/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "]/**/*",
+    "path": "*/a.md/x/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": "x",
+    "expected": true
+  },
+  {
+    "pattern": "{a,b/c}.md[]a][/]",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\?[/]**",
+    "path": ".a/[",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}[",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "-",
+    "path": "a/a.md/a]b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\",
+    "path": "/.a/b",
+    "expected": false
+  },
+  {
+    "pattern": "\\?é**/*",
+    "path": "x.md/{a}/x",
+    "expected": false
+  },
+  {
+    "pattern": ",",
+    "path": "c/[/.a",
+    "expected": false
+  },
+  {
+    "pattern": "[^b].md.",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\[a-c][^b]**/**",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "-**/*[]a],",
+    "path": "c/x",
+    "expected": false
+  },
+  {
+    "pattern": ",adocs[/]",
+    "path": "c/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "b**/*\\[",
+    "path": "*/x.md/é",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]",
+    "path": "/{a}/a",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}*docs\\[",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "/]{",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "?{,x}[!a]",
+    "path": "[/*/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "*\\**//",
+    "path": "ab/ab",
+    "expected": false
+  },
+  {
+    "pattern": "x",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "{[]a]",
+    "path": "ab/-/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "?b[!a]{,x}a",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "{?{,x}",
+    "path": "a/b.MD/b/*",
+    "expected": false
+  },
+  {
+    "pattern": "cc",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\?[!a]x\\?.",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "docs{a,{b,c}}",
+    "path": "docs/c/[/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "[!a],.*",
+    "path": "x.md/-/b/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "c[!a]",
+    "path": "[/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\*c**/*a[/]",
+    "path": "",
+    "expected": false
+  },
+  {
+    "pattern": "[?",
+    "path": ",/ab/abc/-",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}",
+    "path": "x/-",
+    "expected": false
+  },
+  {
+    "pattern": ".é{{c",
+    "path": "docs/ab",
+    "expected": false
+  },
+  {
+    "pattern": "/[",
+    "path": "a]b/abc/.a",
+    "expected": false
+  },
+  {
+    "pattern": "\\[a-c]}",
+    "path": "ab/a",
+    "expected": false
+  },
+  {
+    "pattern": ",*b*",
+    "path": "a/c/ab/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": "ab/c/c/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "?[docs",
+    "path": "a/a/a/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "}}{,x}b{a,{b,c}}",
+    "path": "c/{a}/b",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]",
+    "path": "[/{a}/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[!a],",
+    "path": "[/b.MD/docs/[",
+    "expected": false
+  },
+  {
+    "pattern": "\\",
+    "path": "é/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\[*c",
+    "path": "x/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\",
+    "path": "[/é/a.md/,",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}-",
+    "path": "x.md/*",
+    "expected": false
+  },
+  {
+    "pattern": "**/*]}",
+    "path": "c/*/x",
+    "expected": false
+  },
+  {
+    "pattern": "**/",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": ",b*",
+    "path": "*/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": "ab/abc",
+    "expected": false
+  },
+  {
+    "pattern": "\\*",
+    "path": "é/x.md/*",
+    "expected": false
+  },
+  {
+    "pattern": "*",
+    "path": "-/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}c",
+    "path": "{a}/c",
+    "expected": false
+  },
+  {
+    "pattern": "./{[]a]",
+    "path": "abc/abc",
+    "expected": false
+  },
+  {
+    "pattern": ".x",
+    "path": "*//{a}",
+    "expected": false
+  },
+  {
+    "pattern": "docs]{",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}é",
+    "path": "/a.md/[",
+    "expected": false
+  },
+  {
+    "pattern": "aa[^b]",
+    "path": "*/c/abc",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]?[a-c]",
+    "path": "",
+    "expected": false
+  },
+  {
+    "pattern": "**/",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "docs?{a,b}",
+    "path": "c/a.md",
+    "expected": false
+  },
+  {
+    "pattern": ".md{,x}c",
+    "path": "docs/[",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]{a,b/c}/\\**/*",
+    "path": "b.MD/é/é",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}**/*[]a]{a,b/c}",
+    "path": ".a/ab//-",
+    "expected": false
+  },
+  {
+    "pattern": ",x",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": "bx",
+    "path": ".a",
+    "expected": false
+  },
+  {
+    "pattern": "/",
+    "path": "é/.a/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "é[]a]{a,b}",
+    "path": "-/b/,/[",
+    "expected": false
+  },
+  {
+    "pattern": "x[]a]c\\*[^b]",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]}",
+    "path": "[/,/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": "b.MD/-/-/",
+    "expected": false
+  },
+  {
+    "pattern": "\\{a,{b,c}}//",
+    "path": "é/.a",
+    "expected": false
+  },
+  {
+    "pattern": "{bb{a,b/c}[]a]",
+    "path": "é",
+    "expected": false
+  },
+  {
+    "pattern": "é{a,b}{/",
+    "path": "-/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}\\*",
+    "path": "abc/x/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "\\*{a,b/c}/",
+    "path": "a]b/x/*/*",
+    "expected": false
+  },
+  {
+    "pattern": "docsa",
+    "path": "c/a]b/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "a}-/",
+    "path": ",/b/-/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "**/*\\?[!a]",
+    "path": "abc/ab/docs/*",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}**[/]**/*\\[",
+    "path": "a]b/a.md/-/,",
+    "expected": false
+  },
+  {
+    "pattern": "*\\[",
+    "path": "[",
+    "expected": true
+  },
+  {
+    "pattern": "\\?a-[a-c]",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "c[a-c]\\*\\*{",
+    "path": "b/é/.a",
+    "expected": false
+  },
+  {
+    "pattern": ".b**/[a-c]b",
+    "path": "b.MD/docs/[/b",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]{[^b]",
+    "path": "b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "b{a,{b,c}}",
+    "path": "abc/[/a]b/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "**/*[^b]}",
+    "path": "é/[/.a",
+    "expected": false
+  },
+  {
+    "pattern": "**/",
+    "path": ".a",
+    "expected": false
+  },
+  {
+    "pattern": ".\\*",
+    "path": "[",
+    "expected": false
+  },
+  {
+    "pattern": "\\[",
+    "path": "[",
+    "expected": true
+  },
+  {
+    "pattern": "\\[**a]\\",
+    "path": ",/x/c",
+    "expected": false
+  },
+  {
+    "pattern": "\\?",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "**.[\\",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "**/",
+    "path": "/b.MD/*/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": ".md{a,b}",
+    "path": "-/ab/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "\\?",
+    "path": "{a}/a/a/x",
+    "expected": false
+  },
+  {
+    "pattern": "b.md,x",
+    "path": "b.MD/é/{a}/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\??[^b]",
+    "path": "ab/é",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]",
+    "path": "c/,/x.md/,",
+    "expected": false
+  },
+  {
+    "pattern": "?{a,b/c}",
+    "path": "abc/*",
+    "expected": false
+  },
+  {
+    "pattern": "docs",
+    "path": "b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]{,x}",
+    "path": "abc/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "/.a**/*{a,b/c}",
+    "path": "x/[/[",
+    "expected": false
+  },
+  {
+    "pattern": "docs\\*",
+    "path": "x.md/abc/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}a{a,b/c}**/*",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "[/]",
+    "path": "a]b/docs/é",
+    "expected": false
+  },
+  {
+    "pattern": "\\a?-*",
+    "path": "docs/a.md/a.md/abc",
+    "expected": false
+  },
+  {
+    "pattern": "]?*}[!a]",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "**[\\?/",
+    "path": "x.md/x/-",
+    "expected": false
+  },
+  {
+    "pattern": "**",
+    "path": "docs/b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": "x.md/c/b.MD/a",
+    "expected": false
+  },
+  {
+    "pattern": "**/**/",
+    "path": "a/b.MD/a",
+    "expected": false
+  },
+  {
+    "pattern": "**c",
+    "path": "a]b/é",
+    "expected": false
+  },
+  {
+    "pattern": "x[/],",
+    "path": "x.md/b.MD/a",
+    "expected": false
+  },
+  {
+    "pattern": "**/*{[/.",
+    "path": "*/",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]-",
+    "path": "é/*/*",
+    "expected": false
+  },
+  {
+    "pattern": "bx",
+    "path": "{a}",
+    "expected": false
+  },
+  {
+    "pattern": "\\?",
+    "path": "-/b/a/{a}",
+    "expected": false
+  },
+  {
+    "pattern": ",[/][",
+    "path": "-/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "x**/**/",
+    "path": "{a}/*//[",
+    "expected": false
+  },
+  {
+    "pattern": ".md,,\\",
+    "path": "abc/é/abc",
+    "expected": false
+  },
+  {
+    "pattern": "é\\[",
+    "path": "a]b/c/b",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}{a,{b,c}}",
+    "path": "/{a}/x.md/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "\\\\",
+    "path": "b/{a}/b",
+    "expected": false
+  },
+  {
+    "pattern": ".[^b]}**/{,x}",
+    "path": "a]b/",
+    "expected": false
+  },
+  {
+    "pattern": "/.]",
+    "path": "[/b/-/a",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]\\b",
+    "path": "a]b/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "/é?",
+    "path": "docs/b",
+    "expected": false
+  },
+  {
+    "pattern": "a{a,{b,c}}{a,b}]",
+    "path": ",/{a}/c/*",
+    "expected": false
+  },
+  {
+    "pattern": "docs****",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]",
+    "path": "-/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "*",
+    "path": "ab/a]b",
+    "expected": false
+  },
+  {
+    "pattern": ",{a,b}\\[]a]",
+    "path": ".a/a]b/.a/-",
+    "expected": false
+  },
+  {
+    "pattern": "\\*\\[",
+    "path": ",",
+    "expected": false
+  },
+  {
+    "pattern": "é\\{,x}**/",
+    "path": "ab/a",
+    "expected": false
+  },
+  {
+    "pattern": "\\",
+    "path": "b/docs//c",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}\\[/]",
+    "path": "a.md/abc",
+    "expected": false
+  },
+  {
+    "pattern": "/",
+    "path": "*//*/c",
+    "expected": false
+  },
+  {
+    "pattern": "[/]édocs",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "docs\\",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "\\[]",
+    "path": "/docs/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[",
+    "path": "x.md/*",
+    "expected": false
+  },
+  {
+    "pattern": ".md]\\?\\*",
+    "path": "abc/a/b",
+    "expected": false
+  },
+  {
+    "pattern": "é",
+    "path": "é/*",
+    "expected": false
+  },
+  {
+    "pattern": "**/*",
+    "path": "b/ab/,",
+    "expected": true
+  },
+  {
+    "pattern": "{,x}**/*x",
+    "path": "a/c",
+    "expected": false
+  },
+  {
+    "pattern": "[/]}**/**",
+    "path": "x/{a}/c",
+    "expected": false
+  },
+  {
+    "pattern": "*[^b].,",
+    "path": "a]b/a/*",
+    "expected": false
+  },
+  {
+    "pattern": "]",
+    "path": ".a/é/,/,",
+    "expected": false
+  },
+  {
+    "pattern": "-\\[\\?**/",
+    "path": "é/b/,/",
+    "expected": false
+  },
+  {
+    "pattern": "é",
+    "path": "a/a.md/a/-",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": ".a/x/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\?",
+    "path": ".a/docs/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "[/]\\?",
+    "path": "*/.a/a.md/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}[a-c]é-",
+    "path": ".a/{a}/b.MD/x",
+    "expected": false
+  },
+  {
+    "pattern": "{/[a-c]{a,b}[^b]",
+    "path": "b.MD/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "***/*",
+    "path": "c/.a/é/,",
+    "expected": false
+  },
+  {
+    "pattern": "\\?,",
+    "path": "a.md/.a",
+    "expected": false
+  },
+  {
+    "pattern": "c\\c*",
+    "path": "-/,/[",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}",
+    "path": "ab/docs",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "***",
+    "path": "x.md/a",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c][!a]{a,b/c}",
+    "path": "ab//x",
+    "expected": false
+  },
+  {
+    "pattern": "é[]a]",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "\\[",
+    "path": "é/docs/[/x.md",
+    "expected": false
+  },
+  {
+    "pattern": ".",
+    "path": "a/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "?docs[/].md{,x}",
+    "path": "a/.a/*",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}docs",
+    "path": "b/x",
+    "expected": false
+  },
+  {
+    "pattern": "[b}[a-c]",
+    "path": "a]b/abc",
+    "expected": false
+  },
+  {
+    "pattern": "aa\\?",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": "-",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "[**c\\***",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "\\?é[/][!a]",
+    "path": "ab/c/ab/.a",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": ".a/c/-/[",
+    "expected": false
+  },
+  {
+    "pattern": "c",
+    "path": "-/-",
+    "expected": false
+  },
+  {
+    "pattern": ".{,x}?}",
+    "path": ".a/*",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": "b/,/ab",
+    "expected": false
+  },
+  {
+    "pattern": ",{a,{b,c}}",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "x[a-c]céa",
+    "path": "abc/a/{a}/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{[]a].",
+    "path": "/x",
+    "expected": false
+  },
+  {
+    "pattern": "\\*",
+    "path": "a/a.md/.a/c",
+    "expected": false
+  },
+  {
+    "pattern": "a,/*[^b]",
+    "path": "c/[/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "x\\[/",
+    "path": "é",
+    "expected": false
+  },
+  {
+    "pattern": "*?,-{,x}",
+    "path": "x/a]b/.a",
+    "expected": false
+  },
+  {
+    "pattern": "?",
+    "path": "{a}/a/",
+    "expected": false
+  },
+  {
+    "pattern": "[[]a]",
+    "path": "x/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "é[!a].md,",
+    "path": "abc/-/a]b/é",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]",
+    "path": "c",
+    "expected": true
+  },
+  {
+    "pattern": ".md[!a][!a]b",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "}?{[/]",
+    "path": ".a/a/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]{,x}docsc",
+    "path": "*/b/.a",
+    "expected": false
+  },
+  {
+    "pattern": "b",
+    "path": "/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "/[]a]{a,b/c}**",
+    "path": "abc/[/",
+    "expected": false
+  },
+  {
+    "pattern": "\\*[a-c]\\*??",
+    "path": ".a/a",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]\\[.md",
+    "path": "/a/a",
+    "expected": false
+  },
+  {
+    "pattern": "ba\\?{a",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]{a,b}-,-",
+    "path": "x/c/,",
+    "expected": false
+  },
+  {
+    "pattern": "[/]",
+    "path": "docs/-/a.md/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "\\?\\?{",
+    "path": "abc/a/abc/,",
+    "expected": false
+  },
+  {
+    "pattern": "{\\*",
+    "path": "[/[/[",
+    "expected": false
+  },
+  {
+    "pattern": ".md?**/*docs?",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "[[!a][^b]\\b",
+    "path": "a]b/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "**",
+    "path": "x",
+    "expected": true
+  },
+  {
+    "pattern": "**/]{a,b/c}ba",
+    "path": "b.MD/x/*/-",
+    "expected": false
+  },
+  {
+    "pattern": "[c[a-c]\\?{a,{b,c}}",
+    "path": "[/[/a]b/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "é{a,b}\\[",
+    "path": "x/ab/{a}/.a",
+    "expected": false
+  },
+  {
+    "pattern": "}\\?{a,b/c}",
+    "path": ",/ab",
+    "expected": false
+  },
+  {
+    "pattern": "[*.md",
+    "path": ",/-/-/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "adocsé",
+    "path": "a.md/.a/-",
+    "expected": false
+  },
+  {
+    "pattern": ",**/]",
+    "path": "abc/[/b.MD/b",
+    "expected": false
+  },
+  {
+    "pattern": "a[/]é{a,b}",
+    "path": "[/.a/b/,",
+    "expected": false
+  },
+  {
+    "pattern": "[/]ba-",
+    "path": "b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "***/é.md",
+    "path": "é",
+    "expected": false
+  },
+  {
+    "pattern": "b/-\\[",
+    "path": "é/docs/.a",
+    "expected": false
+  },
+  {
+    "pattern": "\\}[^b]{",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "}-",
+    "path": "b.MD/*/-",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}bb\\*]",
+    "path": "-/ab/c/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}\\[",
+    "path": "ab//é",
+    "expected": false
+  },
+  {
+    "pattern": "\\[{a,b}?[^b]**",
+    "path": "b.MD/x.md/,",
+    "expected": false
+  },
+  {
+    "pattern": "[!a][]a]",
+    "path": ",/ab/.a",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}/\\?\\*",
+    "path": "a/[/é/.a",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}[]a]",
+    "path": "*/docs",
+    "expected": false
+  },
+  {
+    "pattern": ",.",
+    "path": "docs/a",
+    "expected": false
+  },
+  {
+    "pattern": "{**/",
+    "path": "ab/é",
+    "expected": false
+  },
+  {
+    "pattern": "].md[/]",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "**/-}*]",
+    "path": "a.md/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "\\[*[!a]",
+    "path": "a]b//abc/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c].]",
+    "path": "é/é",
+    "expected": false
+  },
+  {
+    "pattern": "x",
+    "path": "ab/a/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "?é",
+    "path": "b/-/c",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}{,x}a[!a][a-c]",
+    "path": "é/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c},",
+    "path": "a.md",
+    "expected": false
+  },
+  {
+    "pattern": "}\\[docs",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "{x\\?",
+    "path": "/-",
+    "expected": false
+  },
+  {
+    "pattern": "é.[]a]",
+    "path": "é/.a/abc/*",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]{a,b}[{a,{b,c}}",
+    "path": "/-",
+    "expected": false
+  },
+  {
+    "pattern": ",.\\?.",
+    "path": "ab/x/,/c",
+    "expected": false
+  },
+  {
+    "pattern": "}\\?",
+    "path": "a//a.md/{a}",
+    "expected": false
+  },
+  {
+    "pattern": ",",
+    "path": "x/ab/-",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}}c]/",
+    "path": "é/*",
+    "expected": false
+  },
+  {
+    "pattern": "a.*",
+    "path": "a/x.md/b",
+    "expected": false
+  },
+  {
+    "pattern": "[**/*,*",
+    "path": "a.md/,/,",
+    "expected": false
+  },
+  {
+    "pattern": ".{a,b/c}",
+    "path": "{a}/ab/.a/,",
+    "expected": false
+  },
+  {
+    "pattern": ".md{a,b}",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}b]{,x}é",
+    "path": "b/x.md/*",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}\\?",
+    "path": "*/ab",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}",
+    "path": "b.MD/abc/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "{",
+    "path": "*/.a/docs/x",
+    "expected": false
+  },
+  {
+    "pattern": "a{a,b}{a,b/c}docs",
+    "path": "docs/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}[a-c][]a]\\",
+    "path": "[/b",
+    "expected": false
+  },
+  {
+    "pattern": "b/-",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "**/[",
+    "path": "x.md/,",
+    "expected": false
+  },
+  {
+    "pattern": ",**\\\\[\\",
+    "path": ".a/,/ab/ab",
+    "expected": false
+  },
+  {
+    "pattern": "x**/\\",
+    "path": ",/a",
+    "expected": false
+  },
+  {
+    "pattern": "[/]docsx[/]",
+    "path": "ab/,/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[[][/]\\",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}éé{a,b/c}",
+    "path": "*//-",
+    "expected": false
+  },
+  {
+    "pattern": "b",
+    "path": "*",
+    "expected": false
+  },
+  {
+    "pattern": "\\[",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}{{a,{b,c}}",
+    "path": "abc/b.MD/,",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}]",
+    "path": "[/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "\\[\\*",
+    "path": ".a",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]é}[!a]",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "\\*\\[,",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "/[]a]",
+    "path": "ab/docs/é",
+    "expected": false
+  },
+  {
+    "pattern": "b",
+    "path": "b.MD/*/a.md/[",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]c\\?",
+    "path": "*/é",
+    "expected": false
+  },
+  {
+    "pattern": "c\\?**/*{a,{b,c}}",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": "{a}/x/-/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "a",
+    "path": "a.md/.a",
+    "expected": false
+  },
+  {
+    "pattern": "\\*-{a,b/c}",
+    "path": "ab/a.md",
+    "expected": false
+  },
+  {
+    "pattern": ".\\*[?\\",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]{a,b/c}{,x}[/]?",
+    "path": "-/,",
+    "expected": false
+  },
+  {
+    "pattern": "\\[{a,b}",
+    "path": "*/b",
+    "expected": false
+  },
+  {
+    "pattern": "[^b]",
+    "path": "b.MD/docs/a/*",
+    "expected": false
+  },
+  {
+    "pattern": "**/*.",
+    "path": "c/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "]**c***",
+    "path": "b/c/-/x",
+    "expected": false
+  },
+  {
+    "pattern": "c",
+    "path": "docs/,",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}\\*.md[",
+    "path": "ab/x/c",
+    "expected": false
+  },
+  {
+    "pattern": "**/[^b].md[!a]",
+    "path": "*/é",
+    "expected": false
+  },
+  {
+    "pattern": "/bxdocsx",
+    "path": "ab",
+    "expected": false
+  },
+  {
+    "pattern": "**/.md",
+    "path": "x/a/[",
+    "expected": false
+  },
+  {
+    "pattern": "\\[**/[a-c]",
+    "path": "[",
+    "expected": false
+  },
+  {
+    "pattern": "[/].[/]",
+    "path": "a.md/",
+    "expected": false
+  },
+  {
+    "pattern": "[]a][/]",
+    "path": "b.MD/docs/a/é",
+    "expected": false
+  },
+  {
+    "pattern": "**/c-,\\",
+    "path": "-/x",
+    "expected": false
+  },
+  {
+    "pattern": "[]a][]a]**/*",
+    "path": "a]b/c/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}[]a]-\\[]",
+    "path": "b.MD/,/abc",
+    "expected": false
+  },
+  {
+    "pattern": "\\[\\[**/*",
+    "path": "[/c",
+    "expected": false
+  },
+  {
+    "pattern": "\\*.mdb",
+    "path": "c/ab/é/a",
+    "expected": false
+  },
+  {
+    "pattern": "docs.]?[^b]",
+    "path": "b.MD/ab/a/c",
+    "expected": false
+  },
+  {
+    "pattern": "}.",
+    "path": "a/.a/b",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]b\\",
+    "path": "abc/[/é/b",
+    "expected": false
+  },
+  {
+    "pattern": "c}{a,b}",
+    "path": "x",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "[/]docs/",
+    "path": "c/,/x/abc",
+    "expected": false
+  },
+  {
+    "pattern": "**/",
+    "path": "a/x",
+    "expected": false
+  },
+  {
+    "pattern": ",x**/*",
+    "path": "x.md/c/.a",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}},",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "\\[\\*.\\[/",
+    "path": "abc/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "{{a,b}",
+    "path": "b",
+    "expected": false
+  },
+  {
+    "pattern": "docs",
+    "path": "b.MD/x/abc",
+    "expected": false
+  },
+  {
+    "pattern": "]\\?x[^b]",
+    "path": "{a}/a.md",
+    "expected": false
+  },
+  {
+    "pattern": "}a/\\[",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}docs{,x},x",
+    "path": ".a//.a",
+    "expected": false
+  },
+  {
+    "pattern": "é**/*docsb",
+    "path": "c/é",
+    "expected": false
+  },
+  {
+    "pattern": "\\[\\*é",
+    "path": "c",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]",
+    "path": ".a/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c][a-c]\\",
+    "path": "b/a.md/a]b/é",
+    "expected": false
+  },
+  {
+    "pattern": "**/*a**",
+    "path": "{a}/-/c/{a}",
+    "expected": true
+  },
+  {
+    "pattern": "\\[\\?",
+    "path": "a]b/x/*",
+    "expected": false
+  },
+  {
+    "pattern": "..mdé",
+    "path": "x.md",
+    "expected": false
+  },
+  {
+    "pattern": "/{a,b}{a,b}",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "\\?*/",
+    "path": ",/[",
+    "expected": false
+  },
+  {
+    "pattern": "b",
+    "path": "a/-/a/,",
+    "expected": false
+  },
+  {
+    "pattern": "},docs{a,{b,c}}x",
+    "path": "*/x.md/[",
+    "expected": false
+  },
+  {
+    "pattern": "b-[a-c]",
+    "path": "-/x.md/-",
+    "expected": false
+  },
+  {
+    "pattern": "/docs\\[a-c]/",
+    "path": ".a",
+    "expected": false
+  },
+  {
+    "pattern": "*",
+    "path": "*/*/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "*.md\\{a",
+    "path": "b.MD/a",
+    "expected": false
+  },
+  {
+    "pattern": ".md{a,b}/",
+    "path": "-/c",
+    "expected": false
+  },
+  {
+    "pattern": "[]a]{*",
+    "path": "a.md/b.MD/*/x",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}{,x}[{a,{b,c}}",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]",
+    "path": "{a}/a]b/x",
+    "expected": false
+  },
+  {
+    "pattern": "x",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}]x?",
+    "path": "-/,",
+    "expected": false
+  },
+  {
+    "pattern": "**/\\?{a,{b,c}}.**",
+    "path": "x/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "a",
+    "path": "x.md/x.md/x.md/",
+    "expected": false
+  },
+  {
+    "pattern": "\\.md",
+    "path": "ab/x/b.MD",
+    "expected": false
+  },
+  {
+    "pattern": "[a-c]**/*b]",
+    "path": "docs/docs/[/b",
+    "expected": false
+  },
+  {
+    "pattern": "éabc.md",
+    "path": "docs",
+    "expected": false
+  },
+  {
+    "pattern": "x{,x}{a,b/c}",
+    "path": "b.MD/{a}",
+    "expected": false
+  },
+  {
+    "pattern": "**//",
+    "path": "c/c/*/a",
+    "expected": false
+  },
+  {
+    "pattern": ",",
+    "path": ",/abc",
+    "expected": false
+  },
+  {
+    "pattern": "\\*,**",
+    "path": "abc",
+    "expected": false
+  },
+  {
+    "pattern": "**}docs[a-c]",
+    "path": "x/é",
+    "expected": false
+  },
+  {
+    "pattern": "\\?",
+    "path": "{a}",
+    "expected": false
+  },
+  {
+    "pattern": ",\\?",
+    "path": "a",
+    "expected": false
+  },
+  {
+    "pattern": "x",
+    "path": "é/docs/x.md",
+    "expected": false
+  },
+  {
+    "pattern": "/",
+    "path": "[",
+    "expected": false
+  },
+  {
+    "pattern": "c[[]a]",
+    "path": ",/x",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b}\\*[^b][a-c]\\",
+    "path": "-",
+    "expected": false
+  },
+  {
+    "pattern": "b/]",
+    "path": "*/a",
+    "expected": false
+  },
+  {
+    "pattern": "?{,x}{",
+    "path": "x/",
+    "expected": false
+  },
+  {
+    "pattern": "{a,{b,c}}**/",
+    "path": "docs/abc/c/*",
+    "expected": false
+  },
+  {
+    "pattern": "[/]\\[",
+    "path": "[/{a}/c",
+    "expected": false
+  },
+  {
+    "pattern": "xé",
+    "path": "x.md/,/-/",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}\\??/**/*",
+    "path": "ab/abc/,/é",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}",
+    "path": "a.md/b/abc/.a",
+    "expected": false
+  },
+  {
+    "pattern": "\\[\\[c",
+    "path": ".a/é/,/ab",
+    "expected": false
+  },
+  {
+    "pattern": "**/*[{a,{b,c}}",
+    "path": "docs/[/*/a]b",
+    "expected": false
+  },
+  {
+    "pattern": "\\*a*{a,b/c}",
+    "path": "é/-",
+    "expected": false
+  },
+  {
+    "pattern": "é",
+    "path": "",
+    "expected": false
+  },
+  {
+    "pattern": "[/]}{,x}",
+    "path": "a]b",
+    "expected": false
+  },
+  {
+    "pattern": "b\\?-a",
+    "path": "/a/a.md/ab",
+    "expected": false
+  },
+  {
+    "pattern": "[**/",
+    "path": "b.MD/,/",
+    "expected": false
+  },
+  {
+    "pattern": "./docs{**/",
+    "path": "a]b/ab",
+    "expected": false
+  },
+  {
+    "pattern": "a,",
+    "path": "*/a",
+    "expected": false
+  },
+  {
+    "pattern": "-docs[^b]",
+    "path": ",",
+    "expected": false
+  },
+  {
+    "pattern": "\\**/",
+    "path": "a.md/b.MD/a/ab",
+    "expected": false
+  },
+  {
+    "pattern": "[]]{a,b}",
+    "path": "-/a.md/é/[",
+    "expected": false
+  },
+  {
+    "pattern": "{a,b/c}é\\*",
+    "path": "-//",
+    "expected": false
+  },
+  {
+    "pattern": "a[]a].[]a]b",
+    "path": "b.MD/*/c",
+    "expected": false
+  },
+  {
+    "pattern": "{,x}{a,b}}",
+    "path": ".a",
+    "expected": false
+  },
+  {
+    "pattern": ".",
+    "path": "{a}/ab",
+    "expected": false
+  },
+  {
+    "pattern": ",é{a,b}[^b]",
+    "path": "a]b/é",
+    "expected": false
+  },
+  {
+    "pattern": "-b",
+    "path": "[",
+    "expected": false
+  },
+  {
+    "pattern": "[!a]?",
+    "path": ".a",
+    "expected": true
+  },
+  {
+    "pattern": "{a,{b,c}}",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "**/",
+    "path": "a.md/",
+    "expected": true
+  },
+  {
+    "pattern": ",",
+    "path": ",",
+    "expected": true
+  },
+  {
+    "pattern": "[!a]**",
+    "path": "é",
+    "expected": true
+  },
+  {
+    "pattern": "**/***",
+    "path": "ab",
+    "expected": true
+  },
+  {
+    "pattern": "{a,b/c}",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "docs",
+    "path": "docs",
+    "expected": true
+  },
+  {
+    "pattern": "[a-c]?[^b]",
+    "path": "abc",
+    "expected": true
+  },
+  {
+    "pattern": "***/*",
+    "path": "a]b/[",
+    "expected": true
+  },
+  {
+    "pattern": "?",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "*c[!a]",
+    "path": "docs",
+    "expected": true
+  },
+  {
+    "pattern": "[a-c]",
+    "path": "a",
+    "expected": true
+  },
+  {
+    "pattern": "**/{,x}**",
+    "path": "a/-",
+    "expected": true
+  },
+  {
+    "pattern": "{a,{b,c}}{,x}.md",
+    "path": "a.md",
+    "expected": true
+  },
+  {
+    "pattern": "{a,b/c}[!a]",
+    "path": "ab",
+    "expected": true
+  },
+  {
+    "pattern": "**/\\[",
+    "path": "[",
+    "expected": true
+  },
+  {
+    "pattern": "*",
+    "path": "*",
+    "expected": true
+  }
+]

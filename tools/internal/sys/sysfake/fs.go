@@ -131,6 +131,14 @@ func pathError(op, path string, err error) error {
 	return &fs.PathError{Op: op, Path: path, Err: err}
 }
 
+func (f *Fake) ReadFileHead(path string, n int64) ([]byte, error) {
+	data, err := f.ReadFile(path)
+	if int64(len(data)) > n {
+		data = data[:n]
+	}
+	return data, err
+}
+
 func (f *Fake) ReadFile(path string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

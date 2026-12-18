@@ -9,11 +9,13 @@ import (
 )
 
 // Opt is one long option that takes a required argument, as
-// `o.on("--name ARG")` or `o.on("--name ARG", Integer)` declares it.
+// `o.on("--name ARG")` or `o.on("--name ARG", Integer)` declares it, or
+// none, as `o.on("--name")` does (Flag).
 type Opt struct {
 	Name    string
 	Arg     string // the placeholder --help shows: FILE, N
 	Integer bool   // convert with OptionParser's Integer acceptor
+	Flag    bool   // takes no argument (Switch::NoArgument)
 }
 
 // Spec is an OptionParser: its options, program name and banner.
@@ -30,6 +32,8 @@ type Spec struct {
 type Parsed struct {
 	Strings  map[string]string
 	Integers map[string]*big.Int
+	Flags    map[string]bool
+	Order    []string // the options taken, in order, as their callbacks run
 	Rest     []string // the arguments that are no option, in order
 }
 
@@ -200,6 +204,11 @@ func (p *parser) complete(name string, icase bool) (switchDef, string) {
 }
 
 func (p *parser) take(o Opt, val string) bool {
+	p.parsed.Order = append(p.parsed.Order, o.Name)
+	if o.Flag {
+		p.parsed.Flags[o.Name] = true
+		return true
+	}
 	if !o.Integer {
 		p.parsed.Strings[o.Name] = val
 		return true
@@ -214,6 +223,10 @@ func (p *parser) take(o Opt, val string) bool {
 func (p *parser) help() string {
 	text := p.Banner + "\n"
 	for _, o := range p.Opts {
+		if o.Flag {
+			text += "        --" + o.Name + "\n"
+			continue
+		}
 		text += "        --" + o.Name + " " + o.Arg + "\n"
 	}
 	return text
@@ -257,10 +270,16 @@ func (p *parser) compsys(name string) string {
 // long one's name from its first letter and takes the rest of its word, "="
 // included (-v=3 is "=3"), else the next word; "--" ends the options. It
 // returns *Exit for a built-in that exits, *Error for a ParseError and
-// *Raise for an ArgumentError. --version=NAME, where Ruby would look NAME
+// *Raise for an ArgumentError, with what was parsed before it (the
+// callbacks that already ran). --version=NAME, where Ruby would look NAME
 // up as a constant and print its VERSION, always reports no version.
+//
+// A Flag takes no argument: "--json=x" is a needless argument; "-jx" is -j
+// then -x, and "-j-" is -j alone, as OptionParser re-reads the rest of the
+// word as another short option.
 func Parse(args []string, spec Spec) (*Parsed, error) {
-	p := &parser{Spec: spec, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{}}}
+	args = append([]string{}, args...)
+	p := &parser{Spec: spec, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{}, Flags: map[string]bool{}}}
 	for _, o := range spec.Opts {
 		p.lists[0] = append(p.lists[0], switchDef{o.Name, declared, o})
 	}
@@ -286,7 +305,7 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			return p.parsed, nil
 		}
 		if p.UTF8 && !utf8.ValidString(arg) {
-			return nil, errInvalidUTF8
+			return p.parsed, errInvalidUTF8
 		}
 		switch {
 		case strings.HasPrefix(arg, "--"):
@@ -312,11 +331,18 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			case zsh:
 				return nil, &Exit{Code: 0, Stdout: p.compsys(val)}
 			}
+			if sw.opt.Flag {
+				if eq {
+					return nil, &Error{"needless argument: " + arg}
+				}
+				p.take(sw.opt, "")
+				continue
+			}
 			fromNext := false
 			if !eq {
 				v, ok, err := next(&i)
 				if err != nil {
-					return nil, err
+					return p.parsed, err
 				}
 				if !ok {
 					return nil, &Error{"missing argument: " + arg}
@@ -351,13 +377,23 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			case version: // reached only when no declared option starts with "v"
 				return nil, &Exit{Code: 1, Stderr: p.Prog + ": version unknown\n"}
 			}
+			if sw.opt.Flag {
+				if strings.HasPrefix(rest, "=") {
+					return nil, &Error{"needless argument: " + arg}
+				}
+				p.take(sw.opt, "")
+				if again := "-" + strings.TrimLeft(rest, "-"); rest != "" && again != "-" {
+					args = append(args[:i], append([]string{again}, args[i:]...)...)
+				}
+				continue
+			}
 			// The value is the rest of the word, else the next word; only
 			// the latter is named in an error.
 			val, fromNext := rest, false
 			if rest == "" {
 				v, ok, err := next(&i)
 				if err != nil {
-					return nil, err
+					return p.parsed, err
 				}
 				if !ok {
 					return nil, &Error{"missing argument: " + arg}

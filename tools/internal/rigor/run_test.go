@@ -1,0 +1,78 @@
+package rigor
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/sys"
+)
+
+func runInProcess(t *testing.T, stdin string, args ...string) (string, string, int) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := Run(sys.Real{}, args, strings.NewReader(stdin), &out, &errb)
+	return out.String(), errb.String(), code
+}
+
+func TestRunInProcess(t *testing.T) {
+	r := newRepo(t)
+	r.configure(config, agentsMD)
+	r.write("docs/guide.md", "changed\n")
+	for _, tc := range []struct {
+		stdin string
+		args  []string
+		out   string
+		code  int
+	}{
+		{"", []string{"--root", r.dir}, "light\n", 0},
+		{"", []string{"--root", r.dir, "--summary"}, "Rigor: light — path docs/** (docs/guide.md)\n", 0},
+		{"", []string{"--root", r.dir, "-j", "--summary"}, "Rigor: light — path docs/** (docs/guide.md)\n", 0},
+		{"app/models/posting.rb\n\n", []string{"--root", r.dir, "--files", "-"}, "critical\n", 0},
+		{"", []string{"--root", r.dir, "--labels", " risk:high, ,"}, "critical\n", 0},
+		{"", []string{"--root", r.dir, "--since", "HEAD", "--summary"}, "Rigor: light — none no commits of this PR since HEAD ()\n", 0},
+		{"", []string{"--root", r.dir, "--config", ".github/review-rigor.yml"}, "light\n", 0},
+		{"", []string{"--files", "x"}, "", 2},
+		{"", []string{"--files", "-", "--since", "x"}, "", 2},
+		{"", []string{"stray"}, "", 2},
+		{"", []string{"--nope"}, "", 2},
+		{"", []string{"--version"}, "", 1},
+	} {
+		out, stderr, code := runInProcess(t, tc.stdin, tc.args...)
+		if out != tc.out || code != tc.code {
+			t.Errorf("%q: exit %d stdout %q stderr %q", tc.args, code, out, stderr)
+		}
+	}
+	if out, _, _ := runInProcess(t, "", "--root", r.dir, "--json"); !strings.HasPrefix(out, "{\n  \"tier\": \"light\",\n  \"default\": \"standard\",") {
+		t.Errorf("--json %q", out)
+	}
+}
+
+func TestRunWithAnUnreadableArgument(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	t.Setenv("LANG", "en_US.UTF-8")
+	out, stderr, code := runInProcess(t, "", "--summary", "--base", "a\xff")
+	if code != 0 || out != "Rigor: critical — fallback: cannot read the arguments\n" ||
+		!strings.Contains(stderr, "flow-tools rigor: cannot read the arguments: invalid byte sequence in UTF-8 → critical") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out, stderr)
+	}
+}
+
+func TestRunPrintsAResultItCannotRenderAsAFallback(t *testing.T) {
+	r := newRepo(t)
+	r.configure(config, agentsMD)
+	out, _, code := runInProcess(t, "docs/bad\xff.md\n", "--root", r.dir, "--files", "-", "--json")
+	if code != 0 || !strings.Contains(out, `"match": "cannot print the result: source sequence is illegal/malformed utf-8"`) {
+		t.Fatalf("exit %d stdout %q", code, out)
+	}
+}
+
+func TestRunRecoversAPanic(t *testing.T) {
+	r := newRepo(t)
+	panicHook = func() { panic("boom") }
+	defer func() { panicHook = nil }()
+	out, stderr, code := runInProcess(t, "", "--root", r.dir, "--summary")
+	if code != 0 || out != "Rigor: critical — fallback: boom\n" || !strings.Contains(stderr, "boom → critical") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out, stderr)
+	}
+}

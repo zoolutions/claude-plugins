@@ -10,7 +10,8 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse and `pretty_generate`, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
+| `internal/rubyre` | Ruby (Onigmo) regexps translated to regexp2 with Ruby's meaning, or rejected with the construct named; the Unicode tables it needs are generated from Ruby 3.4 (`parity/gen_rubyre_classes.rb`) |
 | `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/<tool>` | one package per ported tool |
 | `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
@@ -53,9 +54,11 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 
 ```bash
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
+(cd tools && go test -tags parity ./parity/rigor -v -count=1 -timeout 40m)
 ```
 
-It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script in three places:
+The budget job prints `cases: N mismatches: 0`. Ported: `budget`, `rigor`. Budget differs from the
+script in three places:
 - stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
   error rather than Ruby's class.
 - `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that
@@ -71,3 +74,19 @@ It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script
 stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a
 process), then once on the live process table, and prints `parity: identical`. `RUBY=/usr/bin/ruby`
 checks it against the Ruby the machine's schedules run today.
+
+`parity/rigor` runs `rigor.rb` and `flow-tools rigor` in the same git repositories (`TestParity`), and
+fuzzes the two pieces Ruby lends it against a Ruby oracle (`oracle.rb`): random signal patterns on
+random lines (`TestRegexpFuzz`) and random globs on random paths (`TestGlobFuzz`).
+`RIGOR_FUZZ_SEED`, `RIGOR_FUZZ_SCALE` and `RIGOR_FUZZ_ATOMS` widen a local run. Fixed corpora from Ruby
+run in `go test ./...`: `internal/rubyre/testdata/signal_patterns.json`,
+`internal/rubyish/testdata/glob_cases.json` and `internal/rigor/testdata/yaml_cases.json`, each
+written by its `parity/gen_*.rb` with Ruby 3.4's default gems. Rigor differs from the script here:
+- A signal pattern regexp2 cannot match as Onigmo does is rejected (`not supported: <construct>`;
+  `plugins/flow/README.md` lists them), so a rigor file Ruby reads may be critical here, never the
+  reverse. Matching stops after 2 s per line. A pattern Ruby crashes on (Onigmo aborts on some
+  `\k<name>` after an empty branch) is rejected too.
+- Error text: a YAML syntax error is yaml.v3's, not libyaml's; a `!!binary`, `!!omap` or `!ruby/...`
+  tag Psych would load is an error; stderr lines start `flow-tools rigor:`.
+- `sort_by(&:path)` is stable here; Ruby's is not, so with `--since` the reasons of one path changed
+  in two commits may come in another order.

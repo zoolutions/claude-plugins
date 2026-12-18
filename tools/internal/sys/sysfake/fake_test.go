@@ -91,6 +91,15 @@ func TestFiles(t *testing.T) {
 	if _, err := fake.ReadFile("/repo/missing"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a missing file is fs.ErrNotExist: %v", err)
 	}
+	if got, err := fake.ReadFileHead("/repo/a.txt", 3); err != nil || string(got) != "alp" {
+		t.Errorf("ReadFileHead(3) = %q, %v", got, err)
+	}
+	if got, err := fake.ReadFileHead("/repo/rel", 99); err != nil || string(got) != "beta" {
+		t.Errorf("ReadFileHead(99) = %q, %v", got, err)
+	}
+	if _, err := fake.ReadFileHead("/repo/missing", 1); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("ReadFileHead of a missing file: %v", err)
+	}
 	if _, err := fake.Stat("/loop/a"); err == nil {
 		t.Error("a link loop resolved")
 	}

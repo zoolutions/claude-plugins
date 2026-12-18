@@ -1,0 +1,125 @@
+# frozen_string_literal: true
+
+# Writes tools/internal/rigor/testdata/yaml_cases.json: rigor files and what
+# FlowRigor.parse_config makes of each (the rules, or the error and whether
+# Psych's parser raised it). Run with Ruby 3.4 and its default gems (psych
+# 5.2), as CI has them; the output is committed.
+#
+#   GEM_HOME=/nonexistent GEM_PATH=$(ruby -e 'print Gem.default_dir') \
+#     ruby tools/parity/gen_yaml_cases.rb
+require "json"
+require_relative "../../plugins/flow/skills/lfg/rigor"
+
+OUT = File.expand_path("../internal/rigor/testdata/yaml_cases.json", __dir__)
+
+SCALARS = [
+  "1", "1.0", "1.", ".5", "+.5", "-1", "+1", "-0", "0", "00", "010", "08", "0x1", "0x1f", "0b1", "0b1_0", "0o1",
+  "1_0", "1__0", "1_", "1,000", "1,000.5", "1_0.5", "1e5", "1.5e5", "1.5e+5", "1.0e+5", "1E+5", "1.e+5", ".e+5",
+  "1:30", "-1:30", "1:30.5", "1:30:15", "1:60", "99999999999999999999", "1.7976931348623157e+309",
+  "12345678901234567890.5", "0.1", "1.10", "100.0", "1e16", ".", "+.", "-.", ".inf", "-.Inf", "+.INF", ".NaN",
+  "yes", "Yes", "YES", "no", "No", "on", "ON", "off", "Off", "true", "True", "TRUE", "false", "y", "n", "Y", "N",
+  "~", "null", "Null", "NULL", "nul", "", "''", "\"\"", "\"1\"", "'1'", "\"yes\"", ":sym", ":\"sym\"", ":",
+  "2024-01-01", "2024-1-1", "2024-13-01", "2024-02-30", "2024-01-01 10:00:00", "2024-01-01T10:00:00Z",
+  "light", "standard", "critical", "Light", "light ", "\"light \"", "!!str 1", "!!str light", "!!float 1",
+  "!!float abc", "!!int \"2\"", "!foo bar", "!foo \"1\"", "!!binary aGk=", "!ruby/sym foo", "!ruby/regexp /a/",
+  "!ruby/object:Foo {}", "!ruby/struct:S {}", "!!set {a: 1}", "!!omap [a: 1]", "!ruby/class String",
+  "[light]", "{a: 1}", "[]", "{}", "*a", "&a 1", "\"a\\nb\"", "'a''b'", "|\n  light\n", ">\n  light\n",
+  "@x", "`x`", "%x", "a: b", "- a", "? a", "#c", "light #c", "light#c", "\"\\u00e9\"", "é", "\"\\x00\"",
+  "<<", "=", "!", "! a", "!<tag:yaml.org,2002:str> 1"
+].freeze
+
+LISTS = [
+  "[\"docs/**\"]", "[\"a\", \"b\"]", "[]", "~", "\"docs/**\"", "[1]", "[\"\"]", "[docs/**]", "{}", "[\"a\", ~]",
+  "[\"a\\u0000b\"]", "\n    - docs/\n    - \"**/*.md\"", "\n    - a\n    -\n", "[!!str 1]", "[\"x\", [\"y\"]]"
+].freeze
+
+SIGNALS = [
+  "[\"with_lock\"]", "with_lock", "[with_lock, \"_cents\\\\b\"]", "[{pattern: x}]", "[{pattern: x, paths: [\"app/**\"]}]",
+  "[{pattern: x, paths: a}]", "[{paths: 1}]", "[{pattern: \"\"}]", "[{pattern: 1}]", "[{pattern: x, other: 1}]",
+  "{pattern: x}", "{}", "[[x]]", "[\"a(\"]", "[\"a++\"]", "[\"(?<n>a)\\\\k<n>\"]", "[\"[[:alpha:]]\"]", "1", "~",
+  "[\"\\\\p{Lu}\"]", "[\"(?i)password\"]", "[x, ~]", "\n    - with_lock\n    - pattern: x\n      paths: [a]\n"
+].freeze
+
+def hand_cases
+  base = "version: 1\ndefault: light\n"
+  cases = [
+    "", "#only a comment\n", "---\n", "--- \n...\n", "version: 1\n", "default: light\n", base,
+    "\uFEFF#{base}", base.gsub("\n", "\r\n"), "#{base}--- [b\n", "--- a\n--- [b\n", "[1, 2]\n", "light\n", "1\n",
+    "#{base}light: []\n", "#{base}light: 1\n", "#{base}light: ~\n", "#{base}light: false\n", "#{base}light: true\n",
+    "#{base}light:\n  other: 1\n", "#{base}light:\n  paths: [a]\n  x: 1\n  y: 2\n", "#{base}extra: 1\n",
+    "#{base}~: 1\n2: x\n[a, b]: c\n{d: e}: f\n1.5: g\ntrue: h\n", "version: 2\nversion: 1\ndefault: light\n",
+    "version: 1\ndefault: light\ndefault: critical\n", "base: &b {default: light}\n<<: *b\nversion: 1\n",
+    "<<: {version: 1, default: light}\n", "<<: [{version: 1}, {default: light}]\n", "<<: [{version: 2}, {version: 1}]\ndefault: light\n",
+    "<<: [1, 2]\nversion: 1\ndefault: light\n", "<<: 1\nversion: 1\ndefault: light\n", "!!str <<: {a: 1}\nversion: 1\ndefault: light\n",
+    "\"<<\": {version: 1, default: light}\n", "version: 1\ndefault: light\n<<: {critical: {paths: [a]}}\n",
+    "version: 1\ndefault: light\ncritical:\n  <<: {paths: [a]}\n", "a: *b\n", "a: &x 1\n", "a: &x 1\nb: *x\n",
+    "version: 1\ndefault: [standard\n", "version: 1\ndefault: \"light\n", "version: 1\n default: light\n",
+    "version: 1\ndefault:\tlight\n", "\tversion: 1\n", "version: 1\ndefault: light\nlight:\n\tpaths: []\n",
+    "version: 1\ndefault: light\n...\nmore\n", "%YAML 1.1\n---\nversion: 1\ndefault: light\n",
+    "%TAG !e! tag:example.com,2000:\n---\nversion: 1\ndefault: !e!foo light\n", "version: 1\ndefault: !<!> light\n",
+    "? version\n: 1\n? default\n: light\n", "{version: 1, default: light}\n", "{version: 1, default: light, light: {paths: [\"**\"]}}\n",
+    "version: 1\ndefault: light\ncritical:\n  paths: [\"a\\u0000b\"]\n", "version: 1\ndefault: light\nlight: {paths: [x], paths: [y]}\n",
+    "version: 1\ndefault: >-\n  light\n", "version: 1\ndefault: |-\n  light\n", "version: 1\ndefault: |\n  light\n",
+    "version: 1\ndefault: light\n\n\n", "version: 1\ndefault:\n  light\n", "version: 1\ndefault: li\n  ght\n",
+    "version: 1\ndefault: n\n\n  no\n", "version: 1\ndefault: x\n\n  no\n", "version:\n  1\ndefault: light\n",
+    "version: 1 # one\ndefault: light # tier\n", "version: '1'\ndefault: light\n", "version: \"1\"\ndefault: light\n",
+    "version: 1\ndefault: 'light'\n", "version: 1\ndefault: \"light\"\n", "version: 1\ndefault: light\nlight: {}\n",
+    "version: 1\ndefault: light\ncritical:\n  labels: [risk:high, \"a,b\"]\n", "version: 1\ndefault: light\ncritical:\n  labels: risk\n",
+    "version: 1\ndefault: light\nstandard:\n  signals:\n", "version: 1\ndefault: light\nstandard:\n  signals: []\n",
+    "version: 1\ndefault: light\nstandard:\n  signals: [\"(?i)with_lock\", \"\\\\bfoo\\\\b\"]\n",
+    "version: 1\ndefault: light\nstandard:\n  signals: [\"a{,2}\", \"\\\\h+\", \"[a-z&&[^aeiou]]\"]\n",
+    "version: 0x1\ndefault: light\n", "version: 1_0\ndefault: light\n", "version: +1\ndefault: light\n",
+    "version: 01\ndefault: light\n", "version: 1.0e+0\ndefault: light\n", "version: 0:01\ndefault: light\n",
+    "version: 1\ndefault: light\nlight: &l {paths: [a]}\n", "version: 1\ndefault: light\nlight: !!map {paths: [a]}\n",
+    "version: 1\ndefault: light\nlight: !foo {paths: [a]}\n", "version: 1\ndefault: light\nlight:\n  paths: !!seq [a]\n",
+    "version: 1\ndefault: light\nlight:\n  paths: !foo [a]\n", "version: 1\ndefault: light\nlight:\n  paths: !ruby/array:Foo [a]\n",
+    "version: 1\ndefault: light\nlight: !ruby/hash:Foo {paths: [a]}\n", "version: 1\ndefault: light\nlight: !ruby/object {}\n",
+    "version: 1\ndefault: light\nlight:\n  paths: [!!str 1, !!str 2]\n", "version: 1\ndefault: light\nlight:\n  paths: [1.5]\n",
+    "version: 1\ndefault: light\nlight:\n  paths: [\"\\xC3\"]\n", "version: 1\ndefault: light\nlight:\n  paths: ['it''s']\n"
+  ]
+  SCALARS.each do |s|
+    cases << "version: #{s}\ndefault: light\n"
+    cases << "version: 1\ndefault: #{s}\n"
+    cases << "version: 1\ndefault: light\n#{s}: 1\n"
+  end
+  LISTS.each do |l|
+    cases << "version: 1\ndefault: light\nlight:\n  paths: #{l}\n"
+    cases << "version: 1\ndefault: light\ncritical:\n  labels: #{l}\n"
+  end
+  SIGNALS.each { |s| cases << "version: 1\ndefault: light\nstandard:\n  signals: #{s}\n" }
+  cases
+end
+
+def random_cases(count)
+  rng = Random.new(69)
+  keys = %w[version default light standard critical paths labels signals pattern extra << ~ 1]
+  Array.new(count) do
+    lines = []
+    rng.rand(1..4).times do
+      key = keys.sample(random: rng)
+      value =
+        case rng.rand(4)
+        when 0 then SCALARS.sample(random: rng)
+        when 1 then LISTS.sample(random: rng)
+        when 2 then SIGNALS.sample(random: rng)
+        else "\n  #{keys.sample(random: rng)}: #{(SCALARS + LISTS).sample(random: rng)}"
+        end
+      lines << "#{key}: #{value}"
+    end
+    head = rng.rand(3).zero? ? "" : "version: 1\ndefault: #{%w[light standard critical].sample(random: rng)}\n"
+    head + lines.join("\n") + "\n"
+  end
+end
+
+results = (hand_cases + random_cases(600)).uniq.map do |text|
+  rules = FlowRigor.parse_config(text, "cfg.yml")
+  { "yaml" => text, "rules" => FlowRigor::TIERS.to_h { |tier|
+    r = rules[tier]
+    [tier, { "paths" => r[:paths], "labels" => r[:labels], "signals" => r[:signals].map { |s| [s.source, s.scope] } }]
+  }.merge("default" => rules[:default]) }
+rescue StandardError => e
+  syntax = e.cause.is_a?(Psych::SyntaxError) || e.is_a?(Psych::SyntaxError)
+  { "yaml" => text, "error" => e.message.scrub, "syntax" => syntax }
+end
+File.write(OUT, "#{JSON.pretty_generate(results)}\n")
+puts "#{results.size} rigor files (#{results.count { |r| r['error'] }} errors) → #{OUT}"

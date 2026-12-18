@@ -7,6 +7,7 @@ import (
 
 	"github.com/zoolutions/claude-plugins/tools/internal/budget"
 	"github.com/zoolutions/claude-plugins/tools/internal/cli"
+	"github.com/zoolutions/claude-plugins/tools/internal/rigor"
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
 
@@ -16,6 +17,7 @@ var version = "dev"
 func program() cli.Program {
 	return cli.Program{Name: "flow-tools", Version: version, Tools: cli.Registry{
 		"budget": budget.Run,
+		"rigor":  rigor.Run,
 	}}
 }
 

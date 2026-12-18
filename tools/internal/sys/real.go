@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -82,6 +83,15 @@ func (Real) Run(opts RunOpts) RunResult {
 }
 
 func (Real) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
+
+func (Real) ReadFileHead(path string, n int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, n))
+}
 
 func (Real) WriteFile(path string, data []byte, perm fs.FileMode) error {
 	return os.WriteFile(path, data, perm)
