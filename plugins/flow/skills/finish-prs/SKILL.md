@@ -72,6 +72,10 @@ the parent landed while the branch was kept (the host retargets only when it is 
 --body-file <its body>`) so the host links its `Closes #N`, which it ignores off the default branch.
 Any other base (a release branch, a parent closed unmerged) is synced with as it is, and 2e parks the PR.
 
+**Someone else's draft, first.** Before 2a, `gh pr view <PR> --json isDraft,author`: a draft whose
+author is not you is left as its author set it — no merge, push or review round. Default mode
+reports it, `automerge` parks it (2f) with `draft by <author>`. Next PR.
+
 ### 2a. Sync with the base — merge, never rebase
 
 ```bash
@@ -81,6 +85,7 @@ git fetch origin <base> --quiet && git merge origin/<base>
 Merging `main` into a stacked PR would put main's commits in its diff against the parent. A rebase needs a force-push, which orphans the review bot's inline comments and rewrites a shared
 branch. The PR is squashed on merge anyway. "Already up to date" → 2c.
 
+A conflict to resolve on a ready PR: `gh pr ready <PR> --undo` before the merge commit (2c′).
 Conflicts: resolve by Workflow → Conflicts first, then semantically (read both sides, keep both
 intents). Lockfiles are never hand-merged: take the base's and re-run the resolver. Generated files
 are regenerated, never merged. If the right combination is not decidable from the code,
@@ -93,8 +98,9 @@ the conflict touched, then `git commit --no-edit`.
 
 ### 2c. One review round
 
-Invoke `/flow:github-review-pr <PR>` (Skill tool). It runs conflicts → CI failures → review threads;
-do not re-implement it.
+A ready PR with anything for the round to fix (a failed check, an open thread, a validator blocker):
+`gh pr ready <PR> --undo` first, before any push (2c′). Then invoke `/flow:github-review-pr <PR>`
+(Skill tool). It runs conflicts → CI failures → review threads; do not re-implement it.
 
 **Rounds.** A round is one review pass, the CI run its push causes, and the review bot's re-review of
 the new head. **No round limit.** Every round fixes or answers everything open, whatever its severity
@@ -123,14 +129,13 @@ you are done: a draft cannot be merged, so its readiness tells the user the work
   head starts here, as do workflows keyed to `ready_for_review`. Wait (Phase 3) until those checks
   have finished and the bot has reviewed `headRefOid` in any state (gate 4's query; coderabbit: its
   check on the head; none: skip). No review of the head after one wait: with the cubic MCP loaded,
-  2d′'s one trigger for this head; still none → default mode reports merge-ready with
-  `review bot has not reviewed <short sha>`, `automerge` parks (2f).
+  2d′'s one trigger for this head; still none → not merge-ready: default mode reports ⚠️ needs-user
+  with `review bot has not reviewed <short sha>`, `automerge` parks (2f) with the same reason.
 - **Ready → draft.** A round that will push a code change to a ready PR (a CI fix, a review
   finding, a validator blocker, a conflict resolution) first runs `gh pr ready <PR> --undo`, then
-  marks it ready again when the gates hold anew. A body edit, a thread reply or a merge of the base
+  marks it ready again when the gates hold anew: 2a and 2c run it before their first push. A body edit, a thread reply or a merge of the base
   that resolves no conflict leaves it ready.
-- **Someone else's draft** is left as its author set it, never marked ready for them: default mode
-  reports it, `automerge` parks it (2f) with `draft by <author>`.
+- **Someone else's draft** is never marked ready for them; Phase 2 leaves it before 2a.
 
 ### 2d. Merge-ready
 

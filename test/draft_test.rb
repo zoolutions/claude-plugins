@@ -22,7 +22,7 @@ class DraftTest < Minitest::Test
     openers.each do |path|
       text = File.read(path, encoding: "UTF-8")
 
-      refute_match(/gh pr create(?! --draft)/, text, "#{path} has a gh pr create without --draft")
+      refute_match(/gh pr create(?! --draft(?:[\s`]|$))/, text, "#{path} has a gh pr create without --draft")
       refute_match(/\*\*ready for review\*\*/, text, "#{path} still opens the PR ready for review")
     end
   end
@@ -49,7 +49,7 @@ class DraftTest < Minitest::Test
     assert_match(/\*\*After ready, wait for the bot\.\*\*/, finish)
     assert_match(/the bot has reviewed `headRefOid` in any state/, finish)
     assert_match(/The review bot has reviewed the head\s+\(2c′'s after-ready wait\)/, finish)
-    assert_match(/2d′'s one trigger for this head; still none → default mode reports merge-ready with\s+`review bot has not reviewed <short sha>`, `automerge` parks \(2f\)/, finish)
+    assert_match(/still none → not merge-ready: default mode reports ⚠️ needs-user\s+with `review bot has not reviewed <short sha>`, `automerge` parks \(2f\)/, finish)
   end
 
   def test_standard_after_its_one_run_parks_instead_of_merging
@@ -58,11 +58,17 @@ class DraftTest < Minitest::Test
 
   def test_a_code_change_after_ready_goes_back_to_draft
     assert_match(/first runs `gh pr ready <PR> --undo`, then\s+marks it ready again/, finish)
+    # Before the push, not after: 2a's conflict merge and 2c's round each undo first.
+    assert_match(/A conflict to resolve on a ready PR: `gh pr ready <PR> --undo` before the merge commit/, finish)
+    assert_match(/`gh pr ready <PR> --undo` first, before any push \(2c′\)\. Then invoke `\/flow:github-review-pr <PR>`/, finish)
+    assert_operator finish.index("--undo` first, before any push"), :<, finish.index("### 2c′.")
   end
 
   def test_someone_elses_draft_is_never_marked_ready
-    assert_match(/\*\*Someone else's draft\*\* is left as its author set it, never marked ready for them/, finish)
+    assert_match(/\*\*Someone else's draft, first\.\*\* Before 2a, `gh pr view <PR> --json isDraft,author`/, finish)
     assert_match(/`automerge` parks it \(2f\) with `draft by <author>`/, finish)
+    # Checked before anything that would change the branch.
+    assert_operator finish.index("**Someone else's draft, first.**"), :<, finish.index("### 2a.")
   end
 
   def test_a_draft_is_never_merge_ready_or_merged

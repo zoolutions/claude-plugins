@@ -96,7 +96,7 @@ on: what would break, or which edge case the reviewer missed.
 
 Re-run Phase 1's query: zero unresolved. Report fixed / pushed back / resolved counts.
 
-A new round after your push (bots re-review every head of a ready PR; a draft's head waits for
-`/flow:finish-prs` 2c′) is more work: run this again. A comment that
+A new round after your push (a review bot usually re-reviews a ready PR's new head, not a draft's:
+`/flow:finish-prs` 2c′ waits for it) is more work: run this again. A comment that
 re-raises something already fixed or answered, while that fix or answer still holds at the head, gets one
 reply pointing at that commit or answer, and is resolved — never re-litigated.
