@@ -2,13 +2,14 @@ package main
 
 import (
 	"bytes"
+	"reflect"
 	"strings"
 	"testing"
 )
 
-func TestRegistersNoToolYet(t *testing.T) {
-	if names := program().Names(); len(names) != 0 {
-		t.Errorf("flow-tools registers %v; a tool is registered by the PR that ports it", names)
+func TestRegistersThePortedTools(t *testing.T) {
+	if names := program().Names(); !reflect.DeepEqual(names, []string{"budget"}) {
+		t.Errorf("flow-tools registers %v", names)
 	}
 }
 
@@ -18,12 +19,20 @@ func TestVersionAndTools(t *testing.T) {
 		t.Errorf("--version = %d %q %q", code, stdout.String(), stderr.String())
 	}
 	stdout.Reset()
-	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "\n" {
+	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "budget\n" {
 		t.Errorf("--tools = %d %q", code, stdout.String())
 	}
 	stderr.Reset()
-	if code := run([]string{"budget"}, strings.NewReader(""), &stdout, &stderr); code != 2 ||
+	if code := run([]string{"load"}, strings.NewReader(""), &stdout, &stderr); code != 2 ||
 		!strings.Contains(stderr.String(), "is not a tool of this binary") {
 		t.Errorf("an unregistered tool = %d %q", code, stderr.String())
+	}
+}
+
+func TestBudgetRunsThroughDispatch(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"budget", "--help"}, strings.NewReader(""), &stdout, &stderr); code != 0 ||
+		!strings.HasPrefix(stdout.String(), "usage: budget.rb [--notes FILE]") {
+		t.Errorf("budget --help = %d %q %q", code, stdout.String(), stderr.String())
 	}
 }

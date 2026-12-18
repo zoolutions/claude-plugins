@@ -1,7 +1,13 @@
 // Package rubyish holds the Ruby-compatible behaviour a ported tool needs for
-// parity with the script it replaces: OptionParser-like flags, String#strip
-// and #scrub, Float#round, the JSON gem's quirks, File.fnmatch?.
+// parity with the script it replaces. Each port adds only the helper its tool
+// calls, with tests that pin Ruby's answers, so no helper exists that no tool
+// uses.
 //
-// It starts empty. Each port adds only the helper its tool calls, with tests
-// that pin Ruby's behaviour, so no helper exists that no tool uses.
+// budget brought: OptionParser (Parse, Integer, with its completion and
+// built-ins), the json gem 3.3's strict JSON.parse (ParseJSON), String#scrub,
+// #strip, #split and #downcase (Scrub, Strip, Split, SplitString, Downcase),
+// format("%.1f") as Ruby rounds it (FormatFixed), Ruby's regexp classes where
+// Go's differ (Ws for \s, Space for [[:space:]], IsWord and AsciiWords for a
+// Unicode-aware \b), the locale that decides ARGV's encoding (UTF8Locale),
+// and Time.local with TZ as the C library reads it (LocalZone, Zone.Unix).
 package rubyish
