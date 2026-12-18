@@ -266,8 +266,8 @@ func bash(call *rubyish.Hash, re patternMatcher) bool {
 type patternMatcher func(string) bool
 
 var (
-	waitCommandRe   patternMatcher = func(s string) bool { return matchRuby(waitCommand, s) }
-	commitCommandRe patternMatcher = func(s string) bool { return matchRuby(commitCommand, s) }
+	waitCommandRe   patternMatcher = waitCommand
+	commitCommandRe patternMatcher = commitCommand
 )
 
 // firstChars is text[0, n]: the first n characters.

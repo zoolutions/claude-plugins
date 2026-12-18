@@ -1,41 +1,70 @@
 package effort
 
 import (
+	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
-
-	"github.com/dlclark/regexp2"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 )
 
-// The two command patterns, as effort.rb writes them.
-const (
-	waitCommandRuby   = `\bgh\s+(pr\s+checks\b.*--watch|run\s+watch)\b|\b(for|until|while)\b[^\n]*?(?:;|\n)\s*do\b(?:(?!\bdone\b).)*?\bsleep\s+(?:\d{2,}s?|\d+[mh])\b`
-	commitCommandRuby = `\bgit\s+(-C\s+\S+\s+)?commit\b`
-)
-
-// matchTimeout bounds one match; a command that takes longer is no wait
-// and no commit.
-const matchTimeout = 2 * time.Second
+// effort.rb's two command patterns, for reference:
+//
+//	WAIT_COMMAND   = /\bgh\s+(pr\s+checks\b.*--watch|run\s+watch)\b|\b(for|until|while)\b[^\n]*?(?:;|\n)\s*do\b(?:(?!\bdone\b).)*?\bsleep\s+(?:\d{2,}s?|\d+[mh])\b/m
+//	COMMIT_COMMAND = /\bgit\s+(-C\s+\S+\s+)?commit\b/
+//
+// Go's regexp has no lookahead, so the loop half of WAIT_COMMAND is matched
+// by hand (waitLoop). Ruby's \s and \d are ASCII; its \b is Unicode-aware,
+// so every pattern runs on asciiCommand(text), where Go's ASCII \b agrees.
+const ws = `[ \t\n\v\f\r]`
 
 var (
-	// WAIT_COMMAND is /m: its dot matches a newline (Singleline).
-	waitCommand   = compileRuby(waitCommandRuby, regexp2.Singleline)
-	commitCommand = compileRuby(commitCommandRuby, 0)
+	ghWatchRe = regexp.MustCompile(`(?s)\bgh` + ws + `+(?:pr` + ws + `+checks\b.*--watch|run` + ws + `+watch)\b`)
+	loopRe    = regexp.MustCompile(`\b(?:for|until|while)\b`)
+	doRe      = regexp.MustCompile(`\A` + ws + `*do\b`)
+	doneRe    = regexp.MustCompile(`\bdone\b`)
+	sleepRe   = regexp.MustCompile(`\bsleep` + ws + `+(?:[0-9]{2,}s?|[0-9]+[mh])\b`)
+	commitRe  = regexp.MustCompile(`\bgit` + ws + `+(?:-C` + ws + `+[^ \t\n\v\f\r]+` + ws + `+)?commit\b`)
 )
 
-// compileRuby compiles a Ruby pattern for regexp2. Ruby's \s, \S and \d are
-// ASCII ([ \t\r\n\f\v], its complement, [0-9]) where .NET's are Unicode, so
-// they are spelled out. Its \b is Unicode-aware with Onigmo's word set,
-// which is not .NET's: matchRuby runs the pattern on asciiCommand(text),
-// where every character is ASCII, so the two \b agree.
-func compileRuby(pattern string, opts regexp2.RegexOptions) *regexp2.Regexp {
-	pattern = strings.NewReplacer(`\s`, `[ \t\r\n\f\v]`, `\S`, `[^ \t\r\n\f\v]`, `\d`, `[0-9]`).Replace(pattern)
-	re := regexp2.MustCompile(pattern, opts)
-	re.MatchTimeout = matchTimeout
-	return re
+// waitCommand is `command =~ WAIT_COMMAND`.
+func waitCommand(command string) bool {
+	text := asciiCommand(command)
+	return ghWatchRe.MatchString(text) || waitLoop(text)
+}
+
+// commitCommand is `command =~ COMMIT_COMMAND`.
+func commitCommand(command string) bool { return commitRe.MatchString(asciiCommand(command)) }
+
+// waitLoop is WAIT_COMMAND's second half: a for, until or while; on its
+// line a ";" (or the line's end); "do"; then a sleep of 10 s or more, or
+// of minutes or hours, with no "done" between the do and the sleep.
+func waitLoop(text string) bool {
+	for _, k := range loopRe.FindAllStringIndex(text, -1) {
+		for j := k[1]; j < len(text); j++ {
+			if c := text[j]; c == ';' || c == '\n' {
+				if m := doRe.FindStringIndex(text[j+1:]); m != nil && sleepsBeforeDone(text, j+1+m[1]) {
+					return true
+				}
+				if c == '\n' {
+					break
+				}
+			}
+		}
+	}
+	return false
+}
+
+// sleepsBeforeDone is (?:(?!\bdone\b).)*?\bsleep… from at: a sleep match
+// starting before the first done.
+func sleepsBeforeDone(text string, at int) bool {
+	rest := text[at:]
+	s := sleepRe.FindStringIndex(rest)
+	if s == nil {
+		return false
+	}
+	d := doneRe.FindStringIndex(rest)
+	return d == nil || s[0] < d[0]
 }
 
 // asciiCommand maps every non-ASCII character to an ASCII one of the same
@@ -66,13 +95,6 @@ func asciiCommand(s string) string {
 		}
 	}
 	return sb.String()
-}
-
-// matchRuby is `text =~ pattern ? true : false`; a match past its timeout
-// is false.
-func matchRuby(re *regexp2.Regexp, text string) bool {
-	ok, err := re.MatchString(asciiCommand(text))
-	return err == nil && ok
 }
 
 // mentions is mentions?: the branch name as a word in a raw JSON line or a
