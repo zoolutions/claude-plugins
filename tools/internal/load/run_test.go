@@ -121,3 +121,14 @@ func TestRunPwd(t *testing.T) {
 type brokenCwd struct{ *sysfake.Fake }
 
 func (b *brokenCwd) Getwd() (string, error) { return "", errENOENT }
+
+// read_disk's path defaults to Dir.pwd; here main passes disk_path's.
+func TestReadDiskDefaultsToTheCurrentDirectory(t *testing.T) {
+	f := macos()
+	f.Cwd = "/elsewhere"
+	f.Dirs["/elsewhere"] = true
+	runLoad(f)
+	if got := ran(f); got[len(got)-1] != "df -Pk -- /elsewhere" {
+		t.Errorf("ran %q", got)
+	}
+}

@@ -10,7 +10,7 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
 | `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/<tool>` | one package per ported tool |
 | `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
@@ -53,9 +53,10 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 
 ```bash
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
+(cd tools && go test -tags parity ./parity/load -v -count=1)
 ```
 
-It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script in three places:
+Each prints its case count and `mismatches: 0`. Ported: `budget`, `load`. `budget` differs from the script in three places:
 - stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
   error rather than Ruby's class.
 - `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that
@@ -66,6 +67,17 @@ It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script
   library borrows its `posixrules` file; half a rule (`EST5EDT,M3.2.0`); DST all year, before 1970; an
   offset of more than 24 hours; a string glibc rejects (`ABC1:`), which glibc still reads near
   the epoch.
+
+`load` is compared at two levels. `parity/load/load_driver.rb` and its Go twin run one corpus of
+calls to the script's functions (parsers, `check`, `options`, the readers over in-memory files and
+scripted commands) and print one line each; on macOS the command line runs too, against stub
+`sysctl`, `iostat` and `df`, and their arguments and `LC_ALL` are compared with stdout, stderr and
+the exit code. It differs from the script in three places (the `load` package comment says more):
+- a raise that reaches `main` (an argument that is not valid in ARGV's encoding): both exit 1 with
+  nothing on stdout, and Ruby prints its backtrace where the port prints one line.
+- a locale whose codeset is neither UTF-8 nor ASCII: the port reads ARGV as binary (macOS) or
+  US-ASCII (Linux), which changes only how a warning shows a byte past ASCII.
+- `Etc.nprocessors` is `runtime.NumCPU`: on macOS they differ only when a CPU is offline.
 
 `sh tools/parity/machine.sh` runs `machine.rb` and `machine-tools` on the same command lines against
 stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a

@@ -1,0 +1,351 @@
+//go:build parity
+
+// Package load compares plugins/flow/skills/follow-through/load.rb with the
+// Go port at two levels.
+//
+//   - TestFunctions, on any OS: load_driver.rb and port_test.go run the same
+//     corpus of calls (parse, parse_iostat, proc_stat_cpu, quota_cores,
+//     quota_cpu, usage_usec, cgroup_dirs, percent, meminfo_free,
+//     cgroup_free, psi, parse_df, number, check, options, disk_path, cores,
+//     and the readers over in-memory files and scripted runners) and print
+//     one line per call: the value, nil or the class Ruby raised, the
+//     warnings written and the commands run. The lines must be equal.
+//
+//   - TestCLI, on macOS: `ruby load.rb` and `flow-tools load` on the same
+//     argv, with stub sysctl, iostat and df alone on PATH, each printing,
+//     failing or missing per case. stdout, the exit code, stderr (but for
+//     the backtrace of a raise, see the load package comment) and the
+//     stubs' argv and LC_ALL must be equal. On Linux the CPU sample reads
+//     the live /proc/stat, which no two runs share, so the CLI level runs
+//     on macOS only.
+//
+//     cd tools && go test -tags parity ./parity/load -v -count=1
+package load
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+)
+
+var (
+	repoRoot, _ = filepath.Abs("../../..")
+	script      = filepath.Join(repoRoot, "plugins/flow/skills/follow-through/load.rb")
+)
+
+// rubyPath is the ruby executable itself, not a version manager's shim,
+// which a PATH of stubs alone would break.
+func rubyPath(t *testing.T) string {
+	out, err := exec.Command("ruby", "-rrbconfig", "-e", `print RbConfig.ruby, " ", RUBY_VERSION`).Output()
+	if err != nil {
+		t.Fatalf("parity needs ruby on PATH: %v", err)
+	}
+	ruby, version, _ := strings.Cut(string(out), " ")
+	t.Logf("ruby %s", version)
+	return ruby
+}
+
+func TestFunctions(t *testing.T) {
+	ruby := rubyPath(t)
+	cases := functionCases()
+	file := filepath.Join(t.TempDir(), "cases.txt")
+	if err := os.WriteFile(file, []byte(strings.Join(cases, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(ruby, "load_driver.rb", file)
+	cmd.Env = append(os.Environ(), "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("load_driver.rb: %v\n%s", err, stderr.String())
+	}
+	rubyLines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(rubyLines) != len(cases) {
+		t.Fatalf("%d cases, %d answers from Ruby", len(cases), len(rubyLines))
+	}
+	mismatches, raises, nils := 0, 0, 0
+	for i, line := range cases {
+		name, rest, _ := strings.Cut(line, "\t")
+		var args []value
+		if rest != "" || strings.Contains(line, "\t") {
+			for _, a := range strings.Split(rest, "\t") {
+				args = append(args, decode(a))
+			}
+		}
+		got := goCall(name, args)
+		want := rubyLines[i]
+		if strings.HasPrefix(want, "raise") {
+			raises++
+		}
+		if strings.HasPrefix(want, "nil") {
+			nils++
+		}
+		if got != want {
+			mismatches++
+			if mismatches <= 60 {
+				t.Errorf("%s(%s)\n  ruby: %s\n  go:   %s", name, rest, want, got)
+			}
+		}
+	}
+	fmt.Printf("functions: %d cases, %d mismatches (Ruby: %d nil, %d raised)\n", len(cases), mismatches, nils, raises)
+	// A positive control: a driver that answered nil everywhere would match
+	// a port that did the same.
+	if len(cases) < 15000 || raises < 50 || nils > len(cases)/2 {
+		t.Errorf("a thin corpus: %d cases, %d nil, %d raised", len(cases), nils, raises)
+	}
+}
+
+// --- the command line, on macOS ---------------------------------------------
+
+// stub is one command's behaviour in a case: its output, its exit code, or
+// missing from PATH.
+type stub struct {
+	out     string
+	code    int
+	missing bool
+}
+
+type cliCase struct {
+	name  string
+	args  []string
+	env   []string // LANG and LC_ALL, en_US.UTF-8 when empty
+	stubs map[string]stub
+}
+
+const sysctlStub = `#!/bin/sh
+printf 'sysctl %s LC_ALL=%s\n' "$*" "$LC_ALL" >> "$STUB_DIR/log"
+case "$2" in
+  vm.loadavg) f=loadavg ;;
+  kern.memorystatus_vm_pressure_level) f=pressure ;;
+  kern.memorystatus_level) f=level ;;
+  *) exit 1 ;;
+esac
+[ -f "$STUB_DIR/$f.out" ] && /bin/cat "$STUB_DIR/$f.out"
+exit "$(/bin/cat "$STUB_DIR/$f.code")"
+`
+
+const plainStub = `#!/bin/sh
+printf '%s %s LC_ALL=%s\n' "${0##*/}" "$*" "$LC_ALL" >> "$STUB_DIR/log"
+[ -f "$STUB_DIR/${0##*/}.out" ] && /bin/cat "$STUB_DIR/${0##*/}.out"
+exit "$(/bin/cat "$STUB_DIR/${0##*/}.code")"
+`
+
+type outcome struct {
+	stdout, stderr, log string
+	code                int
+}
+
+// prepare makes a case's directory: the stubs in _bin, each command's
+// output and exit code beside them.
+func prepare(c cliCase, work string) (string, error) {
+	dir, err := os.MkdirTemp(work, "case")
+	if err != nil {
+		return "", err
+	}
+	bin := filepath.Join(dir, "_bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		return "", err
+	}
+	for name, script := range map[string]string{"sysctl": sysctlStub, "iostat": plainStub, "df": plainStub} {
+		missing := false
+		for key, s := range c.stubs {
+			if s.missing && (key == name || strings.HasPrefix(key, name+" ")) {
+				missing = true
+			}
+		}
+		if !missing {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+				return "", err
+			}
+		}
+	}
+	for key, s := range c.stubs {
+		file := map[string]string{"sysctl vm.loadavg": "loadavg", "sysctl pressure": "pressure", "sysctl level": "level",
+			"iostat": "iostat", "df": "df"}[key]
+		if err := os.WriteFile(filepath.Join(bin, file+".out"), []byte(s.out), 0o644); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(bin, file+".code"), []byte(fmt.Sprint(s.code)), 0o644); err != nil {
+			return "", err
+		}
+	}
+	return dir, nil
+}
+
+// runCLI runs one side of a case in its directory, the stubs alone on PATH.
+func runCLI(argv []string, c cliCase, dir string) (outcome, error) {
+	bin := filepath.Join(dir, "_bin")
+	logFile := filepath.Join(bin, "log")
+	os.Remove(logFile)
+	env := []string{"PATH=" + bin, "STUB_DIR=" + bin, "HOME=" + dir, "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8"}
+	cmd := exec.Command(argv[0], append(argv[1:], c.args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(env, c.env...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	code := 0
+	if exit, ok := err.(*exec.ExitError); ok {
+		code = exit.ExitCode()
+	} else if err != nil {
+		return outcome{}, fmt.Errorf("%s: %w", c.name, err)
+	}
+	log, _ := os.ReadFile(logFile)
+	return outcome{stdout.String(), stderr.String(), string(log), code}, nil
+}
+
+// same compares two runs; a raise's stderr is Ruby's backtrace against the
+// port's one line, so there only the class must agree.
+func same(r, g outcome) bool {
+	if r.stdout != g.stdout || r.code != g.code || r.log != g.log {
+		return false
+	}
+	if r.code == 1 && r.stdout == "" {
+		// The warnings before the raise, then the raise's message.
+		cut := strings.Index(r.stderr, script)
+		if cut < 0 {
+			cut = strings.Index(r.stderr, "load.rb:")
+		}
+		before := r.stderr[:max(cut, 0)]
+		return strings.HasPrefix(g.stderr, before) && strings.Contains(r.stderr, "invalid byte sequence") ==
+			strings.Contains(g.stderr, "invalid byte sequence")
+	}
+	return r.stderr == g.stderr
+}
+
+func TestCLI(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI level stubs sysctl and iostat; on Linux the CPU sample reads the live /proc/stat")
+	}
+	ruby := rubyPath(t)
+	work := t.TempDir()
+	flowTools := filepath.Join(work, "flow-tools")
+	if out, err := exec.Command("go", "build", "-o", flowTools, "../../cmd/flow-tools").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	cases := cliCases()
+	type mismatch struct {
+		c    cliCase
+		r, g outcome
+	}
+	var (
+		mu         sync.Mutex
+		mismatches []mismatch
+		failures   []error
+		busy, oks  int
+		wg         sync.WaitGroup
+		queue      = make(chan cliCase)
+	)
+	for range runtime.NumCPU() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for c := range queue {
+				var r, g outcome
+				dir, err1 := prepare(c, work)
+				var err2 error
+				if err1 == nil {
+					r, err1 = runCLI([]string{ruby, script}, c, dir)
+					g, err2 = runCLI([]string{flowTools, "load"}, c, dir)
+				}
+				mu.Lock()
+				switch {
+				case err1 != nil || err2 != nil:
+					failures = append(failures, fmt.Errorf("%v %v", err1, err2))
+				case !same(r, g):
+					mismatches = append(mismatches, mismatch{c, r, g})
+				}
+				if r.code == 3 {
+					busy++
+				} else if strings.HasSuffix(r.stdout, "— ok\n") {
+					oks++
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, c := range cases {
+		queue <- c
+	}
+	close(queue)
+	wg.Wait()
+	for _, err := range failures {
+		t.Error(err)
+	}
+	fmt.Printf("cli: %d cases, %d mismatches (Ruby: %d busy, %d ok)\n", len(cases), len(mismatches), busy, oks)
+	for i, m := range mismatches {
+		if i == 40 {
+			break
+		}
+		t.Errorf("%s %q\n  ruby: %q %q %d %q\n  go:   %q %q %d %q", m.c.name, m.c.args, m.r.stdout, m.r.stderr, m.r.code, m.r.log,
+			m.g.stdout, m.g.stderr, m.g.code, m.g.log)
+	}
+	if len(cases) < 400 || busy < 50 || oks < 50 {
+		t.Errorf("a thin corpus: %d cases, %d busy, %d ok", len(cases), busy, oks)
+	}
+}
+
+// cliCases is the flag corpus crossed with the stub scenarios the issue
+// names: normal, sysctl failing or missing, iostat with one row, garbage,
+// df failing, missing or wrapped, and the C locale.
+func cliCases() []cliCase {
+	const iostatHead = "        cpu    load average\n   us sy id   1m   5m   15m\n"
+	normal := map[string]stub{
+		"sysctl vm.loadavg": {out: "{ 2.44 9.86 15.56 }\n"},
+		"sysctl pressure":   {out: "1\n"},
+		"sysctl level":      {out: "45\n"},
+		"iostat":            {out: iostatHead + "   21 14 66  44.18 39.95 38.76\n   40 50 11  44.18 39.95 38.76\n"},
+		"df":                {out: "Filesystem   1024-blocks      Used Available Capacity  Mounted on\n/dev/disk3s5   971350180 520000000 400000000    57%    /System/Volumes/Data\n"},
+	}
+	with := func(changes map[string]stub) map[string]stub {
+		m := map[string]stub{}
+		for k, v := range normal {
+			m[k] = v
+		}
+		for k, v := range changes {
+			m[k] = v
+		}
+		return m
+	}
+	scenarios := map[string]map[string]stub{
+		"normal":              normal,
+		"sysctl exits 1":      with(map[string]stub{"sysctl vm.loadavg": {code: 1}, "sysctl pressure": {code: 1}, "sysctl level": {code: 1}}),
+		"sysctl missing":      with(map[string]stub{"sysctl vm.loadavg": {missing: true}}),
+		"pressure fails":      with(map[string]stub{"sysctl pressure": {out: "4\n", code: 1}}),
+		"critical":            with(map[string]stub{"sysctl pressure": {out: "4\n"}}),
+		"level garbage":       with(map[string]stub{"sysctl level": {out: "unknown oid\n"}, "sysctl pressure": {out: "2\n"}}),
+		"iostat one row":      with(map[string]stub{"iostat": {out: iostatHead + "   21 14 66  1 1 1\n"}}),
+		"iostat missing":      with(map[string]stub{"iostat": {missing: true}}),
+		"iostat busy":         with(map[string]stub{"iostat": {out: iostatHead + "   1 1 1 1 1 1\n   90 8 2 1 1 1\n"}}),
+		"garbage":             with(map[string]stub{"sysctl vm.loadavg": {out: "\xff\xfe"}, "iostat": {out: "x\n"}, "df": {out: "no such file\n"}, "sysctl level": {out: "140"}}),
+		"df fails":            with(map[string]stub{"df": {code: 1}}),
+		"df missing":          with(map[string]stub{"df": {missing: true}}),
+		"df wrapped low":      with(map[string]stub{"df": {out: "Filesystem 1024-blocks Used Available Capacity Mounted on\n//user@host/share\n   100000000 95000000 5000000 95% /Volumes/My Share\n"}}),
+		"everything missing":  {"sysctl vm.loadavg": {missing: true}, "iostat": {missing: true}, "df": {missing: true}},
+		"load comma, mem low": with(map[string]stub{"sysctl vm.loadavg": {out: "{ 12,75 1,00 1,00 }\n"}, "sysctl level": {out: "12\n"}}),
+	}
+	flags := [][]string{nil, {"--max-cpu", "90"}, {"--max-cpu=90"}, {"--max-cpu", "90", "--max-cpu=91"}, {"--max-cpu=9_0"}, {"--max-cpu", "0x5A"},
+		{"--max-cpu", ".5"}, {"--max-cpu", "5."}, {"--max-cpu", " 90 "}, {"--max-cpu", "1e400"}, {"--max-cpu", "inf"}, {"--max-cpu", "NaN"},
+		{"--max-cpu", "0"}, {"--max-cpu", "-1"}, {"--max-cpu", "100"}, {"--max-cpu", "100.5"}, {"--min-mem", "100"}, {"--min-mem", "0"},
+		{"--min-mem", "50"}, {"--max-cpu"}, {"--max-cpu", "--min-mem", "5"}, {"--max", "2"}, {"--max=2"}, {"--max-cpu=9\n0"},
+		{"--max-cpu", "\xff"}, {"--min-mem=5", "\xff"}, {"--frobnicate", "7"}, {"--min-disk", "50"}, {"--min-disk-gb", "500"},
+		{"--min-disk", "100"}, {"--min-disk-gb", "many"}, {"--disk-path", "/"}, {"--disk-path=/tmp"}, {"--disk-path"},
+		{"--disk-path", "-x"}, {"--disk-path", "--min-disk", "5"}, {"--max-cpu", "0", "--max", "2"}, {"--max-cpu", "\x1b#{x}\u0085é"}}
+	var cases []cliCase
+	for name, stubs := range scenarios {
+		for _, args := range flags {
+			cases = append(cases, cliCase{name: name, args: args, stubs: stubs})
+		}
+	}
+	for _, args := range [][]string{{"--max-cpu", "é"}, {"--max-cpu=é"}, {"--min-mem", "\x01\xff"}, nil} {
+		cases = append(cases, cliCase{name: "C locale", args: args, env: []string{"LANG=C", "LC_ALL=C"}, stubs: normal})
+	}
+	return cases
+}
