@@ -92,7 +92,7 @@ release/v<X.Y.Z>` and `git switch release/v<X.Y.Z>` instead, then continue where
    measured file); commit what it writes.
 
 Never touch `version.rb` or the lockfile pins here: the kit bumps them in its own commit. Nothing
-changed → skip to Phase 4. Otherwise commit (`docs(changelog): <X.Y.Z>`), push, `gh pr create` with
+changed → skip to Phase 4. Otherwise commit (`docs(changelog): <X.Y.Z>`), push, `gh pr create --draft` with
 Workflow → PR contract, and `/flow:finish-prs <PR> automerge` (Skill tool) from the clone. Parked →
 `needs-user` with its reason.
 
