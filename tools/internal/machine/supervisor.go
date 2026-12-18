@@ -189,6 +189,8 @@ func (s *Supervisor) watch(ch chan os.Signal) int {
 		}
 		if err != nil && !errors.Is(err, syscall.EINTR) {
 			// Ruby's Process.wait2 raises past main: exit 1, not the command's code.
+			// Its group goes too, as it would had the wait seen the command exit.
+			s.endGroup()
 			fmt.Fprintf(s.Err, "machine: %s\n", strerror(err))
 			return 1
 		}

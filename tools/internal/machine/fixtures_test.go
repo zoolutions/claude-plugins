@@ -7,6 +7,7 @@ package machine
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"sort"
 	"strings"
 	"testing"
@@ -211,7 +212,9 @@ func Test_the_home_directory_is_home_or_the_password_entry(t *testing.T) {
 	t.Setenv("HOME", "")
 	assertEqual(t, "", homeDir())
 	os.Unsetenv("HOME")
-	if home := homeDir(); home == "" || !strings.HasPrefix(home, "/") {
-		t.Errorf("home %q", home)
+	u, err := user.Current()
+	if err != nil {
+		t.Skipf("no password entry for this uid: %v", err)
 	}
+	assertEqual(t, u.HomeDir, homeDir())
 }

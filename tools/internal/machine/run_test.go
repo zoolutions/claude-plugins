@@ -135,6 +135,8 @@ func Test_a_failed_wait_exits_1(t *testing.T) {
 	ch := make(chan os.Signal, 1)
 	assertEqual(t, 1, s.watch(ch))
 	assertEqual(t, "machine: No child processes\n", errw.String())
+	// What the command started still goes with it.
+	assertEqual(t, [][2]any{{"TERM", -cmd.Process.Pid}}, s.Signals.(*fakeSignals).sent)
 	// The same after a timeout or a memory kill (Ruby's Process.wait2 in stop).
 	errw.Reset()
 	assertEqual(t, 1, s.stop(exitTimeout, "timed out after 1s"))

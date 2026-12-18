@@ -22,7 +22,9 @@
 //     exit 1, as Ruby says for a name that is not a constant.
 //   - A failure Ruby would raise past main (a governed.json that cannot be
 //     written) prints `machine: <error>` and exits 1, as Ruby's uncaught
-//     exception does, without its backtrace.
+//     exception does, without its backtrace. A failed wait in `run` (not
+//     the command's exit) also ends the command's process group first;
+//     machine.rb leaves it running.
 //
 // Other differences, outside the parity bar (issue #73's out of scope):
 //   - `log` keeps ps's order among processes with equal CPU and RSS; Ruby's
