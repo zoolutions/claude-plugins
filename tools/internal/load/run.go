@@ -45,22 +45,35 @@ func crash(stderr io.Writer, err error) int {
 	return 1
 }
 
-// pwd is Dir.pwd: getcwd's path, every symlink resolved. macOS's getcwd
-// still names a removed directory, where getcwd(3) fails: a path that no
-// longer exists raises as Ruby does.
+// pwd is Dir.pwd: getcwd's path. Where getcwd(3) fails Ruby raises, so the
+// port raises too: in a removed directory (macOS's getcwd still names it,
+// Realpath does not find it), and on macOS under an ancestor without
+// search permission (Linux's getcwd answers there). On macOS Ruby composes
+// the path (rubyish.NormalizeOSPath).
 func pwd(system sys.System) (string, error) {
 	wd, err := system.Getwd()
 	if err != nil {
-		return "", &Raise{"Errno::ENOENT", err.Error()}
+		return "", getcwdRaise(err)
 	}
 	real, err := system.Realpath(wd)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", &Raise{"Errno::ENOENT", "No such file or directory - getcwd"}
+	darwin := system.Platform() == "darwin"
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || darwin && errors.Is(err, fs.ErrPermission):
+		return "", getcwdRaise(err)
+	case err != nil:
+		real = wd
 	}
-	if err != nil {
-		return wd, nil
+	if darwin {
+		real = rubyish.NormalizeOSPath(real)
 	}
 	return real, nil
+}
+
+func getcwdRaise(err error) *Raise {
+	if errors.Is(err, fs.ErrPermission) {
+		return &Raise{"Errno::EACCES", "Permission denied - getcwd"}
+	}
+	return &Raise{"Errno::ENOENT", "No such file or directory - getcwd"}
 }
 
 // utf8Argv is whether Ruby's ARGV is UTF-8. It matters even for ASCII: a

@@ -50,7 +50,9 @@ func KernelFloat(s string) (float64, bool) {
 
 // floatBuffer is the copy rb_cstr_to_dbl_raise makes when strtod stopped at
 // end, before the string's: underscores between digits removed, at most 60
-// bytes of mantissa and 69 in all. false is a string Float refuses.
+// bytes of mantissa and 69 in all. false is a string Float refuses. As in
+// Ruby 3.4.3 and later, a "0x" prefix stays in the copy and makes hex digits
+// the digits and p the exponent letter.
 func floatBuffer(s string, p, end int) (string, bool) {
 	const initE, lastE = 60, 69 // DBL_DIG * 4, and sizeof(buf) - 1
 	at := func(i int) byte { return byteAt(s, i) }
@@ -58,6 +60,7 @@ func floatBuffer(s string, p, end int) (string, bool) {
 	var prev byte
 	e := initE
 	dotSeen := 0
+	base, expLetter := 10, byte('e')
 	if c := at(p); c == '+' || c == '-' {
 		prev = c
 		buf = append(buf, c)
@@ -66,7 +69,15 @@ func floatBuffer(s string, p, end int) (string, bool) {
 	if at(p) == '0' {
 		prev = '0'
 		buf = append(buf, '0')
-		for p++; at(p) == '0'; p++ {
+		p++
+		if c := at(p); c == 'x' || c == 'X' {
+			prev = 'x'
+			buf = append(buf, 'x')
+			base, expLetter = 16, 'p'
+			p++
+		}
+		for at(p) == '0' {
+			p++
 		}
 	}
 	for p < end && len(buf) < e {
@@ -77,17 +88,17 @@ func floatBuffer(s string, p, end int) (string, bool) {
 	for at(p) != 0 {
 		if at(p) == '_' {
 			// remove an underscore between digits
-			if len(buf) == 0 || !isDigit(prev) {
+			if len(buf) == 0 || !isDigitIn(prev, base) {
 				return "", false
 			}
 			p++
-			if !isDigit(at(p)) {
+			if !isDigitIn(at(p), base) {
 				return "", false
 			}
 		}
 		prev = at(p)
 		p++
-		if e == initE && (prev == 'e' || prev == 'E' || prev == 'p' || prev == 'P') {
+		if e == initE && lower(prev) == expLetter {
 			e = lastE
 			buf = append(buf, prev)
 			if c := at(p); c == '+' || c == '-' {
@@ -101,6 +112,7 @@ func floatBuffer(s string, p, end int) (string, bool) {
 				for p++; at(p) == '0'; p++ {
 				}
 			}
+			base = 10 // the binary exponent is decimal
 			continue
 		} else if isSpace(prev) {
 			for isSpace(at(p)) {
@@ -114,7 +126,7 @@ func floatBuffer(s string, p, end int) (string, bool) {
 				return "", false
 			}
 			dotSeen++
-		} else if !isDigit(prev) {
+		} else if !isDigitIn(prev, base) {
 			return "", false
 		}
 		if len(buf) < e {
@@ -527,6 +539,16 @@ func byteAt(s string, i int) byte {
 func isSpace(c byte) bool { return c == ' ' || c >= '\t' && c <= '\r' }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// isDigitIn is Ruby's is_digit_char: a digit, or a letter, below base.
+func isDigitIn(c byte, base int) bool { d := digitVal(c); return d >= 0 && d < base }
+
+func lower(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + 'a' - 'A'
+	}
+	return c
+}
 
 func hexVal(c byte) int {
 	switch {

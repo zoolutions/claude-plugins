@@ -116,8 +116,20 @@ func (Real) MkdirTemp(dir, pattern string) (string, error) { return os.MkdirTemp
 func (Real) RemoveAll(path string) error { return os.RemoveAll(path) }
 
 // Getwd is getcwd's path, never $PWD's spelling of it (os.Getwd trusts $PWD,
-// which may differ in case or symlinks).
-func (Real) Getwd() (string, error) { return syscall.Getwd() }
+// which may differ in case or symlinks). A path too long for the system
+// call is found as os.Getwd finds it, as glibc's getcwd walks up for Ruby.
+func (Real) Getwd() (string, error) {
+	for {
+		dir, err := syscall.Getwd()
+		switch {
+		case errors.Is(err, syscall.EINTR):
+			continue
+		case errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.ERANGE):
+			return os.Getwd()
+		}
+		return dir, err
+	}
+}
 
 func (Real) Getenv(key string) (string, bool) { return os.LookupEnv(key) }
 

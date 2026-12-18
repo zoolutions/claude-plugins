@@ -13,5 +13,7 @@
 //
 // load brought: Kernel#Float and Kernel#Integer on a String (KernelFloat,
 // KernelInteger), Integer#to_f (ToF), String#inspect (Inspect, with Onigmo's
-// Print table in printRanges) and ARGV's encoding (ArgvEncoding).
+// Print table in printRanges), ARGV's encoding (ArgvEncoding) and the
+// composed path Dir.pwd returns on macOS (NormalizeOSPath, the one use of
+// golang.org/x/text: CoreFoundation's NFC is Unicode's, give or take Hangul).
 package rubyish

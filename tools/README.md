@@ -10,7 +10,7 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
 | `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/<tool>` | one package per ported tool |
 | `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
@@ -56,7 +56,7 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 (cd tools && go test -tags parity ./parity/load -v -count=1)
 ```
 
-Each prints its case count and `mismatches: 0`. Ported: `budget`, `load`. `budget` differs from the script in three places:
+Each prints its case count and 0 mismatches. Ported: `budget`, `load`. `budget` differs from the script in three places:
 - stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
   error rather than Ruby's class.
 - `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that

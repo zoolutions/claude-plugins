@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The rows the load port's issue names, verified with ruby -e on 3.4.2.
+// The rows the load port's issue names, verified with ruby -e on 3.4.11.
 func TestKernelFloatNamedRows(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
@@ -23,6 +23,8 @@ func TestKernelFloatNamedRows(t *testing.T) {
 		{"1_" + strings.Repeat("0", 70), 1e59, true}, {"1" + strings.Repeat("0", 70), 1e70, true},
 		{"inf", 0, false}, {"Infinity", 0, false}, {"NaN", 0, false}, {"0b11", 0, false}, {"1__0", 0, false},
 		{"5e", 0, false}, {"- 5", 0, false}, {"0x", 0, false}, {"5\x00", 0, false}, {"", 0, false},
+		// Ruby 3.4.3 on: the copy keeps "0x" and checks hex digits.
+		{"0x000000000000000000000 ", 0, false}, {"0xf99999999999999999999E_1e.", 7.724745845140773e+28, true},
 	} {
 		got, ok := KernelFloat(tc.in)
 		if ok != tc.ok || ok && got != tc.want {

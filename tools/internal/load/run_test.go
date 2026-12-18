@@ -2,6 +2,7 @@ package load
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"reflect"
 	"strings"
@@ -135,11 +136,29 @@ func TestRunInARemovedDirectoryRaises(t *testing.T) {
 	}
 }
 
-// A directory realpath cannot resolve for another reason (an unsearchable
-// parent) is still getcwd's path.
-func TestPwdKeepsGetcwdsPathWhenRealpathIsDenied(t *testing.T) {
-	if got, err := pwd(&deniedRealpath{macos()}); got != "/work" || err != nil {
-		t.Errorf("pwd = %q %v", got, err)
+// An ancestor without search permission: macOS's getcwd(3) fails with
+// EACCES, so Ruby raises; Linux's getcwd still answers, so Ruby goes on.
+func TestPwdUnderAnUnsearchableAncestor(t *testing.T) {
+	got, err := pwd(&deniedRealpath{macos()})
+	var raise *Raise
+	if got != "" || !errors.As(err, &raise) || raise.Class != "Errno::EACCES" {
+		t.Errorf("macOS: pwd = %q %v", got, err)
+	}
+	linux := macos()
+	linux.OS = "linux"
+	if got, err := pwd(&deniedRealpath{linux}); got != "/work" || err != nil {
+		t.Errorf("Linux: pwd = %q %v", got, err)
+	}
+}
+
+// On macOS Dir.pwd composes the path: df gets the NFC spelling.
+func TestRunComposesTheWorkingDirectoryOnMacOS(t *testing.T) {
+	f := macos()
+	f.Cwd = "/e\u0301t\u00e9"
+	f.Dirs[f.Cwd] = true
+	runLoad(f)
+	if got := ran(f); got[len(got)-1] != "df -Pk -- /\u00e9t\u00e9" {
+		t.Errorf("ran %q", got)
 	}
 }
 

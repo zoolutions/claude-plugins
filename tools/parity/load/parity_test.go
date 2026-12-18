@@ -55,6 +55,15 @@ func rubyPath(t *testing.T) string {
 	return ruby
 }
 
+// utf8Locale is a UTF-8 locale every machine has: glibc always has
+// C.UTF-8, macOS has no C.UTF-8 but always en_US.UTF-8.
+func utf8Locale() string {
+	if runtime.GOOS == "linux" {
+		return "C.UTF-8"
+	}
+	return "en_US.UTF-8"
+}
+
 func TestFunctions(t *testing.T) {
 	ruby := rubyPath(t)
 	cases := functionCases()
@@ -63,7 +72,7 @@ func TestFunctions(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(ruby, "load_driver.rb", file)
-	cmd.Env = append(os.Environ(), "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8")
+	cmd.Env = append(os.Environ(), "LANG="+utf8Locale(), "LC_ALL="+utf8Locale())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -393,10 +402,7 @@ func TestCLIEncodings(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	raised := 0
-	for _, locale := range []string{"en_US.UTF-8", "C"} {
-		if locale != "C" && runtime.GOOS == "linux" {
-			locale = "C.UTF-8"
-		}
+	for _, locale := range []string{utf8Locale(), "C"} {
 		for _, args := range [][]string{{"--max-cpu", "\xff"}, {"--max-cpu=\xc3\xa9"}, {"--min-mem", "\x01é"}, {"\xff"},
 			{"--max-cpu", "1", "--min-mem", "1", "--min-disk", "1", "--min-disk-gb", "1", "\xff"}, {"--disk-path", "\x1b\xff-"}} {
 			var outcomes [2]outcome
