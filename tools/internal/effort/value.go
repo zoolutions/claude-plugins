@@ -32,11 +32,6 @@ func asHash(v any) *rubyish.Hash {
 	return h
 }
 
-// get is h[k] on a value that may not be a Hash: nil then.
-func get(v any, k string) any {
-	return asHash(v).Value(k)
-}
-
 // arrayOf is Kernel#Array: nil is [], an Array itself, a Hash its [key,
 // value] pairs, anything else a one-element array.
 func arrayOf(v any) []any {
@@ -207,17 +202,16 @@ func key(v any) string {
 	case string:
 		return "s" + strconv.Itoa(len(t)) + ":" + t
 	case json.Number:
-		switch n := rubyish.NumberValue(t).(type) {
-		case int64:
-			return "i" + strconv.FormatInt(n, 10)
-		case *big.Int:
-			return "i" + n.String()
-		case float64:
-			if n == 0 {
-				n = 0 // -0.0 hashes as 0.0
-			}
-			return "d" + strconv.FormatFloat(n, 'g', -1, 64)
+		return key(rubyish.NumberValue(t))
+	case int64:
+		return "i" + strconv.FormatInt(t, 10)
+	case *big.Int:
+		return "i" + t.String()
+	case float64:
+		if t == 0 {
+			t = 0 // -0.0 is eql? to 0.0
 		}
+		return "d" + strconv.FormatFloat(t, 'g', -1, 64)
 	case []any:
 		parts := make([]string, len(t))
 		for i, e := range t {
