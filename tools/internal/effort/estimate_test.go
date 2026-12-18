@@ -6,7 +6,13 @@ import (
 	"testing"
 )
 
-// Ported from test/effort_test.rb; every expected value is Ruby's answer.
+// Ported from test/effort_test.rb (test_parses_the_last_estimate_table,
+// test_reads_minutes_and_finds_nothing_without_a_table,
+// test_parses_a_mixed_unit_row_and_drops_an_inverted_one,
+// test_reads_each_bound_of_a_time_range_in_its_own_unit,
+// test_a_unit_set_apart_from_its_number_still_reads_minutes,
+// test_counts_and_files_take_no_unit, test_an_inverted_range_is_no_estimate);
+// every expected value is Ruby's answer.
 
 func TestParseEstimateReadsTheLastTable(t *testing.T) {
 	text := "## Estimate\n\n| | Estimate |\n|---|---|\n| Size | L |\n\n## Estimate\n\n| | Estimate |\n|---|---|\n" +
@@ -15,7 +21,7 @@ func TestParseEstimateReadsTheLastTable(t *testing.T) {
 	got, ok := ParseEstimate(text)
 	want := Estimate{Size: "M", Ranges: map[string]Range{
 		ActiveHours: {2, 4}, ValidationPasses: {2, 2}, ReviewRounds: {1, 3}, Files: {6, 10},
-	}}
+	}, Order: []string{Size, ActiveHours, ValidationPasses, ReviewRounds, Files}}
 	if !ok || !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseEstimate = %+v %v", got, ok)
 	}
