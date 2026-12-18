@@ -136,9 +136,9 @@ auto-correct). Money or authorization code needs 100% coverage of the touched fi
 
 ## Phase 6: Ship
 
-Commit to a root-cause confidence 0-100 first; below 80 is a review flag, not a reason to draft.
+Commit to a root-cause confidence 0-100 first; below 80 is a review flag in the body, not a reason to hold the PR back.
 
-- Commit `fix(<scope>): <root cause in one line>`, push, open the PR **ready for review** per
+- Commit `fix(<scope>): <root cause in one line>`, push, `gh pr create --draft` per
   Workflow → PR contract. Labels: the type the investigation decided, the areas, and the
   `appsignal:<env>` label Workflow → APM maps each environment to (never the raw env name). Body:
   root cause (why, not where), the fix, a `## AppSignal` section (incident URL, count since date,

@@ -110,9 +110,27 @@ The only things surfaced to the user (default) or parked (`automerge`) are **blo
 repository**: a runner or registry outage, a missing secret, a GitHub permission. One blocked PR
 never blocks the list.
 
+### 2c′. Ready for review
+
+A PR is a draft while you work on it (`/flow:lfg` opens it as one), and is marked ready only when
+you are done: a draft cannot be merged, so its readiness tells the user the work is finished.
+`gh pr view <PR> --json isDraft` each round.
+
+- **Draft → ready.** Once 2d's gates 1–3 hold and gate 6 (the validator) holds for the head, run
+  `gh pr ready <PR>`. The review bot often skips drafts, so it reviews from here; gate 4 reads that
+  review.
+- **Ready → draft.** A round that will push a code change to a ready PR (a CI fix, a review
+  finding, a validator blocker, a conflict resolution) first runs `gh pr ready <PR> --undo`, then
+  marks it ready again when the gates hold anew. A body edit, a thread reply or a merge of the base
+  that resolves no conflict leaves it ready.
+- A PR someone else opened is left as its author set it: report it, never mark it ready for them.
+
 ### 2d. Merge-ready
 
 Wait first while anything is still running (Phase 3): every gate reads a finished state.
+
+**Not a draft.** Every gate below reads a PR 2c′ marked ready; a draft is never merge-ready, in
+either mode.
 
 **Default mode:** `mergeable == MERGEABLE`; every check finished and green
 (`gh pr checks <PR> --json name,state,bucket`: each bucket `pass` or `skipping`); `reviewDecision`
@@ -333,6 +351,7 @@ Then what the user must do next.
 ## Never
 
 - Rebase or force-push a PR branch; sync a branch checked out in the user's tree.
+- Merge a draft, or report one merge-ready; mark a PR ready before you are done with it.
 - Merge in default mode; merge on a `COMMENTED` cubic review; `--auto`; `--admin` beyond Workflow → Merge.
 - Re-implement `/flow:github-review-pr`, `-failures` or `-comments`: invoke them.
 - Let one stuck PR block the rest.
