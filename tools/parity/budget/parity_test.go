@@ -153,7 +153,10 @@ func checkRuby(t *testing.T) (string, string) {
 	}
 	ruby, versions, _ := strings.Cut(string(out), "\n")
 	jsonVersion := strings.Fields(versions)[1]
-	if major, _ := strconv.Atoi(strings.Split(jsonVersion, ".")[0]); major < 3 {
+	part := append(strings.Split(jsonVersion, "."), "0")
+	major, _ := strconv.Atoi(part[0])
+	minor, _ := strconv.Atoi(part[1])
+	if major < 3 || major == 3 && minor < 3 {
 		t.Fatalf("ruby loads json %s; the port matches json 3.3's strictness: gem install json -v 3.3.0", jsonVersion)
 	}
 	return ruby, "ruby " + strings.Replace(versions, " ", ", json ", 1)
