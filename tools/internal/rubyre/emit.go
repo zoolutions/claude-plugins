@@ -73,7 +73,7 @@ func (e *emitter) node(n node) bool {
 			notAhead: "(?!", behind: "(?<=", notBehind: "(?<!"}[n.kind]
 		switch {
 		case n.kind == named:
-			open = "(?<" + n.name + ">"
+			open = "(?:" // no backreference reads it, and Ruby's names are not all regexp2's
 		case n.kind == capture && e.named:
 			open = "(?:" // Ruby: with a named group, plain groups do not capture
 		}

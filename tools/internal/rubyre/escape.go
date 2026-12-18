@@ -24,8 +24,11 @@ func (p *parser) escape(f flags) node {
 		}
 		return anchorNode{kind: r}
 	case 'k':
-		p.next()
-		p.namedRef()
+		if p.peekAt(1) == '<' || p.peekAt(1) == '\'' {
+			p.next()
+			p.namedRef()
+		}
+		// Otherwise Ruby reads \k as a plain k: rejected below as an escaped letter.
 	case '1', '2', '3', '4', '5', '6', '7', '8', '9':
 		p.next()
 		if isDigit(p.peek()) {
@@ -46,22 +49,37 @@ func (p *parser) escape(f flags) node {
 	return litNode{r: m.r, fold: f.i}
 }
 
+// closeAhead reports whether another "]" follows the one here; Onigmo
+// counts an escaped one too.
+func (p *parser) closeAhead() bool {
+	for _, r := range p.src[p.pos+1:] {
+		if r == ']' {
+			return true
+		}
+	}
+	return false
+}
+
+// rangeDash reports whether a "-" here makes a range: not before "]", the
+// end, or "&&" (Onigmo reads the "-" as itself there).
+func (p *parser) rangeDash() bool {
+	next := p.peekAt(1)
+	return p.peek() == '-' && next != ']' && next != -1 && !(next == '&' && p.peekAt(2) == '&')
+}
+
 // namedRef reads \k<name> or \k'name' and rejects it, as a backreference.
 func (p *parser) namedRef() {
-	var close rune
-	switch p.next() {
-	case '<':
-		close = '>'
-	case '\'':
-		close = '\''
-	default:
-		p.fail("invalid backref number/name")
-	}
+	close := map[rune]rune{'<': '>', '\'': '\''}[p.next()]
+	start := p.pos
 	for !p.eof() && p.peek() != close {
 		p.next()
 	}
-	if p.eof() {
-		p.fail("invalid backref number/name")
+	name := string(p.src[start:p.pos])
+	switch {
+	case p.eof() && name != "":
+		p.fail("invalid group name <" + name + ">")
+	case name == "":
+		p.fail("group name is empty")
 	}
 	p.next()
 	p.reject("backreference")
@@ -233,6 +251,9 @@ func (p *parser) class(f flags) (charset, bool) {
 		p.next()
 		negated = true
 	}
+	if p.peek() == ']' && !p.closeAhead() {
+		p.fail("empty char-class") // a leading "]" is a member only when another closes the class
+	}
 	var explicit, sets charset
 	first := true
 	// pending is the member a "-" after a nested class ranges from, as
@@ -241,9 +262,6 @@ func (p *parser) class(f flags) (charset, bool) {
 	pending, pendingRune := none, rune(0)
 	for {
 		if p.eof() {
-			if first {
-				p.fail("empty char-class")
-			}
 			p.fail("premature end of char-class")
 		}
 		r := p.peek()
@@ -274,7 +292,7 @@ func (p *parser) class(f flags) (charset, bool) {
 			if p.peekAt(1) == ':' {
 				sets = union(sets, p.posix(f))
 				pending = set
-				if p.peek() == '-' && p.peekAt(1) != ']' && p.peekAt(1) != -1 {
+				if p.rangeDash() {
 					p.fail("unmatched range specifier in char-class")
 				}
 				break
@@ -282,7 +300,7 @@ func (p *parser) class(f flags) (charset, bool) {
 			p.next()
 			nested, _ := p.class(f)
 			sets = union(sets, nested)
-			if p.peek() != '-' || p.peekAt(1) == ']' || p.peekAt(1) == -1 || pending == none {
+			if !p.rangeDash() || pending == none {
 				break // a literal "-" follows, if any
 			}
 			if pending == set {
@@ -306,14 +324,14 @@ func (p *parser) class(f flags) (charset, bool) {
 		default:
 			m := p.classMember(f)
 			if m.isSet {
-				if p.peek() == '-' && p.peekAt(1) != ']' && p.peekAt(1) != -1 {
+				if p.rangeDash() {
 					p.fail("unmatched range specifier in char-class")
 				}
 				sets = union(sets, m.set)
 				pending = set
 				break
 			}
-			if p.peek() == '-' && p.peekAt(1) != ']' && p.peekAt(1) != -1 {
+			if p.rangeDash() {
 				p.next()
 				if p.peek() == '[' && p.peekAt(1) == ':' {
 					p.fail("char-class value at end of range")

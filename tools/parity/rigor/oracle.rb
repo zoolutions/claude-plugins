@@ -5,7 +5,8 @@
 #
 #   {"op":"re","p":pattern,"l":[lines]}  → {"r":[bool...]} or {"e":message}
 #   {"op":"fn","p":pattern,"s":[paths]}  → {"r":[bool...]} or {"e":message}
-#   {"op":"cfg","t":yaml}                → {"r":{rules}} or {"e":message,"c":class}
+#   {"op":"cfg","t":yaml}                → {"r":{rules}} or {"e":message,"c":class,"s":syntax?}
+#   {"op":"ver"}                         → {"r":"psych X, libyaml Y"}
 require "json"
 require_relative "../../../plugins/flow/skills/lfg/rigor"
 
@@ -20,6 +21,8 @@ $stdin.each_line do |line|
         { "r" => req["l"].map { |s| re.match?(s) } }
       when "fn"
         { "r" => req["s"].map { |s| File.fnmatch?(req["p"], s, FlowRigor::FLAGS) } }
+      when "ver"
+        { "r" => "psych #{Psych::VERSION}, libyaml #{Psych::LIBYAML_VERSION}" }
       when "cfg"
         rules = FlowRigor.parse_config(req["t"], "cfg.yml")
         { "r" => FlowRigor::TIERS.to_h { |tier|
@@ -29,7 +32,7 @@ $stdin.each_line do |line|
         }.merge("default" => rules[:default]) }
       end
     rescue StandardError => e
-      { "e" => e.message, "c" => e.class.name }
+      { "e" => e.message, "c" => e.class.name, "s" => e.cause.is_a?(Psych::SyntaxError) }
     end
   puts(begin
     JSON.generate(answer)

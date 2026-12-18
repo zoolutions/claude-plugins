@@ -47,10 +47,14 @@ func unsupportedTag(tag string) error {
 // with Psych 5.2 (Ruby 3.4's): the first document, no aliases, no Ruby
 // classes beyond the core ones, scalars resolved by Psych's ScalarScanner.
 func safeLoad(text string) (value, error) {
+	if err := guardText(text); err != nil {
+		return nil, err
+	}
 	// Psych counts a leading BOM as a column: "\uFEFFa: 1\nb: 2" is {"a" => 1}.
 	if rest, ok := strings.CutPrefix(text, "\uFEFF"); ok {
 		text = " " + rest
 	}
+	text = firstDocument(text)
 	var doc yaml.Node
 	err := yaml.NewDecoder(strings.NewReader(text)).Decode(&doc)
 	switch {
@@ -64,6 +68,9 @@ func safeLoad(text string) (value, error) {
 	}
 	if len(doc.Content) == 0 {
 		return nil, nil
+	}
+	if err := guardNodes(doc.Content[0], false, strings.Split(text, "\n")); err != nil {
+		return nil, err
 	}
 	return visit(doc.Content[0])
 }
@@ -129,12 +136,41 @@ func visit(n *yaml.Node) (value, error) {
 				m[2] = map[string]string{"object": "Object", "exception": "Exception", "struct": "Struct"}[m[1]]
 			}
 			return nil, disallowed(m[2])
+		case rubyStrTag.MatchString(tag) || tag == "tag:yaml.org,2002:str":
+			return strMapping(n, tag)
 		case tag == "!omap" || tag == "tag:yaml.org,2002:omap" || rubyObjTag.MatchString(tag):
 			return nil, unsupportedTag(tag)
 		}
 		return reviveHash(n)
 	}
 	return nil, &psychError{msg: "unexpected YAML node", syntax: true}
+}
+
+// strMapping is a mapping tagged !!str: Psych makes the "str" key's value
+// the string and sets each other key as an instance variable on it. With
+// no other key that is the value (nil without "str"); with others it is a
+// FrozenError on nil or an integer, or a string with instance variables,
+// which this port does not model.
+func strMapping(n *yaml.Node, tag string) (value, error) {
+	if m := rubyStrTag.FindStringSubmatch(tag); m != nil && m[1] != "" {
+		return nil, disallowed(m[1])
+	}
+	var str value
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key, err := visit(n.Content[i])
+		if err != nil {
+			return nil, err
+		}
+		val, err := visit(n.Content[i+1])
+		if err != nil {
+			return nil, err
+		}
+		if key != "str" {
+			return nil, unsupportedTag(tag + " mapping with keys besides str")
+		}
+		str = val
+	}
+	return str, nil
 }
 
 // reviveHash is Psych's revive_hash: keys and values in order, "<<" merges

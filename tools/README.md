@@ -77,7 +77,8 @@ checks it against the Ruby the machine's schedules run today.
 
 `parity/rigor` runs `rigor.rb` and `flow-tools rigor` in the same git repositories (`TestParity`), and
 fuzzes the two pieces Ruby lends it against a Ruby oracle (`oracle.rb`): random signal patterns on
-random lines (`TestRegexpFuzz`) and random globs on random paths (`TestGlobFuzz`).
+random lines (`TestRegexpFuzz`), random globs on random paths (`TestGlobFuzz`) and random rigor files
+(`TestConfigFuzz`).
 `RIGOR_FUZZ_SEED`, `RIGOR_FUZZ_SCALE` and `RIGOR_FUZZ_ATOMS` widen a local run. Fixed corpora from Ruby
 run in `go test ./...`: `internal/rubyre/testdata/signal_patterns.json`,
 `internal/rubyish/testdata/glob_cases.json` and `internal/rigor/testdata/yaml_cases.json`, each
@@ -86,7 +87,13 @@ written by its `parity/gen_*.rb` with Ruby 3.4's default gems. Rigor differs fro
   `plugins/flow/README.md` lists them), so a rigor file Ruby reads may be critical here, never the
   reverse. Matching stops after 2 s per line. A pattern Ruby crashes on (Onigmo aborts on some
   `\k<name>` after an empty branch) is rejected too.
-- Error text: a YAML syntax error is yaml.v3's, not libyaml's; a `!!binary`, `!!omap` or `!ruby/...`
-  tag Psych would load is an error; stderr lines start `flow-tools rigor:`.
-- `sort_by(&:path)` is stable here; Ruby's is not, so with `--since` the reasons of one path changed
-  in two commits may come in another order.
+- YAML: the rigor file goes through yaml.v3, with guards (`internal/rigor/yamlguard.go`) for what
+  libyaml refuses and yaml.v3 does not, so a file Psych refuses is never loaded. A few files Psych
+  loads are refused (`plugins/flow/README.md` lists them). `TestConfigFuzz` checks both directions
+  and logs the libyaml version Ruby links, which can differ between machines.
+- Error text: a YAML syntax error is yaml.v3's, not libyaml's, and a pattern both refuse may be worded
+  differently than Onigmo words it. stderr lines start with `flow-tools rigor:`.
+- A non-UTF-8 locale: Ruby fails on a non-ASCII path from stdin or a non-ASCII `--config` name
+  (critical); the port reads them as UTF-8 bytes and classifies them.
+- `sort_by(&:path)` is stable here and not stable in Ruby. With `--since`, the reasons for one path
+  changed in two commits may come in a different order.

@@ -76,7 +76,7 @@ def hand_cases
     "version: 1\ndefault: light\nlight: !ruby/hash:Foo {paths: [a]}\n", "version: 1\ndefault: light\nlight: !ruby/object {}\n",
     "version: 1\ndefault: light\nlight:\n  paths: [!!str 1, !!str 2]\n", "version: 1\ndefault: light\nlight:\n  paths: [1.5]\n",
     "version: 1\ndefault: light\nlight:\n  paths: [\"\\xC3\"]\n", "version: 1\ndefault: light\nlight:\n  paths: ['it''s']\n"
-  ]
+  ] + libyaml_cases
   SCALARS.each do |s|
     cases << "version: #{s}\ndefault: light\n"
     cases << "version: 1\ndefault: #{s}\n"
@@ -88,6 +88,33 @@ def hand_cases
   end
   SIGNALS.each { |s| cases << "version: 1\ndefault: light\nstandard:\n  signals: #{s}\n" }
   cases
+end
+
+# Where yaml.v3 and libyaml part ways: ":" before a flow indicator, "?" in a
+# flow scalar, tabs before a comment, tags glued to a flow indicator,
+# directives, escapes and later documents.
+def libyaml_cases
+  base = "version: 1\ndefault: light\n"
+  values = ["[x:]", "[risk:, high]", "[a:b]", "[a::]", "{x:}", "[!!str a:]", "[a\n    b:]", "[\"a\":]", "['a':, b]",
+            "[a:?]", "[a:[b]]", "[a:{b: c}]", "[a:#]", "[:]", "[a, :x]", "[app/pay?.rb]", "[colou?r]", "[? a]", "[a ?b]",
+            "[a?]", "[a, \n%1]", "[\"a\\/b\"]", "[\"a\\_b\", \"\\N\", \"\\e\", \"\\L\", \"\\P\", \"\\ \"]",
+            "![a]", "!!str {paths: [a]}", "!!str {}", "!!str {str: a}", "!a{paths: [a]}", "[!a]", "[!!str]", "[!a,b]",
+            "[!t, b !t, !t ,]", "!t,b x", "&a !t\n  [b]", "[a,\n\tb]", "[\"a\\'b\"]", "!!str \"a\\'b\"", "&x \"\\'\"", "[\"a\\\"\\'\"]", "\"a\n  \\'b\"", "\"\\\\'\""]
+  cases = values.flat_map { |v| ["#{base}light:\n  paths: #{v}\n", "#{base}light: #{v}\n"] }
+  cases + [
+    "#{base}light:\n  signals:\n  # was:\n\t# - with_lock\n", "#{base}\t# c\n", "#{base}# a\n\t# c\n",
+    "#{base}light:\n\t# c\n  paths: [a]\n", "#{base}light:\n  paths:\n  # c\n\t# d\n    - a\n",
+    "version: 1\t# c\ndefault: light\n", "#{base}  \t# c\n", "#{base}\t\n", "#{base}light:\n  paths:\n    -\ta\n",
+    "#{base}light:\n  paths: |\n    \ta\n", "#{base}light:\t{paths: [a]}\n", "#{base}light:\n  paths: [a]\t\n",
+    "%YAML 1.2\n---\n#{base}", "%YAML 1.0\n---\n#{base}", "%YAML 1.3\n---\n#{base}", "%YAML 2.0\n---\n#{base}",
+    "%YAML 1.02\n---\n#{base}", "%YAML 1.1\n%YAML 1.1\n---\n#{base}", "%YAML  1.2 # c\n---\n#{base}",
+    "%YAML\t1.2\n---\n#{base}", "%FOO bar\n---\n#{base}", "# c\n%YAML 1.2\n\n---\n#{base}", "%YAML 1.2\n#{base}",
+    "...\n%YAML 1.2\n---\n#{base}", "%YAML 1.2\n--- #{base}", "\uFEFF%YAML 1.2\n---\n#{base}",
+    "#{base}---\n**\\/\n", "#{base}...\n'\n", "#{base}---\n\t#!a\n", "#{base}---\n\"\n", "---\n#{base}---\n[\n",
+    "--- #{base}--- [b\n", "#{base}...\n...\n[\n", "---\n---\n[\n", "#{base}---x\n", "#{base}--- \n[\n",
+    "#{base}---\t\n[\n", "#{base}light: \"a\n---\n\"\n", "#{base}light: |\n  a\n---\n[\n", "\uFEFF---\n#{base}",
+    "\uFEFF#{base}---\n[\n", "#{base}...x\n", "#{base}light: [a,\n...\n]\n"
+  ]
 end
 
 def random_cases(count)

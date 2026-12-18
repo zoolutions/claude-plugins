@@ -33,7 +33,7 @@ func TestYAMLCorpus(t *testing.T) {
 	}
 	stricter := 0
 	for _, c := range cases {
-		rs, err := parseConfig(c.YAML, "cfg.yml")
+		got, err := ConfigRules(c.YAML, "cfg.yml")
 		var ce *ConfigError
 		isConfig := errors.As(err, &ce)
 		switch {
@@ -43,22 +43,19 @@ func TestYAMLCorpus(t *testing.T) {
 			if !isConfig || !ce.syntax {
 				t.Errorf("%q: Ruby: syntax error %q; Go: %v", c.YAML, *c.Error, err)
 			}
+		case c.Error != nil && isConfig && ce.syntax:
+			stricter++
+			t.Logf("Ruby: %q for %q; Go: %v", *c.Error, c.YAML, err)
 		case c.Error != nil:
 			if err == nil || err.Error() != *c.Error {
 				t.Errorf("%q: Ruby: %q; Go: %v", c.YAML, *c.Error, err)
 			}
+		case err != nil && isConfig && ce.syntax:
+			stricter++
+			t.Logf("Ruby loads %q; Go: %v", c.YAML, err)
 		case err != nil:
 			t.Errorf("%q: Ruby loads it; Go: %v", c.YAML, err)
 		default:
-			got := map[string]any{"default": rs.def}
-			for _, tier := range Tiers {
-				sec := rs.tiers[tier]
-				signals := [][]any{}
-				for _, s := range sec.signals {
-					signals = append(signals, []any{s.source, orEmpty(s.scope)})
-				}
-				got[tier] = map[string]any{"paths": orEmpty(sec.paths), "labels": orEmpty(sec.labels), "signals": signals}
-			}
 			gotJSON, _ := json.Marshal(got)
 			var a, b any
 			json.Unmarshal(gotJSON, &a)
@@ -72,9 +69,32 @@ func TestYAMLCorpus(t *testing.T) {
 	t.Logf("%d rigor files, %d refused here where Ruby may load them", len(cases), stricter)
 }
 
-func orEmpty(list []string) []string {
-	if list == nil {
-		return []string{}
+// TestYAMLThatIsNotUTF8 cannot sit in the JSON corpus: Psych reads the file
+// as UTF-8, so a UTF-16 or UTF-32 one (which yaml.v3 would decode) is a
+// syntax error, critical.
+func TestYAMLThatIsNotUTF8(t *testing.T) {
+	utf16 := func(s string, bom []byte, le bool) string {
+		b := append([]byte{}, bom...)
+		for _, r := range s {
+			if le {
+				b = append(b, byte(r), 0)
+			} else {
+				b = append(b, 0, byte(r))
+			}
+		}
+		return string(b)
 	}
-	return list
+	text := "version: 1\ndefault: light\n"
+	for name, data := range map[string]string{
+		"UTF-16LE": utf16(text, []byte{0xFF, 0xFE}, true),
+		"UTF-16BE": utf16(text, []byte{0xFE, 0xFF}, false),
+		"UTF-32":   "\x00\x00\xFE\xFF" + text,
+		"Latin-1":  text + "# caf\xe9\n",
+	} {
+		_, err := ConfigRules(data, "cfg.yml")
+		var ce *ConfigError
+		if !errors.As(err, &ce) || !ce.Syntax() {
+			t.Errorf("%s: %v, want a syntax error", name, err)
+		}
+	}
 }

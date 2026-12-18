@@ -32,8 +32,11 @@ func TestCorpus(t *testing.T) {
 	for _, p := range c.Patterns {
 		re, err := Compile(p.Pattern)
 		if string(p.Ruby) == `"error"` {
+			var e *Error
 			if err == nil {
 				t.Errorf("%q: Ruby refuses it (%s), Go accepts it", p.Pattern, p.Message)
+			} else if errors.As(err, &e) && e.Construct == "" && err.Error() != p.Message {
+				t.Errorf("%q: Ruby: %s; Go: %v", p.Pattern, p.Message, err)
 			}
 			continue
 		}

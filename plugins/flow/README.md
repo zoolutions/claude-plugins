@@ -275,8 +275,15 @@ the change is critical, and the `--json` reason reads `bad signal "<pattern>": n
 | nesting deeper than 200 | — | — |
 | case-folding expansion too large | `(?i)` and a long run of `s`, `f` | — |
 
-The YAML is read as Psych's `safe_load` reads it (Ruby 3.4, psych 5.2): no aliases, no Ruby classes
-(a symbol, a date or `!ruby/object` is an error), `yes`/`no`/`on`/`off` are booleans while `y` and
-`n` are strings, `<<` merges, a duplicate key keeps its last value and a leading BOM counts as a
-column, as in Psych. The differences only ever raise the tier: a syntax error's wording is yaml.v3's,
-not libyaml's, and `!!binary`, `!!omap`, `!ruby/...` tags Psych would load are errors here.
+The YAML is read as Psych's `safe_load` reads it (Ruby 3.4, psych 5.2): only the first document, no
+aliases, no Ruby classes (a symbol, a date or `!ruby/object` is an error), `yes`/`no`/`on`/`off` are
+booleans while `y` and `n` are strings, `<<` merges, a duplicate key keeps its last value and a
+leading BOM counts as a column. A file Psych refuses is refused. Some files Psych loads are refused
+too, so they are critical:
+- a `?` inside an unquoted flow scalar (`[app/pay?.rb]`): quote it, `["app/pay?.rb"]`;
+- the `\/` escape in a double-quoted scalar: write `/`;
+- a tab in a line's indentation, even where YAML allows one: indent with spaces;
+- `!!binary`, `!!omap`, a `!ruby/...` tag, and a mapping tagged `!!str` with keys besides `str`.
+
+A syntax error is worded by yaml.v3, not libyaml. When a file holds both an unknown alias and an
+earlier error, the alias error is reported.

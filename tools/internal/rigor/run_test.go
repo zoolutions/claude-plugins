@@ -67,12 +67,16 @@ func TestRunPrintsAResultItCannotRenderAsAFallback(t *testing.T) {
 	}
 }
 
+// panicking is a machine whose commands panic: Run's own recover answers,
+// past Classify's (repoRoot runs git before Classify does).
+type panicking struct{ sys.Real }
+
+func (panicking) Run(sys.RunOpts) sys.RunResult { panic("boom") }
+
 func TestRunRecoversAPanic(t *testing.T) {
-	r := newRepo(t)
-	panicHook = func() { panic("boom") }
-	defer func() { panicHook = nil }()
-	out, stderr, code := runInProcess(t, "", "--root", r.dir, "--summary")
-	if code != 0 || out != "Rigor: critical — fallback: boom\n" || !strings.Contains(stderr, "boom → critical") {
-		t.Fatalf("exit %d stdout %q stderr %q", code, out, stderr)
+	var out, errb bytes.Buffer
+	code := Run(panicking{}, []string{"--summary"}, strings.NewReader(""), &out, &errb)
+	if code != 0 || out.String() != "Rigor: critical — fallback: boom\n" || !strings.Contains(errb.String(), "flow-tools rigor: boom → critical") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
 	}
 }

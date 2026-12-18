@@ -25,6 +25,7 @@ type answer struct {
 	R json.RawMessage
 	E string
 	C string
+	S bool
 }
 
 // rubyEnv runs Ruby with its default gems only, as CI's Ruby 3.4 has them:

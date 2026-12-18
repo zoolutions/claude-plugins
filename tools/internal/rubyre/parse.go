@@ -2,6 +2,7 @@ package rubyre
 
 import (
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -102,6 +103,10 @@ func parse(pattern string) (tree node, named bool, err error) {
 		return nil, false, &Error{Msg: "invalid multibyte character"}
 	}
 	p := &parser{src: []rune(pattern), defined: map[string]bool{}}
+	if trailing := len(pattern) - len(strings.TrimRight(pattern, "\\")); trailing%2 == 1 {
+		// Ruby reads escapes before Onigmo sees the pattern.
+		return nil, false, &Error{Msg: "too short escape sequence"}
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(*Error)
@@ -469,21 +474,35 @@ func (p *parser) body(f flags) node {
 
 func (p *parser) namedGroup(close rune, f flags) node {
 	start := p.pos
-	for !p.eof() && p.peek() != close {
-		p.next()
-	}
-	if p.eof() {
-		p.fail("invalid group name")
+	// Onigmo refuses a name that starts with a digit or "-", and one with a
+	// ")" past its first character, which it reads to the pattern's end.
+	bad := !p.eof() && (isDigit(p.peek()) || p.peek() == '-')
+	paren := false
+	for !p.eof() && (paren || p.peek() != close) {
+		if p.next() == ')' && p.pos-1 > start {
+			paren = true
+		}
 	}
 	name := string(p.src[start:p.pos])
-	p.next()
-	if !validName(name) {
-		for _, r := range name {
-			if r >= 0x80 {
-				p.reject("duplicate or non-ASCII group name")
-			}
-		}
+	switch {
+	case paren:
 		p.fail("invalid group name <" + name + ">")
+	case p.eof() && name == "":
+		p.fail("end pattern with unmatched parenthesis")
+	case p.eof():
+		p.fail("invalid group name <" + name + ">")
+	}
+	p.next()
+	switch {
+	case name == "":
+		p.fail("group name is empty")
+	case bad:
+		p.fail("invalid group name <" + name + ">")
+	}
+	for _, r := range name {
+		if r >= 0x80 {
+			p.reject("duplicate or non-ASCII group name")
+		}
 	}
 	if p.defined[name] {
 		p.reject("duplicate or non-ASCII group name")
@@ -492,19 +511,6 @@ func (p *parser) namedGroup(close rune, f flags) node {
 	p.named = true
 	child := p.body(f)
 	return groupNode{kind: named, name: name, child: child}
-}
-
-func validName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for i, r := range name {
-		word := r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
-		if !word && !(i > 0 && isDigit(r)) {
-			return false
-		}
-	}
-	return true
 }
 
 // options reads (?imx-imx) or (?imx-imx:...).
