@@ -351,3 +351,20 @@ func TestTheDataCommentCannotCloseEarly(t *testing.T) {
 		t.Errorf("read back %v %v", back, err)
 	}
 }
+
+// A transcript line over 1 MB (a long tool result) is one row, read whole.
+func TestReadsATranscriptLineOverAMegabyte(t *testing.T) {
+	tr := newTree(t)
+	long := strings.Repeat("x", 1_200_000)
+	path := tr.write(worktreeDir, "big.jsonl", []obj{
+		assistant(1, "msg_big", tok{input: 1, output: 1}, ro{content: textBlock(long + " " + testBranch)}),
+		assistant(2, "msg_after", tok{input: 1, output: 1}, ro{}),
+	}, nil)
+	tx, err := tr.env.transcript(path, testBranch)
+	if err != nil || len(tx.Rows) != 2 || !tx.Rows[0].Mentions {
+		t.Fatalf("rows %v %v", tx, err)
+	}
+	if text := tx.Rows[0].Text; text == nil || len([]rune(*text)) != 400 {
+		t.Errorf("text is the first 400 characters: %v", text)
+	}
+}

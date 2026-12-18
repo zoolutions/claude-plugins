@@ -3758,6 +3758,32 @@
 {"fn":"waits","args":["until ruby load.rb\n\tdo echo \"a done b\"; sleep 60"],"want":false}
 {"fn":"waits","args":["gh pr view 7 && break\nwhile true; \tdo gh pr view 7 && break ;sleep 5; done\nsleep 30"],"want":false}
 {"fn":"waits","args":["x=done1 ;while true; doé x=done1; sleep\t30; done_"],"want":false}
+{"fn":"waits","args":["for a in 1; do echo; done; for b in 2; do sleep 60; done"],"want":true}
+{"fn":"waits","args":["for a in 1; do echo; done; until y; do sleep 60; done"],"want":true}
+{"fn":"waits","args":["until x; do :; done\nwhile y; do sleep 10; done"],"want":true}
+{"fn":"waits","args":["for i in 1; do x; do sleep 60; done"],"want":true}
+{"fn":"waits","args":["for i; do :; done; do sleep 60"],"want":true}
+{"fn":"waits","args":["sleep 60; for i in 1; do echo; done"],"want":false}
+{"fn":"waits","args":["for i in 1; do sleep 5; sleep 60; done"],"want":true}
+{"fn":"waits","args":["for i in 1; do for j in 2; do sleep 60; done; done"],"want":true}
+{"fn":"waits","args":["for i in 1\n; do sleep 60; done"],"want":false}
+{"fn":"waits","args":["for i in 1\ndo sleep 60; done"],"want":true}
+{"fn":"waits","args":["for i in 1\n\ndo sleep 60; done"],"want":true}
+{"fn":"waits","args":["while true\necho; do sleep 60; done"],"want":false}
+{"fn":"waits","args":["for i in 1; echo\ndo sleep 60"],"want":true}
+{"fn":"waits","args":["for; do sleep 60"],"want":true}
+{"fn":"waits","args":["until;do sleep 99"],"want":true}
+{"fn":"waits","args":["for i in 1;do done; sleep 60"],"want":false}
+{"fn":"waits","args":["for x;do donex sleep 60"],"want":true}
+{"fn":"waits","args":["for x;do _done sleep 60"],"want":true}
+{"fn":"waits","args":["for x;do done_ sleep 60"],"want":true}
+{"fn":"waits","args":["for x;do sleep 60done"],"want":false}
+{"fn":"waits","args":["for x; do sleep 600 & wait; done"],"want":true}
+{"fn":"waits","args":["while :; do while :; do sleep 1; done; sleep 30; done"],"want":false}
+{"fn":"waits","args":["for x; do sleepy 60; sleep 60; done"],"want":true}
+{"fn":"waits","args":["for x; do # done\nsleep 60; done"],"want":false}
+{"fn":"waits","args":["for x; do echo \"done\"; sleep 60; done"],"want":false}
+{"fn":"waits","args":["for x; do echo 'not done yet'; sleep 60; done"],"want":false}
 {"fn":"waits","args":["gh pr checks 12 --watch"],"want":true}
 {"fn":"commits","args":["gh pr checks 12 --watch"],"want":false}
 {"fn":"waits","args":["gh pr checks --watch"],"want":true}

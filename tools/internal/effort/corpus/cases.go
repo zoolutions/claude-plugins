@@ -334,6 +334,11 @@ func All() []Case {
 	ascii := tree{own + "a.jsonl": {Text: Lines(Asst(1, "m", "fix-é", opus, Usage(1, 1, 1)))}}
 	ascii[own+"a.jsonl"] = File{Text: strings.ReplaceAll(ascii[own+"a.jsonl"].Text, "é", `\u00e9`)}
 	add("nonascii/1", ascii, stubs, nil, nil, "--branch", "fix-é", "--json")
+	// POSIXLY_CORRECT: OptionParser stops at the first argument that is no
+	// option.
+	for i, args := range [][]string{{"5", "--write"}, {"--json", "5", "--write"}, {"--json", "5"}, {"-h", "5"}} {
+		add(fmt.Sprintf("posix/%d", i), base(), stubs, map[string]string{"POSIXLY_CORRECT": "1"}, nil, args...)
+	}
 	// A projects directory given with a trailing slash, and another HOME.
 	add("projects-slash", base(), stubs, map[string]string{"CLAUDE_PROJECTS_DIR": "@ROOT@/projects/"}, nil, "--json")
 	add("config-dir", base(), stubs, map[string]string{"CLAUDE_PROJECTS_DIR": "", "CLAUDE_CONFIG_DIR": "@ROOT@"}, nil, "--json")

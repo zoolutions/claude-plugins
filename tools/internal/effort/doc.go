@@ -17,12 +17,16 @@
 //   - stderr: its wording differs. -h prints Ruby's banner unchanged, so it
 //     still says effort.rb.
 //   - Ruby crashes with a backtrace on an unreadable transcript, .meta.json
-//     or --estimate file, a .meta.json that is JSON but not an object, gh
-//     output that is JSON but not an object (or holds a commit, comment or
-//     issue reference that is not one), a carried estimate it cannot
-//     render, a size that is not XS–XL; the port prints `effort: <what>`
-//     and exits 1, after the same git and gh calls, except where Ruby reads
-//     a JSON string as a String (String#[]) or gh's `false` as no PR.
+//     or --estimate file, a .meta.json holding a number, true or an Array
+//     (null, false and a string it reads, and so does the port), gh output
+//     that is JSON but not an object (or holds a commit, comment or issue
+//     reference that is not one), a carried estimate it cannot render, a
+//     size that is not XS–XL; the port prints `effort: <what>` and exits 1,
+//     after the same git and gh calls, except where Ruby reads gh's `false`
+//     as no PR.
+//   - A --branch or --session id that is not ASCII crashes Ruby on the first
+//     transcript holding a byte that is not ASCII; the port exits 1 there
+//     too (#84).
 //   - A token count that is true, false, an Array or a Hash (Ruby raises
 //     NoMethodError on to_i) counts 0; one past int64 saturates.
 //   - A transcript field Claude Code writes as a string or a number (a

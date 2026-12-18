@@ -32,6 +32,9 @@ type Spec struct {
 	// UTF8 is a UTF-8 locale: Ruby's ARGV is then UTF-8, and an argument
 	// that is not raises ArgumentError when OptionParser matches it.
 	UTF8 bool
+	// Posix is POSIXLY_CORRECT set (to anything): parse! then stops at the
+	// first argument that is no option and leaves it and the rest alone.
+	Posix bool
 }
 
 // Parsed is what Parse found; a later occurrence of an option wins in
@@ -425,6 +428,10 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				return nil, &Error{"invalid argument: " + arg}
 			}
 		default:
+			if p.Posix {
+				p.parsed.Rest = append(p.parsed.Rest, args[i-1:]...)
+				return p.parsed, nil
+			}
 			p.parsed.Rest = append(p.parsed.Rest, arg)
 		}
 	}

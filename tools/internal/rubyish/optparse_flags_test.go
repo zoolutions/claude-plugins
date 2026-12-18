@@ -68,6 +68,25 @@ func TestParseFlagsDescriptionsChecksAndLists(t *testing.T) {
 	}
 }
 
+// Ruby under POSIXLY_CORRECT (order!, not permute!).
+func TestParseStopsAtTheFirstNonOptionUnderPOSIXLYCORRECT(t *testing.T) {
+	posix := flagSpec
+	posix.Posix = true
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"5", "--write"}, `ok map[] [] ["5" "--write"]`},
+		{[]string{"--write", "5", "--", "--write"}, `ok map[write:true] [] ["5" "--" "--write"]`},
+		{[]string{"--write", "--", "5"}, `ok map[write:true] [] ["5"]`},
+		{[]string{"-", "--write"}, `ok map[] [] ["-" "--write"]`},
+	} {
+		if got := outcome(Parse(c.args, posix)); got != c.want {
+			t.Errorf("%q: got %s, want %s", c.args, got, c.want)
+		}
+	}
+}
+
 func TestHelpPrintsDescriptionsAtColumn38(t *testing.T) {
 	_, err := Parse([]string{"-h"}, flagSpec)
 	var ex *Exit

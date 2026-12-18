@@ -30,7 +30,8 @@ var options = []rubyish.Opt{
 // stderr), 2 for a usage error; --help exits 0, --version 1, as
 // OptionParser's do.
 func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: prog, Banner: banner, UTF8: utf8Argv(system, args)})
+	_, posix := system.Getenv("POSIXLY_CORRECT")
+	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: prog, Banner: banner, UTF8: utf8Argv(system, args), Posix: posix})
 	var exit *rubyish.Exit
 	var usage *rubyish.Error
 	var raised *rubyish.Raise

@@ -124,3 +124,54 @@ func TestGoldenCLI(t *testing.T) {
 		}
 	}
 }
+
+// TestWriteTwiceIsIdempotent writes the section into the body the first
+// --write produced (Ruby's, from the golden): the second edit sends the
+// same body, and the data comment Ruby wrote reads back.
+func TestWriteTwiceIsIdempotent(t *testing.T) {
+	var first golden
+	for _, g := range readGoldens(t, "cli.jsonl") {
+		if g.Name == "base/04" {
+			first = g
+		}
+	}
+	_, body, ok := strings.Cut(first.Log, "$ gh [pr] [edit] [5] [--body-file] [-]\n<<<")
+	if !ok || first.Code != 0 {
+		t.Fatalf("no first write in the golden: %q", first.Log)
+	}
+	body = strings.TrimSuffix(body, ">>>\n")
+	var c corpus.Case
+	for _, k := range corpus.All() {
+		if k.Name == "base/04" {
+			c = k
+		}
+	}
+	root := t.TempDir()
+	env, dir, err := corpus.Materialize(root, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := []string{"gh", "pr", "view", "5", "--json", "body"}
+	text, _ := json.Marshal(map[string]string{"body": strings.ReplaceAll(body, "@NOW@", "2026-10-19T00:00:00Z")})
+	if err := os.WriteFile(filepath.Join(root, "_stubs", corpus.Key(view)+".out"), text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &stubbed{root: root, dir: dir, env: map[string]string{}}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		s.env[k] = v
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run(s, corpus.Args(root, c), strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("second write: exit %d: %s", code, stderr.String())
+	}
+	_, second, _ := strings.Cut(corpus.Mask(root, s.log.String()), "$ gh [pr] [edit] [5] [--body-file] [-]\n<<<")
+	if second = strings.TrimSuffix(second, ">>>\n"); second != body {
+		t.Errorf("the second write changed the body:\n first %q\nsecond %q", body, second)
+	}
+	start := strings.Index(body, dataPrefix)
+	data, err := readData(body[start:])
+	if err != nil || data == nil || data.Value("v") == nil {
+		t.Errorf("Ruby's data comment: %v %v", data, err)
+	}
+}

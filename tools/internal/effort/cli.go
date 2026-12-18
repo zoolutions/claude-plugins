@@ -56,7 +56,8 @@ func (e *env) spec(utf8 bool) rubyish.Spec {
 		}
 		return nil
 	}
-	return rubyish.Spec{Prog: "effort.rb", Banner: banner, UTF8: utf8, Opts: []rubyish.Opt{
+	_, posix := e.sys.Getenv("POSIXLY_CORRECT")
+	return rubyish.Spec{Prog: "effort.rb", Banner: banner, UTF8: utf8, Posix: posix, Opts: []rubyish.Opt{
 		{Name: "pr", Arg: "N", Check: func(val string) error {
 			if _, ok := prNumber(val); !ok {
 				return errInvalid

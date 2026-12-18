@@ -131,6 +131,20 @@ func helperCases() []helperCase {
 		}
 		cases = append(cases, hc("waits", cmd))
 	}
+	// Several loops, separators and sleeps in one command (the port matches
+	// the loop half of WAIT_COMMAND by hand).
+	for _, cmd := range []string{
+		"for a in 1; do echo; done; for b in 2; do sleep 60; done", "for a in 1; do echo; done; until y; do sleep 60; done",
+		"until x; do :; done\nwhile y; do sleep 10; done", "for i in 1; do x; do sleep 60; done", "for i; do :; done; do sleep 60",
+		"sleep 60; for i in 1; do echo; done", "for i in 1; do sleep 5; sleep 60; done", "for i in 1; do for j in 2; do sleep 60; done; done",
+		"for i in 1\n; do sleep 60; done", "for i in 1\ndo sleep 60; done", "for i in 1\n\ndo sleep 60; done", "while true\necho; do sleep 60; done",
+		"for i in 1; echo\ndo sleep 60", "for; do sleep 60", "until;do sleep 99", "for i in 1;do done; sleep 60", "for x;do donex sleep 60",
+		"for x;do _done sleep 60", "for x;do done_ sleep 60", "for x;do sleep 60done", "for x; do sleep 600 & wait; done",
+		"while :; do while :; do sleep 1; done; sleep 30; done", "for x; do sleepy 60; sleep 60; done", "for x; do # done\nsleep 60; done",
+		`for x; do echo "done"; sleep 60; done`, "for x; do echo 'not done yet'; sleep 60; done",
+	} {
+		cases = append(cases, hc("waits", cmd))
+	}
 	for _, cmd := range []string{"gh pr checks 12 --watch", "gh pr checks --watch", "ghé pr checks 1 --watch", "gh  run  watch 9",
 		"gh run watcher", "gh run watch_", "xgh run watch", "gh pr checks12 --watch", "gh pr checks 1 --watch-é", "gh\vrun watch",
 		"gh\u00a0run watch", "éfor i in 1; do sleep 60; done", "for i in 1; do sleep 60; doneé", "forx i; do sleep 60; done",
