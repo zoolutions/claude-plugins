@@ -23,7 +23,7 @@ func TestVersionAndTools(t *testing.T) {
 		t.Errorf("--tools = %d %q", code, stdout.String())
 	}
 	stderr.Reset()
-	if code := run([]string{"rigor"}, strings.NewReader(""), &stdout, &stderr); code != 2 ||
+	if code := run([]string{"no-such-tool"}, strings.NewReader(""), &stdout, &stderr); code != 2 ||
 		!strings.Contains(stderr.String(), "is not a tool of this binary") {
 		t.Errorf("an unregistered tool = %d %q", code, stderr.String())
 	}

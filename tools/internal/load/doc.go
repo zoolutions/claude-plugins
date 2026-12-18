@@ -25,4 +25,11 @@
 //     run on under Linux (sched_getaffinity); on macOS Ruby asks for the
 //     online CPUs (_SC_NPROCESSORS_ONLN) and Go for hw.ncpu, the same
 //     number unless a CPU is offline. Neither reads a cgroup: cores does.
+//   - a command is found as os/exec finds it: with PATH unset, through a
+//     relative PATH entry, or a script without "#!", the port reads that
+//     signal as unknown where Ruby runs it (its default PATH, the entry,
+//     /bin/sh).
+//   - a NUL byte in /proc/self/cgroup's path, which the kernel never
+//     writes: Ruby's File.join raises and the CPU and memory signals are
+//     unknown; the port reads the cgroup files.
 package load

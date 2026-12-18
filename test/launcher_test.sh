@@ -485,9 +485,9 @@ t_dev_builds_and_runs_go() {
   setup
   write_lock ""
   ln -s "$repo/tools" "$case_dir/tools"
-  run FLOW_TOOLS_DEV=1 -- load x
-  check "the Go binary answered (load is not ported)" has "$err" "is not a tool of this binary"
-  check "exit 2 from the binary" is "$status" 2
+  run FLOW_TOOLS_DEV=1 -- --version
+  check "the Go binary answered (--version has no Ruby script)" has "$out" "flow-tools dev"
+  check "exit 0 from the binary" is "$status" 0
   check "built into the cache" test -x "$cache_home/zoolutions-claude-plugins/flow-tools/dev/flow-tools"
   check "a dev build" is "$("$cache_home/zoolutions-claude-plugins/flow-tools/dev/flow-tools" --version)" "flow-tools dev"
   check "no temp dirs" no_temp_files

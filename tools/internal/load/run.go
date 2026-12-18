@@ -1,8 +1,10 @@
 package load
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
@@ -43,17 +45,22 @@ func crash(stderr io.Writer, err error) int {
 	return 1
 }
 
-// pwd is Dir.pwd: getcwd's path, every symlink resolved (Go's Getwd may
-// return $PWD's spelling of it).
+// pwd is Dir.pwd: getcwd's path, every symlink resolved. macOS's getcwd
+// still names a removed directory, where getcwd(3) fails: a path that no
+// longer exists raises as Ruby does.
 func pwd(system sys.System) (string, error) {
 	wd, err := system.Getwd()
 	if err != nil {
 		return "", &Raise{"Errno::ENOENT", err.Error()}
 	}
-	if real, err := system.Realpath(wd); err == nil {
-		return real, nil
+	real, err := system.Realpath(wd)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", &Raise{"Errno::ENOENT", "No such file or directory - getcwd"}
 	}
-	return wd, nil
+	if err != nil {
+		return wd, nil
+	}
+	return real, nil
 }
 
 // utf8Argv is whether Ruby's ARGV is UTF-8. It matters even for ASCII: a

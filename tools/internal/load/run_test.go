@@ -2,6 +2,7 @@ package load
 
 import (
 	"bytes"
+	"io/fs"
 	"reflect"
 	"strings"
 	"testing"
@@ -117,6 +118,36 @@ func TestRunPwd(t *testing.T) {
 		t.Errorf("pwd = %q %v", got, err)
 	}
 }
+
+// macOS's getcwd still names a removed directory, where Ruby's getcwd(3)
+// raises: exit 1, nothing on stdout and no df.
+func TestRunInARemovedDirectoryRaises(t *testing.T) {
+	f := macos()
+	f.Cwd = "/gone"
+	stdout, stderr, code := runLoad(f)
+	if code != 1 || stdout != "" || !strings.Contains(stderr, "Errno::ENOENT") {
+		t.Errorf("= %d %q %q", code, stdout, stderr)
+	}
+	for _, c := range ran(f) {
+		if strings.HasPrefix(c, "df ") {
+			t.Errorf("ran %q", c)
+		}
+	}
+}
+
+// A directory realpath cannot resolve for another reason (an unsearchable
+// parent) is still getcwd's path.
+func TestPwdKeepsGetcwdsPathWhenRealpathIsDenied(t *testing.T) {
+	if got, err := pwd(&deniedRealpath{macos()}); got != "/work" || err != nil {
+		t.Errorf("pwd = %q %v", got, err)
+	}
+}
+
+type deniedRealpath struct{ *sysfake.Fake }
+
+func (d *deniedRealpath) Getwd() (string, error) { return "/work", nil }
+
+func (d *deniedRealpath) Realpath(string) (string, error) { return "", fs.ErrPermission }
 
 type brokenCwd struct{ *sysfake.Fake }
 

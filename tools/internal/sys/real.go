@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"syscall"
 	"time"
 )
 
@@ -114,7 +115,9 @@ func (Real) MkdirTemp(dir, pattern string) (string, error) { return os.MkdirTemp
 
 func (Real) RemoveAll(path string) error { return os.RemoveAll(path) }
 
-func (Real) Getwd() (string, error) { return os.Getwd() }
+// Getwd is getcwd's path, never $PWD's spelling of it (os.Getwd trusts $PWD,
+// which may differ in case or symlinks).
+func (Real) Getwd() (string, error) { return syscall.Getwd() }
 
 func (Real) Getenv(key string) (string, bool) { return os.LookupEnv(key) }
 
