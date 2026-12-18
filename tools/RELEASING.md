@@ -4,7 +4,7 @@ A `tools-vX.Y.Z` tag runs [`.github/workflows/release.yml`](../.github/workflows
 
 | Job | Does |
 |---|---|
-| `build` | `flow-tools` for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64 and windows/amd64 (stamped `-X main.version=X.Y.Z`), `machine-tools` for the four unix targets (unstamped, so its bytes depend only on the source) |
+| `build` | `flow-tools` for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64 and windows/amd64 (stamped `-X main.version=X.Y.Z`), `machine-tools` for the four unix targets with `.github/scripts/build-machine-tools.sh` (unstamped, so its bytes depend only on the source), and fails when one differs from the copy committed under `plugins/machine/bin` |
 | `publish` | `checksums.txt`, a provenance attestation for every binary, and the GitHub Release with the 9 binaries and `checksums.txt` |
 | `bump` | a PR from `tools-lock/X.Y.Z` that pins `plugins/flow/tools.lock` to the release: its version, the four unix hashes and `ported=` (what the released `flow-tools --tools` prints) |
 
@@ -12,6 +12,22 @@ Merging the bump PR is the update: the plugins carry no `version`, so users get 
 the marketplace. A pull request that touches `tools/`, `.github/scripts/` or the workflow runs only
 `build`. [`tools-lock.yml`](../.github/workflows/tools-lock.yml) fails any change whose lock does not
 match the checksums of the release it names (`.github/scripts/check-tools-lock.sh`).
+
+**The machine binaries are committed, not downloaded.** From the cut-over (#75) on, launchd,
+systemd and the SessionStart hook run `plugins/machine/bin/machine-tools` (a dispatcher) at a
+fixed path, with no network; until then they still run `machine.rb`. The test
+workflow's `machine` job fails any change whose four `machine-tools-<os>-<arch>` files differ from
+a rebuild (`.github/scripts/build-machine-tools.sh --check`), so a PR that changes
+`tools/cmd/machine-tools` or a package it imports commits its rebuild:
+
+```bash
+.github/scripts/build-machine-tools.sh plugins/machine/bin   # the toolchain of tools/go.mod, no -X
+```
+
+`build` then fails a tag whose `machine-tools` differ from the files its commit carries, so the
+released binaries are the committed ones, byte for byte, and their provenance attestation verifies
+the committed files too (`gh attestation verify plugins/machine/bin/machine-tools-darwin-arm64 --repo
+zoolutions/claude-plugins`). The bump PR has nothing to copy: `main` already carries them.
 
 ## When
 

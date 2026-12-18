@@ -6,11 +6,11 @@ plugin cache copies only the plugin directories, so users get the released binar
 | Path | What |
 |---|---|
 | `cmd/flow-tools` | the flow plugin's binary: `flow-tools <tool> [args]`, run through `plugins/flow/bin/flow-tools` |
-| `cmd/machine-tools` | the machine plugin's binary |
+| `cmd/machine-tools` | the machine plugin's binary: `machine-tools <command> [args]` (`report`, `reap`, `govern`, `status`, `run`, `log`), committed per platform under `plugins/machine/bin` and run through its dispatcher there |
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")` |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
 | `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/<tool>` | one package per ported tool |
 | `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
@@ -23,6 +23,9 @@ From the repository root:
 (cd tools && go vet ./... && go test ./...)
 sh test/launcher_test.sh                      # the launcher
 sh test/tools_lock_test.sh                    # the release's tools.lock scripts
+sh test/machine_dispatcher_test.sh            # plugins/machine/bin/machine-tools
+sh test/machine_procname_test.sh              # ps names the binary `machine <command>`
+.github/scripts/build-machine-tools.sh --check   # the committed machine binaries equal a rebuild
 ```
 
 CI runs them on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd64 and linux/arm64;
@@ -63,3 +66,8 @@ It prints `cases: N mismatches: 0`. Ported: `budget`. It differs from the script
   library borrows its `posixrules` file; half a rule (`EST5EDT,M3.2.0`); DST all year, before 1970; an
   offset of more than 24 hours; a string glibc rejects (`ABC1:`), which glibc still reads near
   the epoch.
+
+`sh tools/parity/machine.sh` runs `machine.rb` and `machine-tools` on the same command lines against
+stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a
+process), then once on the live process table, and prints `parity: identical`. `RUBY=/usr/bin/ruby`
+checks it against the Ruby the machine's schedules run today.

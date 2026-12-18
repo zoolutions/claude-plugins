@@ -69,7 +69,8 @@ func Strip(s string) string { return strings.Trim(s, StripChars) }
 // Split is String#split(regexp) without a limit: each match's captures
 // that matched join the fields, trailing empty fields are dropped and an
 // empty string gives no fields. The patterns used here never match the
-// empty string.
+// empty string. s must be valid UTF-8 (Scrub it): Ruby raises on bytes
+// that are not, where Split splits them.
 func Split(re *regexp.Regexp, s string) []string {
 	if s == "" {
 		return nil
@@ -90,7 +91,8 @@ func Split(re *regexp.Regexp, s string) []string {
 }
 
 // SplitString is String#split(string) without a limit; a single space
-// splits as awk does, on runs of ASCII whitespace.
+// splits as awk does, on runs of ASCII whitespace. s must be valid UTF-8,
+// as for Split.
 func SplitString(s, sep string) []string {
 	if sep == " " {
 		fields := strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune("\t\n\v\f\r ", r) })
