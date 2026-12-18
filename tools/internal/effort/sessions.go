@@ -9,9 +9,11 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
+	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
 
 // How a session file was found.
@@ -412,9 +414,16 @@ func (e *env) expandPath(name string) (string, error) {
 	return filepath.Clean(name), nil
 }
 
-// cwd is Dir.pwd: getcwd(3), the physical directory. os.Getwd prefers a
-// $PWD that names it through a symlink (/tmp for /private/tmp).
+// cwd is Dir.pwd: getcwd(3), the physical directory as the disk spells
+// it. os.Getwd prefers a $PWD that names it through a symlink (/tmp for
+// /private/tmp) or in another case on a case-insensitive disk, so on the
+// real machine the kernel is asked; a test's System gets symlinks resolved.
 func (e *env) cwd() string {
+	if _, real := e.sys.(sys.Real); real {
+		if cwd, err := syscall.Getwd(); err == nil {
+			return cwd
+		}
+	}
 	cwd, _ := e.sys.Getwd()
 	if real, err := filepath.EvalSymlinks(cwd); err == nil {
 		return real

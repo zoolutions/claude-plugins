@@ -61,6 +61,28 @@ func TestARelativeSessionFromASymlinkedDirectoryCountsOnce(t *testing.T) {
 	}
 }
 
+// On a case-insensitive disk, a directory entered in another case is still
+// the disk's spelling to getcwd, as to Ruby's Dir.pwd.
+func TestTheWorkingDirectoryIsSpelledAsOnDisk(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	onDisk := filepath.Join(dir, "CaseDir")
+	if err := os.Mkdir(onDisk, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	miscased := filepath.Join(dir, "casedir")
+	if _, err := os.Stat(miscased); err != nil {
+		t.Skip("a case-sensitive disk")
+	}
+	t.Chdir(miscased)
+	t.Setenv("PWD", miscased)
+	if got := newEnv(sys.Real{}).cwd(); got != onDisk {
+		t.Errorf("cwd = %q, want %q", got, onDisk)
+	}
+}
+
 // Dir.home: HOME when set, even empty; the passwd entry when unset.
 func TestTheProjectsDirectoryFollowsDirHome(t *testing.T) {
 	u, err := osuser.Current()

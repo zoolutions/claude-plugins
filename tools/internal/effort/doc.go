@@ -38,4 +38,7 @@
 //     them. A projects directory written with trailing slashes is read
 //     without them. `~user` in a --session path is not expanded.
 //   - Under a locale that is not UTF-8, an argument that is not ASCII.
+//   - With HOME unset, the home is the passwd entry; a release build (no
+//     cgo) on Linux reads /etc/passwd only, so a user known only through
+//     NSS (LDAP, sssd) gets "/.claude/projects" where Ruby finds the home.
 package effort
