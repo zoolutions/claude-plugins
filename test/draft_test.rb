@@ -8,42 +8,64 @@ require "minitest/autorun"
 
 class DraftTest < Minitest::Test
   PLUGINS = File.expand_path("../plugins", __dir__)
+  FINISH = "flow/skills/finish-prs/SKILL.md"
 
   def read(path) = File.read(File.join(PLUGINS, path), encoding: "UTF-8")
 
-  def test_every_skill_that_opens_a_pr_opens_a_draft
-    %w[
-      flow/skills/lfg/SKILL.md
-      rails-app/skills/appsignal-debug/SKILL.md
-      rails-app/skills/architect/SKILL.md
-      ruby-gem/skills/release/SKILL.md
-    ].each do |path|
-      text = read(path)
+  def finish = read(FINISH)
 
-      assert_includes text, "gh pr create --draft", "#{path} opens a PR without --draft"
+  # Every file under plugins/, so a new skill that opens a PR is held to it too.
+  def test_every_gh_pr_create_in_any_plugin_opens_a_draft
+    openers = Dir.glob(File.join(PLUGINS, "**", "*.md")).select { File.read(it, encoding: "UTF-8").include?("gh pr create") }
+
+    assert_operator openers.size, :>=, 4, "the four known openers went missing"
+    openers.each do |path|
+      text = File.read(path, encoding: "UTF-8")
+
       refute_match(/gh pr create(?! --draft)/, text, "#{path} has a gh pr create without --draft")
       refute_match(/\*\*ready for review\*\*/, text, "#{path} still opens the PR ready for review")
     end
   end
 
-  def test_finish_prs_marks_the_pr_ready_only_when_the_agent_is_done
-    text = read("flow/skills/finish-prs/SKILL.md")
-
-    assert_includes text, "### 2c′. Ready for review"
-    assert_includes text, "gh pr ready <PR>"
-    assert_includes text, "gh pr ready <PR> --undo"
-    assert_match(/isDraft/, text)
+  def test_the_known_openers_name_the_draft
+    %w[
+      flow/skills/lfg/SKILL.md
+      rails-app/skills/appsignal-debug/SKILL.md
+      rails-app/skills/architect/SKILL.md
+      ruby-gem/skills/release/SKILL.md
+    ].each { assert_includes read(it), "gh pr create --draft", it }
   end
 
-  def test_finish_prs_never_merges_or_hands_over_a_draft
-    text = read("flow/skills/finish-prs/SKILL.md")
+  def test_ready_only_after_the_gates_and_the_validator
+    assert_includes finish, "### 2c′. Ready for review"
+    assert_match(/\*\*Draft → ready\.\*\* Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass/, finish)
+    assert_match(/Then run `gh pr ready <PR>`\./, finish)
+  end
 
-    assert_match(/Not a draft\./, text)
-    assert_match(/Merge a draft/, text)
+  # The bot skips drafts, so nothing is merge-ready until it has seen the head.
+  def test_after_ready_the_bot_reviews_before_merge_ready
+    assert_match(/\*\*After ready, wait for the bot\.\*\*/, finish)
+    assert_match(/the bot has reviewed `headRefOid` in any state/, finish)
+    assert_match(/The review bot has reviewed the head\s+\(2c′'s after-ready wait\)/, finish)
+  end
+
+  def test_a_code_change_after_ready_goes_back_to_draft
+    assert_match(/first runs `gh pr ready <PR> --undo`, then\s+marks it ready again/, finish)
+  end
+
+  def test_someone_elses_draft_is_never_marked_ready
+    assert_match(/\*\*Someone else's draft\*\* is left as its author set it, never marked ready for them/, finish)
+    assert_match(/`automerge` parks it \(2f\) with `draft by <author>`/, finish)
+  end
+
+  def test_a_draft_is_never_merge_ready_or_merged
+    assert_match(/a draft is never merge-ready,\s+in either mode/, finish)
+    assert_match(/^- Merge a draft, or report one merge-ready/, finish)
+    assert_match(/The PR is ready \(2c′\), never a draft: a trigger spent on a draft/, finish)
   end
 
   def test_lfg_and_the_readme_say_when_the_draft_turns_ready
-    assert_match(%r{draft until `/flow:finish-prs` 2c′}, read("flow/skills/lfg/SKILL.md"))
-    assert_match(/draft/, read("flow/README.md"))
+    assert_match(%r{The PR stays a draft until `/flow:finish-prs` 2c′ marks it ready}, read("flow/skills/lfg/SKILL.md"))
+    assert_includes read("flow/README.md"), "each a draft until its gates hold, then marked ready"
   end
 end

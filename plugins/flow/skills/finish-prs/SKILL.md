@@ -116,26 +116,34 @@ A PR is a draft while you work on it (`/flow:lfg` opens it as one), and is marke
 you are done: a draft cannot be merged, so its readiness tells the user the work is finished.
 `gh pr view <PR> --json isDraft` each round.
 
-- **Draft → ready.** Once 2d's gates 1–3 hold and gate 6 (the validator) holds for the head, run
-  `gh pr ready <PR>`. The review bot often skips drafts, so it reviews from here; gate 4 reads that
-  review.
+- **Draft → ready.** Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass
+  its table calls for at this head, the last answer not `BLOCK` (light: none; standard: once its one
+  run of this invocation is spent, a later change calls for none). Then run `gh pr ready <PR>`.
+- **After ready, wait for the bot.** The review bot often skips drafts, so its first review of the
+  head starts here, as do workflows keyed to `ready_for_review`. Wait (Phase 3) until those checks
+  have finished and the bot has reviewed `headRefOid` in any state (gate 4's query; coderabbit: its
+  check on the head; none: skip). No review of the head after one wait: with the cubic MCP loaded,
+  2d′'s one trigger for this head; still none → default mode reports merge-ready with
+  `review bot has not reviewed <short sha>`, `automerge` parks (2f).
 - **Ready → draft.** A round that will push a code change to a ready PR (a CI fix, a review
   finding, a validator blocker, a conflict resolution) first runs `gh pr ready <PR> --undo`, then
   marks it ready again when the gates hold anew. A body edit, a thread reply or a merge of the base
   that resolves no conflict leaves it ready.
-- A PR someone else opened is left as its author set it: report it, never mark it ready for them.
+- **Someone else's draft** is left as its author set it, never marked ready for them: default mode
+  reports it, `automerge` parks it (2f) with `draft by <author>`.
 
 ### 2d. Merge-ready
 
 Wait first while anything is still running (Phase 3): every gate reads a finished state.
 
-**Not a draft.** Every gate below reads a PR 2c′ marked ready; a draft is never merge-ready, in
-either mode.
+**Not a draft.** 2c′ reads gates 1–3 and 6 on the draft. Gates 4 and 5, the merge-ready report and
+the merge need a PR 2c′ marked ready and its after-ready wait done: a draft is never merge-ready,
+in either mode.
 
 **Default mode:** `mergeable == MERGEABLE`; every check finished and green
 (`gh pr checks <PR> --json name,state,bucket`: each bucket `pass` or `skipping`); `reviewDecision`
-not `CHANGES_REQUESTED`; zero unresolved threads (gate 3). The review bot's check is one of the
-checks, so its review of the head has posted; a new comment from it is an open thread.
+not `CHANGES_REQUESTED`; zero unresolved threads (gate 3). The review bot has reviewed the head
+(2c′'s after-ready wait); a new comment from it is an open thread.
 
 **`automerge` mode:** all of these, cheapest first. `reviewDecision` is ignored (bots never feed it).
 A PR whose base is not `main` needs only gates 1–3 and 6: 2e parks it instead of merging.
@@ -175,7 +183,8 @@ A PR whose base is not `main` needs only gates 1–3 and 6: 2e parks it instead 
 
 ### 2d′. Cubic quiet (`automerge`)
 
-Gates 1–3 hold, cubic's latest review on the head is `COMMENTED` or missing: with the MCP loaded and
+The PR is ready (2c′), never a draft: a trigger spent on a draft leaves none for the head once it is
+ready. Gates 1–3 hold, cubic's latest review on the head is `COMMENTED` or missing: with the MCP loaded and
 no trigger yet for this head SHA, `trigger_pr_review` once, wait for its check (Phase 3), re-run 2d.
 Still not `APPROVED` → park: `cubic did not approve <short sha>`. One trigger per head SHA.
 
