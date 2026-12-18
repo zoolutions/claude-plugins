@@ -72,11 +72,12 @@ Each prints its case count and `mismatches: 0`. Ported: `budget`, `load`. `budge
 calls to the script's functions (parsers, `check`, `options`, the readers over in-memory files and
 scripted commands) and print one line each; on macOS the command line runs too, against stub
 `sysctl`, `iostat` and `df`, and their arguments and `LC_ALL` are compared with stdout, stderr and
-the exit code. It differs from the script in three places (the `load` package comment says more):
+the exit code. On any OS, `TestCLIEncodings` runs both on the real machine under a UTF-8 and the C
+locale with arguments past ASCII and compares which runs raise. It differs from the script in three places (the `load` package comment says more):
 - a raise that reaches `main` (an argument that is not valid in ARGV's encoding): both exit 1 with
   nothing on stdout, and Ruby prints its backtrace where the port prints one line.
-- a locale whose codeset is neither UTF-8 nor ASCII: the port reads ARGV as binary (macOS) or
-  US-ASCII (Linux), which changes only how a warning shows a byte past ASCII.
+- a locale whose codeset is neither UTF-8 nor ASCII (ISO-8859-1, EUC-JP): the port reads it as C,
+  which changes how a warning shows a byte past ASCII and whether such an argument raises.
 - `Etc.nprocessors` is `runtime.NumCPU`: on macOS they differ only when a CPU is offline.
 
 `sh tools/parity/machine.sh` runs `machine.rb` and `machine-tools` on the same command lines against
