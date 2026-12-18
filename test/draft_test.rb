@@ -38,9 +38,10 @@ class DraftTest < Minitest::Test
 
   def test_ready_only_after_the_gates_and_the_validator
     assert_includes finish, "### 2c′. Ready for review"
-    assert_match(/\*\*Draft → ready\.\*\* Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass/, finish)
-    assert_match(/Then run `gh pr ready <PR>`\./, finish)
-    assert_match(/standard: once its one\s+run of this invocation is spent, a later change calls for none\)/, finish)
+    # One ordered match: the gates, then the settled notes, then the ready command, in that order.
+    assert_match(/### 2c′\. Ready for review.*?\*\*Draft → ready\.\*\* Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass.*?every note of a `PASS WITH NOTES`\s+fixed or rebutted.*?Then run `gh pr ready <PR>`\./m, finish)
+    assert_equal 1, finish.scan("Then run `gh pr ready <PR>`.").size
+    assert_match(/standard: once its one run of this invocation is spent, a later\s+change calls for none\)/, finish)
     assert_match(/2c′ reads gates 1–3 and its own validator condition on the draft/, finish)
   end
 
