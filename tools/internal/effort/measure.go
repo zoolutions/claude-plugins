@@ -182,8 +182,7 @@ func (e *env) projectsDir() string {
 	}
 	config, ok := e.sys.Getenv("CLAUDE_CONFIG_DIR")
 	if !ok {
-		home, _ := e.sys.Getenv("HOME")
-		config = joinPath(home, ".claude")
+		config = joinPath(e.home(), ".claude")
 	}
 	return joinPath(config, "projects")
 }

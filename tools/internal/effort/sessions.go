@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	osuser "os/user"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -143,7 +144,11 @@ func (e *env) FindSessions(q SessionQuery) (*Found, error) {
 	}
 	for _, name := range names {
 		if info, err := e.sys.Stat(name); err == nil && info.Mode().IsRegular() {
-			found.set(e.expandPath(name), howExplicit)
+			path, err := e.expandPath(name)
+			if err != nil {
+				return nil, err
+			}
+			found.set(path, howExplicit)
 			continue
 		}
 		file := basename(name, ".jsonl") + ".jsonl"
@@ -389,18 +394,44 @@ func (e *env) subagentFiles(session string) []string {
 	return e.globFiles(strings.TrimSuffix(session, ".jsonl")+"/subagents", hasSuffix(".jsonl"))
 }
 
-// expandPath is File.expand_path: absolute from the working directory,
-// "~" read as HOME, "." and ".." resolved lexically.
-func (e *env) expandPath(name string) string {
+// expandPath is File.expand_path: absolute from the working directory as
+// getcwd gives it (symlinks resolved, never $PWD's spelling), "~" read as
+// the home (a HOME that is set but not absolute raises), "." and ".."
+// resolved lexically.
+func (e *env) expandPath(name string) (string, error) {
 	if name == "~" || strings.HasPrefix(name, "~/") {
-		home, _ := e.sys.Getenv("HOME")
+		home := e.home()
+		if !strings.HasPrefix(home, "/") {
+			return "", errors.New("non-absolute home")
+		}
 		name = home + name[1:]
 	}
 	if !strings.HasPrefix(name, "/") {
-		cwd, _ := e.sys.Getwd()
-		name = cwd + "/" + name
+		name = e.cwd() + "/" + name
 	}
-	return filepath.Clean(name)
+	return filepath.Clean(name), nil
+}
+
+// cwd is Dir.pwd: getcwd(3), the physical directory. os.Getwd prefers a
+// $PWD that names it through a symlink (/tmp for /private/tmp).
+func (e *env) cwd() string {
+	cwd, _ := e.sys.Getwd()
+	if real, err := filepath.EvalSymlinks(cwd); err == nil {
+		return real
+	}
+	return cwd
+}
+
+// home is Dir.home: HOME when set (even empty), else the user's passwd
+// entry.
+func (e *env) home() string {
+	if home, ok := e.sys.Getenv("HOME"); ok {
+		return home
+	}
+	if u, err := osuser.Current(); err == nil {
+		return u.HomeDir
+	}
+	return ""
 }
 
 // basename is File.basename(name, suffix): the last component, trailing
