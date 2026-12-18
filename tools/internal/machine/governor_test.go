@@ -145,13 +145,26 @@ func Test_govern_dry_run_runs_and_writes_nothing(t *testing.T) {
 }
 
 func Test_govern_skips_other_users_and_its_own_ancestors(t *testing.T) {
-	text := strings.Replace(fxPS, "until false; do sleep 15; done", "bundle exec rspec", 1)
-	r := &recorder{}
-	NewGovernor(fxRows(text), fxUID, fxSelf, GovernPatterns, nil, "macos", r.run, filepath.Join(t.TempDir(), "g.json"), fxNow, &bytes.Buffer{}).Govern(false)
-	for _, c := range r.calls {
-		if p := c[len(c)-1]; p == "899" || p == "501" {
+	// 899 is this process's parent; as a plain rspec run it is governable
+	// but for the ancestor guard (Ruby's test rewrote only the eval'd text,
+	// which the snapshot wrapper hides from the patterns).
+	text := strings.Replace(fxPS, snap("until false; do sleep 15; done"), "bundle exec rspec spec/x", 1)
+	demoted := func(self int) []string {
+		r := &recorder{}
+		NewGovernor(fxRows(text), fxUID, self, GovernPatterns, nil, "macos", r.run, filepath.Join(t.TempDir(), "g.json"), fxNow, &bytes.Buffer{}).Govern(false)
+		var pids []string
+		for _, c := range r.calls {
+			pids = append(pids, c[len(c)-1])
+		}
+		return pids
+	}
+	for _, p := range demoted(fxSelf) {
+		if p == "899" || p == "501" {
 			t.Errorf("demoted %s", p)
 		}
+	}
+	if !strings.Contains(strings.Join(demoted(999_999), " "), "899") {
+		t.Error("899 is not governable without the guard: the test proves nothing")
 	}
 }
 
@@ -250,4 +263,13 @@ func Test_govern_exempt_comes_from_the_config_file_and_falls_back_on_its_own(t *
 	assertEqual(t, []string{"vite"}, configList(dir, "govern_patterns", GovernPatterns))
 	writeConfig(t, dir, `{"govern_patterns": ["a"], "govern_patterns": ["b"]}`)
 	assertEqual(t, []string{"b"}, configList(dir, "govern_patterns", GovernPatterns))
+}
+
+// An unterminated string that ends in a backslash is invalid JSON, not a crash.
+func Test_a_config_file_cut_off_in_a_string_falls_back(t *testing.T) {
+	dir := t.TempDir()
+	for _, text := range []string{`{"govern_patterns": ["a\`, `"\`, `{"x": "\\`} {
+		writeConfig(t, dir, text)
+		assertEqual(t, GovernPatterns, configList(dir, "govern_patterns", GovernPatterns))
+	}
 }

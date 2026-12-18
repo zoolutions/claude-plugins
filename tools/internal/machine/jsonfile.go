@@ -38,6 +38,7 @@ func stripComments(data []byte) []byte {
 			if j < len(data) {
 				j++
 			}
+			j = min(j, len(data)) // a string cut off after a backslash
 			out = append(out, data[i:j]...)
 			i = j
 		case c == '/' && i+1 < len(data) && data[i+1] == '*':

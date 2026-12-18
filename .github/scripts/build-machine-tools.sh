@@ -42,8 +42,10 @@ build() {
     esac
     goos=${target%/*}
     goarch=${target#*/}
-    (cd "$repo/tools" && CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch \
-      go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$out/machine-tools-$goos-$goarch" ./cmd/machine-tools)
+    # Every setting that changes code generation is pinned, so the caller's
+    # environment (GOAMD64=v3, GOEXPERIMENT, GOFLAGS) cannot change the bytes.
+    (cd "$repo/tools" && CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch GOAMD64=v1 GOARM64=v8.0 \
+      GOEXPERIMENT='' GOFLAGS='' GOWORK=off go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$out/machine-tools-$goos-$goarch" ./cmd/machine-tools)
     chmod 755 "$out/machine-tools-$goos-$goarch"
   done
 }

@@ -6,6 +6,7 @@ package machine
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -199,5 +200,18 @@ func assertEqual(t *testing.T, want, got any) {
 	t.Helper()
 	if fmt.Sprintf("%#v", want) != fmt.Sprintf("%#v", got) {
 		t.Errorf("want %#v\n got %#v", want, got)
+	}
+}
+
+// The home directory is $HOME when set, even empty, as Dir.home reads it;
+// unset, the user's entry in the password database.
+func Test_the_home_directory_is_home_or_the_password_entry(t *testing.T) {
+	t.Setenv("HOME", "/somewhere")
+	assertEqual(t, "/somewhere", homeDir())
+	t.Setenv("HOME", "")
+	assertEqual(t, "", homeDir())
+	os.Unsetenv("HOME")
+	if home := homeDir(); home == "" || !strings.HasPrefix(home, "/") {
+		t.Errorf("home %q", home)
 	}
 }

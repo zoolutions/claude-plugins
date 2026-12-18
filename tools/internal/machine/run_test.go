@@ -7,6 +7,7 @@ package machine
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -109,11 +110,39 @@ func Test_a_command_that_cannot_start_exits_127(t *testing.T) {
 
 func Test_the_command_runs_in_a_process_group_of_its_own(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pgid")
-	superviseRun(superviseOpts{}, "sh", "-c", "ps -o pgid= -p $$ > "+path)
-	data, _ := os.ReadFile(path)
-	if toI(strings.TrimSpace(string(data))) == int64(syscall.Getpgrp()) {
-		t.Error("same process group")
+	code, _ := superviseRun(superviseOpts{}, "sh", "-c", "ps -o pgid= -p $$ > "+path)
+	assertEqual(t, 0, code)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
+	pgid := toI(strings.TrimSpace(string(data)))
+	if pgid == 0 || pgid == int64(syscall.Getpgrp()) {
+		t.Errorf("process group %q, the test's is %d", data, syscall.Getpgrp())
+	}
+}
+
+// A wait that fails (the child was reaped elsewhere) is not the command's
+// success: Ruby's Process.wait2 raises ECHILD past main, exit 1.
+func Test_a_failed_wait_exits_1(t *testing.T) {
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	var errw bytes.Buffer
+	s := &Supervisor{Argv: []string{"true"}, Signals: newFakeSignals(), Err: &errw, Grace: 1, TTY: func() bool { return false },
+		Clock: func() float64 { return 0 }, Sleep: func(float64) {}, pid: cmd.Process.Pid}
+	ch := make(chan os.Signal, 1)
+	assertEqual(t, 1, s.watch(ch))
+	assertEqual(t, "machine: No child processes\n", errw.String())
+}
+
+// Notify without Stop (or Stop without Notify) takes the default pair.
+func Test_a_half_set_signal_hook_falls_back_to_the_default(t *testing.T) {
+	s := &Supervisor{Argv: []string{"true"}, Signals: RealSignals{Platform: platform(), Runner: RealRunner}, Err: &bytes.Buffer{},
+		Grace: 1, TTY: func() bool { return false }, Clock: func() float64 { return 0 }, Sleep: func(float64) { time.Sleep(10 * time.Millisecond) },
+		Notify: func(chan<- os.Signal, ...os.Signal) {}}
+	assertEqual(t, 0, s.Run())
 }
 
 func Test_what_the_command_started_dies_with_it(t *testing.T) {
@@ -184,7 +213,8 @@ func Test_under_the_memory_limit_the_command_runs_to_its_end(t *testing.T) {
 }
 
 func Test_sizes_and_the_group_rss_reader(t *testing.T) {
-	for text, want := range map[string]int64{"8G": 8 << 30, "512m": 512 << 20, "1.5GB": 1536 << 20, "4096": 4096} {
+	// U+212A, the Kelvin sign, matches k under /i and downcases to k in Ruby.
+	for text, want := range map[string]int64{"8G": 8 << 30, "512m": 512 << 20, "1.5GB": 1536 << 20, "4096": 4096, "512\u212a": 512 << 10, "2T": 2 << 40} {
 		if got, err := size(text); err != nil || got != want {
 			t.Errorf("size(%q) = %d, %v", text, got, err)
 		}

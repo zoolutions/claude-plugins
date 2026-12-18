@@ -65,7 +65,7 @@ func (s *Supervisor) Run() int {
 	}
 	s.pid = pid
 	notify, stop := s.Notify, s.Stop
-	if notify == nil {
+	if notify == nil || stop == nil {
 		notify, stop = signal.Notify, signal.Stop
 	}
 	ch := make(chan os.Signal, 4)
@@ -81,11 +81,20 @@ func errText(err error, program string) string {
 	if !errors.As(err, &errno) {
 		return err.Error()
 	}
+	return strerror(errno) + " - " + program
+}
+
+// strerror is the C library's text for an errno, as Ruby prints it.
+func strerror(err error) string {
+	var errno syscall.Errno
+	if !errors.As(err, &errno) {
+		return err.Error()
+	}
 	text := errno.Error()
 	if text != "" && text[0] >= 'a' && text[0] <= 'z' {
 		text = string(text[0]-32) + text[1:]
 	}
-	return text + " - " + program
+	return text
 }
 
 // program is the word the command runs: the first of a command line.
@@ -179,7 +188,9 @@ func (s *Supervisor) watch(ch chan os.Signal) int {
 			return s.finished(ws)
 		}
 		if err != nil && !errors.Is(err, syscall.EINTR) {
-			return s.finished(ws)
+			// Ruby's Process.wait2 raises past main: exit 1, not the command's code.
+			fmt.Fprintf(s.Err, "machine: %s\n", strerror(err))
+			return 1
 		}
 		s.drain(ch)
 		now := s.Clock()

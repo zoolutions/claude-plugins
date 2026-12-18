@@ -13,8 +13,9 @@ the marketplace. A pull request that touches `tools/`, `.github/scripts/` or the
 `build`. [`tools-lock.yml`](../.github/workflows/tools-lock.yml) fails any change whose lock does not
 match the checksums of the release it names (`.github/scripts/check-tools-lock.sh`).
 
-**The machine binaries are committed, not downloaded.** launchd, systemd and the SessionStart hook
-run `plugins/machine/bin/machine-tools` (a dispatcher) at a fixed path, with no network. The test
+**The machine binaries are committed, not downloaded.** From the cut-over (#75) on, launchd,
+systemd and the SessionStart hook run `plugins/machine/bin/machine-tools` (a dispatcher) at a
+fixed path, with no network; until then they still run `machine.rb`. The test
 workflow's `machine` job fails any change whose four `machine-tools-<os>-<arch>` files differ from
 a rebuild (`.github/scripts/build-machine-tools.sh --check`), so a PR that changes
 `tools/cmd/machine-tools` or a package it imports commits its rebuild:

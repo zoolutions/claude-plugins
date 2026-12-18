@@ -2,6 +2,7 @@ package machine
 
 import (
 	"os"
+	"os/user"
 	"runtime"
 	"strings"
 	"syscall"
@@ -56,13 +57,25 @@ func fileJoin(parts ...string) string {
 	return out
 }
 
+// homeDir is Dir.home: $HOME when it is set, even to "", else the user's
+// entry in the password database.
+func homeDir() string {
+	if home, ok := os.LookupEnv("HOME"); ok {
+		return home
+	}
+	if u, err := user.Current(); err == nil {
+		return u.HomeDir
+	}
+	return ""
+}
+
 // Default is the machine this process runs on.
 func Default() *Context {
 	platform := "linux"
 	if runtime.GOOS == "darwin" {
 		platform = "macos"
 	}
-	home, _ := os.UserHomeDir()
+	home := homeDir()
 	env := func(key, fallback string) string {
 		if v, ok := os.LookupEnv(key); ok {
 			return v

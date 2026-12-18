@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"strings"
 )
 
 const reportWidth = 80
@@ -62,20 +63,11 @@ func size(text string) (int64, error) {
 	if m == nil {
 		return 0, fmt.Errorf("not a size: %s", text)
 	}
-	unit := map[string]float64{"": 1, "k": 1024, "m": 1 << 20, "g": 1 << 30, "t": 1 << 40}[toLowerASCII(m[2])]
+	// strings.ToLower, as String#downcase, folds the Kelvin sign that (?i) matches to k.
+	unit := map[string]float64{"": 1, "k": 1024, "m": 1 << 20, "g": 1 << 30, "t": 1 << 40}[strings.ToLower(m[2])]
 	v := toF(m[1]) * unit
 	if v >= math.MaxInt64 {
 		return math.MaxInt64, nil
 	}
 	return int64(v), nil
-}
-
-func toLowerASCII(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 32
-		}
-	}
-	return string(b)
 }
