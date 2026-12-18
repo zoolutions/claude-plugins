@@ -124,8 +124,10 @@ you are done: a draft cannot be merged, so its readiness tells the user the work
 
 - **Draft → ready.** Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass
   its table calls for at this head, the last answer not `BLOCK` and every note of a `PASS WITH NOTES`
-  fixed or rebutted (light: none; standard: once its one run of this invocation is spent, a later
-  change calls for none). Then run `gh pr ready <PR>`.
+  fixed or rebutted (light: none). Then run `gh pr ready <PR>`. Standard, once its one run of this
+  invocation is spent, with a code change since: the head is not validated, so it stays a draft —
+  default mode reports ⚠️ needs-user, `automerge` parks (2f), both with
+  `standard: validated at <short sha>, changed since`; a new invocation runs the validator again.
 - **After ready, wait for the bot.** The review bot often skips drafts, so its first review of the
   head starts here, as do workflows keyed to `ready_for_review`. Wait (Phase 3) until those checks
   have finished and the bot has reviewed `headRefOid` in any state (gate 4's query; coderabbit: its

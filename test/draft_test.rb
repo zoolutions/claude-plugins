@@ -41,7 +41,9 @@ class DraftTest < Minitest::Test
     # One ordered match: the gates, then the settled notes, then the ready command, in that order.
     assert_match(/### 2c′\. Ready for review.*?\*\*Draft → ready\.\*\* Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass.*?every note of a `PASS WITH NOTES`\s+fixed or rebutted.*?Then run `gh pr ready <PR>`\./m, finish)
     assert_equal 1, finish.scan("Then run `gh pr ready <PR>`.").size
-    assert_match(/standard: once its one run of this invocation is spent, a later\s+change calls for none\)/, finish)
+    # A standard head changed after its one run is not validated: it stays a draft.
+    assert_match(/Standard, once its one run of this\s+invocation is spent, with a code change since: the head is not validated, so it stays a draft/, finish)
+    refute_match(/a later\s+change calls for none/, finish)
     assert_match(/2c′ reads gates 1–3 and its own validator condition on the draft/, finish)
   end
 
@@ -88,6 +90,8 @@ class DraftTest < Minitest::Test
 
   def test_lfg_and_the_readme_say_when_the_draft_turns_ready
     assert_match(%r{The PR stays a draft until `/flow:finish-prs` 2c′ marks it ready}, read("flow/skills/lfg/SKILL.md"))
-    assert_includes read("flow/README.md"), "each a draft until its gates hold, then marked ready"
+    readme = read("flow/README.md")
+    assert_includes readme, "each of your own a draft until its gates and validator hold, then marked ready"
+    assert_includes readme, "merge-ready only once the review bot has reviewed that head"
   end
 end
