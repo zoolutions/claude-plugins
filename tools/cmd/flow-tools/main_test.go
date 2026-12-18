@@ -8,7 +8,7 @@ import (
 )
 
 func TestRegistersThePortedTools(t *testing.T) {
-	if names := program().Names(); !reflect.DeepEqual(names, []string{"budget"}) {
+	if names := program().Names(); !reflect.DeepEqual(names, []string{"budget", "effort"}) {
 		t.Errorf("flow-tools registers %v", names)
 	}
 }
@@ -19,7 +19,7 @@ func TestVersionAndTools(t *testing.T) {
 		t.Errorf("--version = %d %q %q", code, stdout.String(), stderr.String())
 	}
 	stdout.Reset()
-	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "budget\n" {
+	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "budget effort\n" {
 		t.Errorf("--tools = %d %q", code, stdout.String())
 	}
 	stderr.Reset()

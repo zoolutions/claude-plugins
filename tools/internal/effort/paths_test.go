@@ -1,0 +1,109 @@
+package effort
+
+import (
+	"io/fs"
+	"os"
+	osuser "os/user"
+	"path/filepath"
+	"testing"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/sys"
+)
+
+// placed is the machine with its working directory spelled as given (as
+// os.Getwd returns $PWD) and only the listed variables set.
+type placed struct {
+	sys.Real
+	dir string
+	env map[string]string
+}
+
+func (a placed) Getwd() (string, error) { return a.dir, nil }
+
+func (a placed) Stat(path string) (fs.FileInfo, error) {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(a.dir, path)
+	}
+	return a.Real.Stat(path)
+}
+
+func (a placed) Getenv(key string) (string, bool) {
+	v, ok := a.env[key]
+	return v, ok
+}
+
+// Ruby's File.expand_path reads getcwd, the physical directory: a relative
+// --session from a directory reached through a symlink names the same file
+// the branch scan finds, so it counts once.
+func TestARelativeSessionFromASymlinkedDirectoryCountsOnce(t *testing.T) {
+	tr := newTree(t)
+	tr.worktreeSession()
+	real, err := filepath.EvalSymlinks(filepath.Join(tr.projects, worktreeDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	projects, _ := filepath.EvalSymlinks(tr.projects)
+	tr.projects = projects
+	tr.env = newEnv(placed{dir: link})
+	found := tr.find(pickOpts{explicit: []string{"s1.jsonl"}})
+	var sessions int
+	for _, f := range found.Files() {
+		if filepath.Base(f) == "s1.jsonl" {
+			sessions++
+		}
+	}
+	if sessions != 1 {
+		t.Errorf("s1.jsonl found %d times: %q", sessions, found.Files())
+	}
+}
+
+// On a case-insensitive disk, a directory entered in another case is still
+// the disk's spelling to getcwd, as to Ruby's Dir.pwd.
+func TestTheWorkingDirectoryIsSpelledAsOnDisk(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	onDisk := filepath.Join(dir, "CaseDir")
+	if err := os.Mkdir(onDisk, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	miscased := filepath.Join(dir, "casedir")
+	if _, err := os.Stat(miscased); err != nil {
+		t.Skip("a case-sensitive disk")
+	}
+	t.Chdir(miscased)
+	t.Setenv("PWD", miscased)
+	if got := newEnv(sys.Real{}).cwd(); got != onDisk {
+		t.Errorf("cwd = %q, want %q", got, onDisk)
+	}
+}
+
+// Dir.home: HOME when set, even empty; the passwd entry when unset.
+func TestTheProjectsDirectoryFollowsDirHome(t *testing.T) {
+	u, err := osuser.Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, c := range []struct {
+		env  map[string]string
+		want string
+	}{
+		{map[string]string{"HOME": "/h"}, "/h/.claude/projects"},
+		{map[string]string{"HOME": ""}, "/.claude/projects"},
+		{map[string]string{}, filepath.Join(u.HomeDir, ".claude", "projects")},
+		{map[string]string{"CLAUDE_CONFIG_DIR": "/c"}, "/c/projects"},
+		{map[string]string{"CLAUDE_PROJECTS_DIR": "/p", "HOME": "/h"}, "/p"},
+	} {
+		if got := newEnv(placed{env: c.env}).projectsDir(); got != c.want {
+			t.Errorf("%v: %q, want %q", c.env, got, c.want)
+		}
+	}
+	if _, err := newEnv(placed{dir: "/", env: map[string]string{"HOME": "rel"}}).expandPath("~/x"); err == nil {
+		t.Error(`File.expand_path("~/x") raises on a HOME that is not absolute`)
+	}
+}

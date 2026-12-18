@@ -10,4 +10,11 @@
 // Go's differ (Ws for \s, Space for [[:space:]], IsWord and AsciiWords for a
 // Unicode-aware \b), the locale that decides ARGV's encoding (UTF8Locale),
 // and Time.local with TZ as the C library reads it (LocalZone, Zone.Unix).
+//
+// effort brought: a Hash that keeps insertion order (Hash, NewHash) and
+// JSON.parse into it (ParseJSONHash, NumberValue), JSON.generate and
+// pretty_generate with the json gem 3.3's float digits (GenerateJSON,
+// PrettyJSON, JSONFloat), Float#to_s and Float#round (FloatToS, Round,
+// RoundToInteger), and OptionParser's flags, descriptions, per-value checks
+// and repeated options (Opt.Flag, Opt.Desc, Opt.Check, Parsed.Lists).
 package rubyish
