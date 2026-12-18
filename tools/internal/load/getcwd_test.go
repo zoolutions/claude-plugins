@@ -81,3 +81,29 @@ func TestGetwdAsksAFake(t *testing.T) {
 		t.Errorf("getwd = %q, %v", wd, err)
 	}
 }
+
+// Under an ancestor without search permission macOS's getcwd fails with
+// EACCES, so Ruby raises; Linux's answers, and Ruby goes on with the path.
+func TestPwdOnTheRealMachineUnderAnUnsearchableAncestor(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("unix, not root")
+	}
+	parent := filepath.Join(t.TempDir(), "parent")
+	child := filepath.Join(parent, "child")
+	if err := os.MkdirAll(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(child)
+	if err := os.Chmod(parent, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(parent, 0o755) })
+	wd, err := pwd(sys.Real{})
+	raise, raised := err.(*Raise)
+	switch {
+	case runtime.GOOS == "darwin" && (!raised || raise.Class != "Errno::EACCES"):
+		t.Errorf("macOS: pwd = %q, %v", wd, err)
+	case runtime.GOOS == "linux" && (err != nil || filepath.Base(wd) != "child"):
+		t.Errorf("Linux: pwd = %q, %v", wd, err)
+	}
+}
