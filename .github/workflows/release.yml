@@ -3,7 +3,8 @@ name: release
 # A tools-vX.Y.Z tag builds flow-tools (5 targets) and machine-tools (the 4
 # unix targets), publishes them with checksums.txt as a GitHub Release, attests
 # their provenance, and opens a PR that pins plugins/flow/tools.lock to them.
-# A pull request that touches the build runs only `build`. See tools/RELEASING.md.
+# machine-tools is the copy committed under plugins/machine/bin, byte for byte.
+# A pull request that touches the build or plugins/machine/bin runs only `build`. See tools/RELEASING.md.
 
 on:
   push:
@@ -13,6 +14,7 @@ on:
       - .github/workflows/release.yml
       - .github/scripts/**
       - tools/**
+      - plugins/machine/bin/**
 
 permissions:
   contents: read
@@ -87,11 +89,18 @@ jobs:
             -o "$GITHUB_WORKSPACE/dist/$flow" ./cmd/flow-tools
           echo "flow=$flow" >>"$GITHUB_OUTPUT"
           if [ "$MACHINE" = true ]; then
-            machine=machine-tools-$GOOS-$GOARCH
-            go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$GITHUB_WORKSPACE/dist/$machine" ./cmd/machine-tools
-            echo "machine=$machine" >>"$GITHUB_OUTPUT"
+            # The flags and toolchain plugins/machine/bin is built with: no -X, so no version.
+            "$GITHUB_WORKSPACE/.github/scripts/build-machine-tools.sh" "$GITHUB_WORKSPACE/dist" "$GOOS/$GOARCH"
+            echo "machine=machine-tools-$GOOS-$GOARCH" >>"$GITHUB_OUTPUT"
           fi
           ls -l "$GITHUB_WORKSPACE/dist"
+      - name: the machine-tools binary is the committed one
+        if: matrix.machine
+        env:
+          MACHINE: ${{ steps.build.outputs.machine }}
+        # A release never ships machine bytes other than those its commit carries,
+        # and a pull request learns here that a binary built on another host is the same.
+        run: cmp "dist/$MACHINE" "plugins/machine/bin/$MACHINE"
       - name: the host's own build answers --version
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
         env:

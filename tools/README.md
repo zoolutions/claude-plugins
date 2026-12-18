@@ -6,7 +6,7 @@ plugin cache copies only the plugin directories, so users get the released binar
 | Path | What |
 |---|---|
 | `cmd/flow-tools` | the flow plugin's binary: `flow-tools <tool> [args]`, run through `plugins/flow/bin/flow-tools` |
-| `cmd/machine-tools` | the machine plugin's binary |
+| `cmd/machine-tools` | the machine plugin's binary: `machine-tools <command> [args]` (`report`, `reap`, `govern`, `status`, `run`, `log`), committed per platform under `plugins/machine/bin` and run through its dispatcher there |
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
@@ -21,6 +21,9 @@ From the repository root:
 (cd tools && go vet ./... && go test ./...)
 sh test/launcher_test.sh                      # the launcher
 sh test/tools_lock_test.sh                    # the release's tools.lock scripts
+sh test/machine_dispatcher_test.sh            # plugins/machine/bin/machine-tools
+sh test/machine_procname_test.sh              # ps names the binary `machine <command>`
+.github/scripts/build-machine-tools.sh --check   # the committed machine binaries equal a rebuild
 ```
 
 CI runs them on ubuntu and macOS, and cross-builds `flow-tools` for windows/amd64 and linux/arm64;
@@ -41,3 +44,8 @@ a change under `tools/` also runs the release build for all nine binaries
    until a merged bump names the tool, the launcher runs its Ruby script.
 
 ## Parity
+
+`sh tools/parity/machine.sh` runs `machine.rb` and `machine-tools` on the same command lines against
+stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a
+process), then once on the live process table, and prints `parity: identical`. `RUBY=/usr/bin/ruby`
+checks it against the Ruby the machine's schedules run today.

@@ -1,0 +1,36 @@
+#!/bin/sh
+# machine-tools <command> [args...]: runs the machine plugin's binary for this
+# machine, one of the four committed beside this script:
+#   machine-tools-<os>-<arch>, <os> in darwin|linux, <arch> in arm64|amd64.
+# No download and no network: launchd, systemd and a SessionStart hook call it
+# at a fixed path, on a machine that may have just booted. The binaries are
+# built from tools/cmd/machine-tools (.github/scripts/build-machine-tools.sh)
+# and CI fails when a committed one differs from a rebuild.
+#
+# Called by absolute path, or by name from the plugin's bin/ on PATH: either
+# way $0 names this file, so its directory holds the binaries.
+
+case $(uname -s) in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  *) os=$(uname -s) ;;
+esac
+case $(uname -m) in
+  arm64 | aarch64) arch=arm64 ;;
+  x86_64 | amd64) arch=amd64 ;;
+  *) arch=$(uname -m) ;;
+esac
+
+case $os/$arch in
+  darwin/arm64 | darwin/amd64 | linux/arm64 | linux/amd64) ;;
+  *)
+    printf 'machine-tools: unsupported platform %s/%s\n' "$os" "$arch" >&2
+    exit 1
+    ;;
+esac
+
+case $0 in
+  */*) dir=${0%/*} ;;
+  *) dir=. ;;
+esac
+exec "$dir/machine-tools-$os-$arch" "$@"
