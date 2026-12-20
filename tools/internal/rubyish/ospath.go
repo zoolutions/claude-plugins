@@ -13,7 +13,8 @@ import (
 // the run before it; a byte that is not UTF-8 becomes U+FFFD.
 //
 // CoreFoundation's NFC differs from Unicode's (golang.org/x/text) in three
-// places, pinned by testdata/ospath.txt.gz:
+// places, pinned by testdata/ospath.txt.gz as macOS 27.3 reads them (another
+// macOS may know newer code points; that changes only the spelling df gets):
 //   - a trailing jamo (U+11A8–U+11C2) after a precomposed LV syllable stays
 //     apart: only L V T composes into one;
 //   - U+0F73, U+0F75 and U+0F81, starters that decompose into marks, start

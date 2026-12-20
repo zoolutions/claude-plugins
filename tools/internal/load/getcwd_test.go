@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
@@ -52,6 +53,39 @@ func TestGetwdOnTheRealMachineFindsALongDirectory(t *testing.T) {
 	wd, err := getwd(sys.Real{})
 	if err != nil || len(wd) < 25*201 || !strings.HasSuffix(wd, "/"+name) {
 		t.Errorf("getwd = %d bytes, %v", len(wd), err)
+	}
+}
+
+// Deeper than os.Getwd's walk goes (its "../../.." stops at 1,024 bytes):
+// libc's getcwd still finds it for Ruby.
+func TestGetwdOnTheRealMachineFindsADeepDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("MAX_PATH rules differ on Windows")
+	}
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(top)
+	for range 1100 { // syscall.Chdir: os.Chdir under test logs os.Getwd each time
+		if err := os.Mkdir("ddd", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Chdir("ddd"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PWD", "")
+	before, err := os.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := top + strings.Repeat("/ddd", 1100)
+	if wd, err := getwd(sys.Real{}); wd != want || err != nil {
+		t.Errorf("getwd = %d bytes, %v; want %d", len(wd), err, len(want))
+	}
+	if after, err := os.Stat("."); err != nil || !os.SameFile(before, after) {
+		t.Errorf("the working directory moved: %v", err)
 	}
 }
 
