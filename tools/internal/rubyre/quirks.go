@@ -256,6 +256,13 @@ type item struct {
 func (p *parser) checkFoldDistance(tree node) {
 	var items []item
 	flatten(tree, &items)
+	p.checkEscapedFolds(tree)
+	p.checkRuns(items)
+}
+
+// checkRuns applies the rule to one sequence: the pattern, or a branch of
+// an alternation, which Onigmo also searches for on its own.
+func (p *parser) checkRuns(items []item) {
 	type run struct{ start, end int }
 	var runs []run
 	for i := 0; i < len(items); {
@@ -301,7 +308,6 @@ func (p *parser) checkFoldDistance(tree node) {
 		}
 		return best
 	}
-	p.checkEscapedFolds(tree)
 	for i, it := range items {
 		if !it.risky {
 			continue
@@ -431,6 +437,7 @@ func (p *parser) checkEscapedFolds(n node) {
 			if len(n) > 1 {
 				var items []item
 				flatten(b, &items)
+				p.checkRuns(items)
 				for i := 0; i+1 < len(items); i++ {
 					if items[i].escaped && items[i+1].lit || items[i].risky && items[i+1].cooked {
 						p.reject("(?i) s or k before a longer literal")
