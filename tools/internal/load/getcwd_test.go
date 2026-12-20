@@ -89,6 +89,36 @@ func TestGetwdOnTheRealMachineFindsADeepDirectory(t *testing.T) {
 	}
 }
 
+// So deep and without read permission (mode 300): libc's walk reads only
+// the parents, so Ruby still finds it.
+func TestGetwdOnTheRealMachineFindsADeepUnreadableDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("unix, not root")
+	}
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(top)
+	for range 1100 {
+		if err := os.Mkdir("ddd", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Chdir("ddd"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(".", 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(top+strings.Repeat("/ddd", 1100), 0o755) })
+	t.Setenv("PWD", "")
+	want := top + strings.Repeat("/ddd", 1100)
+	if wd, err := getwd(sys.Real{}); wd != want || err != nil {
+		t.Errorf("getwd = %d bytes, %v; want %d", len(wd), err, len(want))
+	}
+}
+
 // A working directory without read or search permission for its owner:
 // macOS's getcwd fails with EACCES, and so does the port.
 func TestGetwdOnTheRealMachineInAnUnreadableDirectory(t *testing.T) {

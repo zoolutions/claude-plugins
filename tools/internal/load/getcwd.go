@@ -45,25 +45,31 @@ func getcwd() (string, error) {
 // walkUp is libc's getcwd past os.Getwd's walk, which stops once its
 // "../../.." reaches 1,024 bytes: it climbs one ".." at a time, names each
 // directory by the entry in its parent with the same device and inode, and
-// returns to where it started.
+// comes back down by those names. Like libc it reads only the parents.
 func walkUp() (string, error) {
-	here, err := os.Open(".")
-	if err != nil {
-		return "", err
-	}
-	defer here.Close()
-	defer here.Chdir()
 	root, err := os.Stat("/")
 	if err != nil {
 		return "", err
 	}
-	dot, err := here.Stat()
+	dot, err := os.Lstat(".")
 	if err != nil {
 		return "", err
 	}
 	var names []string
+	defer func() {
+		// Back down to where it started. Should that fail, the path found
+		// is still right: df gets it whole, and nothing else is relative.
+		if len(names) > 0 {
+			syscall.Chdir("/") // os.Chdir would ask os.Getwd under test
+			for i := len(names) - 1; i >= 0; i-- {
+				if syscall.Chdir(names[i]) != nil {
+					return
+				}
+			}
+		}
+	}()
 	for !os.SameFile(dot, root) {
-		if err := syscall.Chdir(".."); err != nil { // os.Chdir would ask os.Getwd under test
+		if err := syscall.Chdir(".."); err != nil {
 			return "", err
 		}
 		name, up, err := entryOf(dot)
@@ -73,8 +79,9 @@ func walkUp() (string, error) {
 		names = append(names, name)
 		dot = up
 	}
-	slices.Reverse(names)
-	return "/" + strings.Join(names, "/"), nil
+	path := slices.Clone(names)
+	slices.Reverse(path)
+	return "/" + strings.Join(path, "/"), nil
 }
 
 // entryOf is the name in the working directory of child, and the working
