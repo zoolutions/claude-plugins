@@ -2,8 +2,10 @@ package effort
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -122,7 +124,9 @@ func (e *env) transcript(path, branch string) (*Transcript, error) {
 		if n == 0 {
 			n = len(raw)
 		}
-		e.ingest(t, rubyish.Scrub(raw[:n]), branch)
+		if err := e.ingest(t, rubyish.Scrub(raw[:n]), branch); err != nil {
+			return nil, err
+		}
 		raw = raw[n:]
 	}
 	e.transcripts[path] = t
@@ -148,14 +152,14 @@ func (e *env) readMeta(path string) (any, error) {
 	return v, nil
 }
 
-func (e *env) ingest(t *Transcript, line, branch string) {
+func (e *env) ingest(t *Transcript, line, branch string) error {
 	v, err := rubyish.ParseJSONHash([]byte(line))
 	if err != nil {
-		return
+		return nil
 	}
 	data := asHash(v)
 	if data == nil {
-		return
+		return nil
 	}
 	message := asHash(data.Value("message"))
 	if message == nil {
@@ -166,7 +170,7 @@ func (e *env) ingest(t *Transcript, line, branch string) {
 	}
 	at, ok := e.parseTime(data.Value("timestamp"))
 	if !ok {
-		return
+		return nil
 	}
 	assistant := isString(data.Value("type"), "assistant")
 	var usage *rubyish.Hash
@@ -182,9 +186,14 @@ func (e *env) ingest(t *Transcript, line, branch string) {
 		row.UsageID = data.Value("uuid")
 	}
 	if usage != nil {
-		tokens := tokensOf(usage)
+		tokens, err := tokensOf(usage)
+		if err != nil {
+			return err
+		}
 		row.Usage = &tokens
-		row.Advisor = advisorOf(usage)
+		if row.Advisor, err = advisorOf(usage); err != nil {
+			return err
+		}
 	}
 	for _, call := range calls {
 		if id := call.Value("id"); id != nil {
@@ -198,6 +207,7 @@ func (e *env) ingest(t *Transcript, line, branch string) {
 		row.Text = &text
 	}
 	t.Rows = append(t.Rows, row)
+	return nil
 }
 
 // parseTime is parse_time: Time.iso8601 of a string, else nothing.
@@ -209,24 +219,40 @@ func (e *env) parseTime(v any) (time.Time, bool) {
 	return ParseISO8601(s, e.local)
 }
 
-func tokensOf(usage *rubyish.Hash) Tokens {
-	return Tokens{Input: toI(usage.Value("input_tokens")), CacheWrite: toI(usage.Value("cache_creation_input_tokens")),
-		CacheRead: toI(usage.Value("cache_read_input_tokens")), Output: toI(usage.Value("output_tokens"))}
+// tokensOf is tokens: each count's to_i, which raises FloatDomainError on
+// a count JSON read as an infinite Float (1e400).
+func tokensOf(usage *rubyish.Hash) (Tokens, error) {
+	var n [4]int64
+	for i, k := range []string{"input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"} {
+		v := usage.Value(k)
+		if num, ok := v.(json.Number); ok {
+			v = rubyish.NumberValue(num)
+		}
+		if f, ok := v.(float64); ok && math.IsInf(f, 0) {
+			return Tokens{}, fmt.Errorf("FloatDomainError: %s", rubyish.FloatToS(f))
+		}
+		n[i] = toI(v)
+	}
+	return Tokens{Input: n[0], CacheWrite: n[1], CacheRead: n[2], Output: n[3]}, nil
 }
 
 // advisorOf is advisor: the usage's advisor_message iterations. The
 // top-level usage sums the "message" iterations alone, so an advisor
 // consultation adds to it rather than repeating part of it.
-func advisorOf(usage *rubyish.Hash) []AdvisorUse {
+func advisorOf(usage *rubyish.Hash) ([]AdvisorUse, error) {
 	var out []AdvisorUse
 	for _, it := range arrayOf(usage.Value("iterations")) {
 		h := asHash(it)
 		if h == nil || !isString(h.Value("type"), "advisor_message") {
 			continue
 		}
-		out = append(out, AdvisorUse{Model: toS(h.Value("model")), Tokens: tokensOf(h)})
+		tokens, err := tokensOf(h)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, AdvisorUse{Model: toS(h.Value("model")), Tokens: tokens})
 	}
-	return out
+	return out, nil
 }
 
 func toolCalls(message *rubyish.Hash) []*rubyish.Hash {

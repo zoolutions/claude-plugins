@@ -156,6 +156,17 @@ func metaCrash(text string) func() tree {
 	}
 }
 
+// infinite is base with a session line whose token count JSON reads as an
+// infinite Float: Ruby's to_i raises FloatDomainError on it.
+func infinite(count string) func() tree {
+	return func() tree {
+		t := base()
+		t.add(wt+"inf.jsonl", `{"type":"assistant","timestamp":"2026-10-18T10:06:00Z","gitBranch":"`+Branch+
+			`","message":{"id":"msg_inf","model":"`+opus+`","usage":{"input_tokens":1,"output_tokens":`+count+`}}}`+"\n")
+		return t
+	}
+}
+
 // files is base with estimate files beside it.
 func files() tree {
 	t := base()
@@ -337,6 +348,9 @@ func All() []Case {
 	}
 	for _, text := range []string{"false", "5", "[1]", "true", "1.5", `{"agentType":false}`, `{"agentType":7}`} {
 		add("meta/"+text, metaCrash(text)(), stubs, nil, nil, "--json")
+	}
+	for _, count := range []string{"1e400", "-1e400"} {
+		add("inf/"+count, infinite(count)(), stubs, nil, nil, "--json")
 	}
 	// A branch that is not ASCII: Ruby raises on a transcript that is not
 	// ASCII either, and reads one that is.
