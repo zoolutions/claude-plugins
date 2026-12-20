@@ -417,9 +417,13 @@ func (e *env) expandPath(name string) (string, error) {
 // under is rel expanded under dir as File.expand_path joins them: dir is
 // kept as written and names join it with one slash; a ".." takes back the
 // last name joined (all of them gone, dir's trailing slashes go too), else
-// one of dir's own (cleanPath's rules). With nothing joined, one trailing
-// slash goes, or all of them after a "..".
+// dir's last name as text ("." and ".." in dir are names; the first gone
+// leaves "/"). With nothing joined, one trailing slash goes, or all of
+// them after a "..". A dir on a Windows volume is joined by filepath.
 func under(dir, rel string) string {
+	if filepath.VolumeName(dir) != "" {
+		return filepath.Clean(dir + "/" + rel)
+	}
 	var names []string
 	climbed := false
 	for _, part := range strings.Split(rel, "/") {
@@ -438,7 +442,10 @@ func under(dir, rel string) string {
 					}
 				}
 			case strings.Trim(dir, "/") != "":
-				dir = cleanPath(strings.TrimRight(dir, "/") + "/..")
+				dir = strings.TrimRight(dir, "/") // dir's last name is cut as text, dots and all
+				if dir = strings.TrimRight(dir[:strings.LastIndexByte(dir, '/')+1], "/"); dir == "" {
+					dir = "/"
+				}
 			}
 		default:
 			names = append(names, part)
@@ -465,7 +472,7 @@ func under(dir, rel string) string {
 func cleanPath(name string) string {
 	rest := strings.TrimLeft(name, "/")
 	root := name[:len(name)-len(rest)]
-	if len(root) == 1 {
+	if len(root) < 2 { // one slash, or a Windows volume
 		return filepath.Clean(name)
 	}
 	var names []string
