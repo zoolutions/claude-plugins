@@ -320,6 +320,14 @@ func flatten(n node, out *[]item) {
 		flatten(n.child, out)
 		*out = append(*out, item{})
 	case repeatNode:
+		if n.min >= 1 && n.max != -1 {
+			// Onigmo takes a literal from the first copy of a bounded
+			// repeat: (?i:s)(?:tx+){1,2} misses "ſtx".
+			*out = append(*out, item{})
+			flatten(n.child, out)
+			*out = append(*out, item{})
+			return
+		}
 		open := unbounded(n)
 		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, pins: open && n.min >= 2})
 	case anchorNode:
@@ -409,7 +417,7 @@ func unbounded(n node) bool {
 
 // checkNested applies checkRuns to every sequence Onigmo may search inside:
 // a branch of an alternation ((?i)\x73x|y and (?i)sx{1,2}|y miss "ſx"),
-// a look-around ((?i)(?=[k](e)[x]) misses "Kex") and a repeat's body.
+// a look-ahead ((?i)(?=[k](e)[x]) misses "Kex") and a repeat's body.
 func (p *parser) checkNested(n node) {
 	runs := func(c node) {
 		var items []item
@@ -429,7 +437,9 @@ func (p *parser) checkNested(n node) {
 			p.checkNested(c)
 		}
 	case groupNode:
-		if n.kind >= ahead {
+		if n.kind == ahead || n.kind == notAhead {
+			// A look-behind is matched backwards from a found position:
+			// (?i)(?<=sx)y matches "ſxy".
 			runs(n.child)
 		}
 		p.checkNested(n.child)
