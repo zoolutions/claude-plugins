@@ -122,3 +122,21 @@ func TestExpandPathKeepsLeadingSlashes(t *testing.T) {
 		}
 	}
 }
+
+// A relative or ~ path joins the cwd or HOME as File.expand_path does
+// (Ruby 3.4's answers): no slash doubled at a root, HOME kept as written
+// unless nothing follows it.
+func TestExpandPathJoinsCwdAndHomeAsRuby(t *testing.T) {
+	for _, c := range []struct{ dir, home, in, want string }{
+		{"/", "/h", "a/b", "/a/b"}, {"/", "/h", ".", "/"}, {"/", "/h", "..", "/"}, {"/w", "/h", "a/../b", "/w/b"},
+		{"/", "/", "~/x", "/x"}, {"/", "/", "~", "/"}, {"/", "/", "~/../y", "/y"},
+		{"/", "//", "~/x", "//x"}, {"/", "//", "~", "//"}, {"/", "//", "~/", "//"}, {"/", "//", "~/../y", "//y"},
+		{"/", "/h/", "~/x", "/h/x"}, {"/", "/h/", "~", "/h"}, {"/", "/h/", "~/../y", "/y"},
+		{"/", "///h//", "~/x", "///h//x"}, {"/", "///h//", "~", "///h/"}, {"/", "///h//", "~/", "///h/"}, {"/", "///h//", "~/../y", "/y"},
+	} {
+		e := newEnv(placed{dir: c.dir, env: map[string]string{"HOME": c.home}})
+		if got, err := e.expandPath(c.in); err != nil || got != c.want {
+			t.Errorf("cwd %s HOME %s expand_path(%q) = %q %v, want %q", c.dir, c.home, c.in, got, err, c.want)
+		}
+	}
+}

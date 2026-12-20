@@ -3,6 +3,8 @@ package effort
 import (
 	"math"
 	"testing"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
 )
 
 // String#to_i and Float#to_i as Ruby 3.4 answers them; past int64 the port
@@ -36,5 +38,25 @@ func TestKeyTellsTypesApart(t *testing.T) {
 	}
 	if key(0.0) != key(math.Copysign(0, -1)) {
 		t.Error("0.0 and -0.0 are one key (eql?)")
+	}
+}
+
+// index is Ruby's v[field] on an element of gh's lists: a String answers
+// with the field's name when it holds it (String#[]), nil when not.
+func TestIndexIsStringBracket(t *testing.T) {
+	h := rubyish.NewHash()
+	h.Set("number", int64(7))
+	for _, c := range []struct {
+		v    any
+		want any
+	}{{h, int64(7)}, {"the number", "number"}, {"plain", nil}} {
+		if got, err := index(c.v, "number", "a reference"); err != nil || got != c.want {
+			t.Errorf("index(%v) = %v %v, want %v", c.v, got, err, c.want)
+		}
+	}
+	for _, v := range []any{nil, int64(5), []any{"number"}, true} {
+		if _, err := index(v, "number", "a reference"); err == nil || err.Error() != "a reference that is not an object" {
+			t.Errorf("index(%v) = %v, want an error", v, err)
+		}
 	}
 }

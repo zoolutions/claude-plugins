@@ -177,6 +177,17 @@ func (e *env) branchOf(opts Options, pr *rubyish.Hash) (string, error) {
 }
 
 // projectsDir is where Claude Code keeps its transcripts.
+func (e *env) projectsDir() string {
+	if dir, ok := e.sys.Getenv("CLAUDE_PROJECTS_DIR"); ok {
+		return dir
+	}
+	config, ok := e.sys.Getenv("CLAUDE_CONFIG_DIR")
+	if !ok {
+		config = joinPath(e.home(), ".claude")
+	}
+	return joinPath(config, "projects")
+}
+
 // index is v[field] on an element of a list gh sent: a Hash's value, or
 // a String's substring (String#[]); anything else raises in Ruby, named
 // by what.
@@ -191,17 +202,6 @@ func index(v any, field, what string) (any, error) {
 		return nil, nil
 	}
 	return nil, errors.New(what + " that is not an object")
-}
-
-func (e *env) projectsDir() string {
-	if dir, ok := e.sys.Getenv("CLAUDE_PROJECTS_DIR"); ok {
-		return dir
-	}
-	config, ok := e.sys.Getenv("CLAUDE_CONFIG_DIR")
-	if !ok {
-		config = joinPath(e.home(), ".claude")
-	}
-	return joinPath(config, "projects")
 }
 
 type reportInput struct {

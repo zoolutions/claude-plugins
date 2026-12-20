@@ -214,7 +214,7 @@ func prs() []Stub {
 	pr13 := O{"number": 13, "url": "https://github.com/o/r/pull/13", "headRefName": Branch, "baseRefName": "main",
 		"createdAt": TS(1), "commits": []any{"has messageBody, authoredDate and messageHeadline", "plain"}, "body": ""}
 	pr14 := O{"number": 14, "url": "https://github.com/o/r/pull/14", "headRefName": Branch, "commits": "abc", "body": "",
-		"closingIssuesReferences": []any{"issue 17", "the number"}}
+		"closingIssuesReferences": []any{"the number", "issue 17"}}
 	issue42 := O{"body": "## Plan\n\n## Estimate\n\n| | Estimate |\n|---|---|\n| Size | M |\n| Active time | 2–4 h |\n",
 		"comments": []any{O{"body": "no table"}, O{"body": "## Estimate\n| Active time | 1–2 h |\n| Review rounds | 1 to 3 |\n| Size | L |"},
 			O{"body": "later, no table"}}}

@@ -401,17 +401,62 @@ func (e *env) subagentFiles(session string) []string {
 // the home (a HOME that is set but not absolute raises), "." and ".."
 // resolved lexically.
 func (e *env) expandPath(name string) (string, error) {
-	if name == "~" || strings.HasPrefix(name, "~/") {
+	switch {
+	case name == "~" || strings.HasPrefix(name, "~/"):
 		home := e.home()
 		if !strings.HasPrefix(home, "/") {
 			return "", errors.New("non-absolute home")
 		}
-		name = home + name[1:]
+		return under(home, strings.TrimPrefix(name[1:], "/")), nil
+	case strings.HasPrefix(name, "/"):
+		return cleanPath(name), nil
 	}
-	if !strings.HasPrefix(name, "/") {
-		name = e.cwd() + "/" + name
+	return under(e.cwd(), name), nil
+}
+
+// under is rel expanded under dir as File.expand_path joins them: dir is
+// kept as written and names join it with one slash; a ".." takes back the
+// last name joined (all of them gone, dir's trailing slashes go too), else
+// one of dir's own (cleanPath's rules). With nothing joined, one trailing
+// slash goes, or all of them after a "..".
+func under(dir, rel string) string {
+	var names []string
+	climbed := false
+	for _, part := range strings.Split(rel, "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			climbed = true
+			switch {
+			case len(names) > 0:
+				names = names[:len(names)-1]
+				if len(names) == 0 {
+					if strings.Trim(dir, "/") == "" {
+						dir = "/" // the first name of the path is gone
+					} else {
+						dir = strings.TrimRight(dir, "/")
+					}
+				}
+			case strings.Trim(dir, "/") != "":
+				dir = cleanPath(strings.TrimRight(dir, "/") + "/..")
+			}
+		default:
+			names = append(names, part)
+		}
 	}
-	return cleanPath(name), nil
+	if len(names) > 0 {
+		if !strings.HasSuffix(dir, "/") {
+			dir += "/"
+		}
+		return dir + strings.Join(names, "/")
+	}
+	if strings.Trim(dir, "/") == "" {
+		return dir
+	}
+	if climbed {
+		return strings.TrimRight(dir, "/")
+	}
+	return strings.TrimSuffix(dir, "/")
 }
 
 // cleanPath resolves an absolute path lexically as File.expand_path does:
