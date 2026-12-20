@@ -32,6 +32,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -242,21 +243,28 @@ func runCLI(argv []string, c cliCase, dir, bin string) (outcome, error) {
 	return outcome{stdout.String(), stderr.String(), string(log), code}, nil
 }
 
+// rubyRaise is the first line of Ruby's report of a raise that reached main:
+// where, then the message and class the port prints after "load.rb: ".
+var rubyRaise = regexp.MustCompile(`\A.*load\.rb:\d+:in '[^']*': (.*)`)
+
 // same compares two runs; a raise's stderr is Ruby's backtrace against the
-// port's one line, so there only the class must agree.
+// port's one line, so there the warnings before it, the message and the
+// class must agree.
 func same(r, g outcome) bool {
 	if r.stdout != g.stdout || r.code != g.code || r.log != g.log {
 		return false
 	}
 	if r.code == 1 && r.stdout == "" {
-		// The warnings before the raise, then the raise's message.
 		cut := strings.Index(r.stderr, script)
 		if cut < 0 {
 			cut = strings.Index(r.stderr, "load.rb:")
 		}
-		before := r.stderr[:max(cut, 0)]
-		return strings.HasPrefix(g.stderr, before) && strings.Contains(r.stderr, "invalid byte sequence") ==
-			strings.Contains(g.stderr, "invalid byte sequence")
+		if cut < 0 {
+			return false
+		}
+		first, _, _ := strings.Cut(r.stderr[cut:], "\n")
+		m := rubyRaise.FindStringSubmatch(first)
+		return m != nil && g.stderr == r.stderr[:cut]+"load.rb: "+m[1]+"\n"
 	}
 	return r.stderr == g.stderr
 }
@@ -433,5 +441,19 @@ func TestCLIEncodings(t *testing.T) {
 	}
 	if raised < 3 {
 		t.Errorf("only %d runs raised: the UTF-8 locale is not in effect", raised)
+	}
+}
+
+func TestSameComparesTheRaise(t *testing.T) {
+	ruby := outcome{stderr: "load.rb: ignoring --max-cpu nil\n" + script + ":250:in 'Dir.pwd': No such file or directory - getcwd (Errno::ENOENT)\n\tfrom " + script + ":323:in 'X'\n", code: 1}
+	for g, want := range map[string]bool{
+		"load.rb: ignoring --max-cpu nil\nload.rb: No such file or directory - getcwd (Errno::ENOENT)\n": true,
+		"load.rb: ignoring --max-cpu nil\nload.rb: Permission denied - getcwd (Errno::EACCES)\n":         false,
+		"load.rb: ignoring --max-cpu nil\nload.rb: No such file or directory - getcwd (ArgumentError)\n": false,
+		"load.rb: No such file or directory - getcwd (Errno::ENOENT)\n":                                  false,
+	} {
+		if got := same(ruby, outcome{stderr: g, code: 1}); got != want {
+			t.Errorf("same(%q) = %v", g, got)
+		}
 	}
 }

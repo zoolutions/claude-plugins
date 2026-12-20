@@ -15,5 +15,6 @@
 // KernelInteger), Integer#to_f (ToF), String#inspect (Inspect, with Onigmo's
 // Print table in printRanges), ARGV's encoding (ArgvEncoding) and the
 // composed path Dir.pwd returns on macOS (NormalizeOSPath, the one use of
-// golang.org/x/text: CoreFoundation's NFC is Unicode's, give or take Hangul).
+// golang.org/x/text: CoreFoundation's NFC differs for Hangul, three Tibetan
+// marks and the newest compositions, as ospath.go lists).
 package rubyish

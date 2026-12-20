@@ -37,14 +37,16 @@ func decode(text string) value {
 	case 's':
 		return unhex(text[1:])
 	case 'f':
-		b, _ := hex.DecodeString(text[1:])
 		var bits uint64
-		for _, c := range b {
+		for _, c := range []byte(unhex(text[1:])) {
 			bits = bits<<8 | uint64(c)
 		}
 		return math.Float64frombits(bits)
 	case 'i':
-		n, _ := new(big.Int).SetString(text[1:], 10)
+		n, ok := new(big.Int).SetString(text[1:], 10)
+		if !ok {
+			panic("not an integer: " + text)
+		}
 		return n
 	case 'v':
 		a := argv{enc: map[byte]rubyish.Encoding{'U': rubyish.UTF8, 'B': rubyish.Binary}[text[1]]}

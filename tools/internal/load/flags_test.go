@@ -75,8 +75,8 @@ func TestDiskFlagsInBothForms(t *testing.T) {
 
 func TestBadDiskFlagsWarnAndUseTheDefault(t *testing.T) {
 	for _, argv := range [][]string{{"--min-disk", "100"}, {"--min-disk", "-1"}, {"--min-disk-gb", "-5"}, {"--min-disk-gb", "many"}} {
-		if _, warned := options(t, argv...); !regexp.MustCompile(`ignoring ` + argv[0] + ` `).MatchString(warned) {
-			t.Errorf("%q warned %q", argv, warned)
+		if got, warned := options(t, argv...); got != Defaults || !regexp.MustCompile(`ignoring `+argv[0]+` `).MatchString(warned) {
+			t.Errorf("%q: got %+v, warned %q", argv, got, warned)
 		}
 	}
 }

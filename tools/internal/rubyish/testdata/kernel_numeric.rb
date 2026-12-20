@@ -1,5 +1,6 @@
 # Writes tools/internal/rubyish/testdata/kernel_numeric.txt: Kernel#Float and
 # Kernel#Integer (exception: false) on curated and random strings.
+abort "#{$0}: Ruby #{RUBY_VERSION}; the committed fixture is Ruby 3.4.11's, run it there" unless RUBY_VERSION == "3.4.11"
 out = ARGV.fetch(0)
 curated = ["9_0", "0x5A", "0x1p3", ".5", "5.", " 90 \n", "1e400", "-1e400", "inf", "Infinity", "NaN", "0b11", "1__0", "5e", "- 5", "0x",
   "1e-400", "0x1.8p1", "0x1_0", "0x1.8", "0X1P-2", "+.5", "-.5", "1_000.5", "1._5", "_1", "1_", "1e_5", "1e5_0", "1_e5", "0x_1",

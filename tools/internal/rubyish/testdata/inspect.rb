@@ -1,6 +1,7 @@
 # Writes tools/internal/rubyish/testdata/inspect.txt: String#inspect of
 # curated and random strings in UTF-8 and BINARY, and the code
 # points a UTF-8 inspect leaves as they are, as ranges.
+abort "#{$0}: Ruby #{RUBY_VERSION}; the committed fixture is Ruby 3.4.11's, run it there" unless RUBY_VERSION == "3.4.11"
 out = ARGV.fetch(0)
 lines = []
 raw = []

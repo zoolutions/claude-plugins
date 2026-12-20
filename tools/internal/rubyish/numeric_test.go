@@ -82,7 +82,10 @@ func TestKernelFloatAndIntegerMatchRuby(t *testing.T) {
 		case fields[1] == "nil" && ok:
 			t.Errorf("KernelFloat(%q) = %v, Ruby nil", in, got)
 		case fields[1] != "nil":
-			bits, _ := strconv.ParseUint(fields[1], 16, 64)
+			bits, err := strconv.ParseUint(fields[1], 16, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if want := math.Float64frombits(bits); !ok || math.Float64bits(got) != bits {
 				t.Errorf("KernelFloat(%q) = %v, %v; Ruby %v", in, got, ok, want)
 			}
@@ -95,6 +98,9 @@ func TestKernelFloatAndIntegerMatchRuby(t *testing.T) {
 			t.Errorf("KernelInteger(%q) = %v, %v; Ruby %s", in, i, ok, fields[2])
 		}
 		n++
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
 	}
 	if n < 5000 {
 		t.Fatalf("only %d cases", n)

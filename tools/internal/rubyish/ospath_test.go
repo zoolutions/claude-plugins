@@ -46,8 +46,14 @@ func TestNormalizeOSPathMatchesRuby(t *testing.T) {
 			continue
 		}
 		fields := strings.Fields(scanner.Text())
-		name, _ := hex.DecodeString(fields[0])
-		want, _ := hex.DecodeString(fields[1])
+		name, err := hex.DecodeString(fields[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := hex.DecodeString(fields[1])
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got := NormalizeOSPath(string(name)); got != string(want) {
 			t.Errorf("NormalizeOSPath(%q) = %q, want %q", name, got, want)
 		}

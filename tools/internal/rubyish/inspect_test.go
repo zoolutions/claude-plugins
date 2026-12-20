@@ -43,8 +43,14 @@ func TestInspectMatchesRuby(t *testing.T) {
 		case "#":
 			continue
 		case "R":
-			first, _ := strconv.ParseInt(fields[1], 16, 32)
-			last, _ := strconv.ParseInt(fields[2], 16, 32)
+			first, err := strconv.ParseInt(fields[1], 16, 32)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last, err := strconv.ParseInt(fields[2], 16, 32)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for r := next; r <= rune(last); r++ {
 				if r >= 0xD800 && r <= 0xDFFF || r == '"' || r == '\\' || r == '#' {
 					continue
@@ -60,14 +66,23 @@ func TestInspectMatchesRuby(t *testing.T) {
 			if len(fields) == 2 { // the empty input
 				fields = []string{fields[0], "", fields[1]}
 			}
-			in, _ := hex.DecodeString(fields[1])
-			want, _ := hex.DecodeString(fields[2])
+			in, err := hex.DecodeString(fields[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := hex.DecodeString(fields[2])
+			if err != nil {
+				t.Fatal(err)
+			}
 			enc := map[string]Encoding{"U": UTF8, "B": Binary}[fields[0]]
 			if got := Inspect(string(in), enc); got != string(want) {
 				t.Errorf("Inspect(%q, %v) = %s, Ruby %s", in, enc, got, want)
 			}
 			cases++
 		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
 	}
 	for r := next; r <= 0x10FFFF; r++ {
 		if r < 0xD800 || r > 0xDFFF {
