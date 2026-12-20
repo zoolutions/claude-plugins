@@ -6,6 +6,7 @@
 require "tmpdir"
 require "zlib"
 raise "macOS only: Dir.pwd normalizes only there" unless RUBY_PLATFORM.include?("darwin")
+abort "#{$0}: Ruby #{RUBY_VERSION}; the committed fixture is Ruby 3.4.11's, run it there" unless RUBY_VERSION == "3.4.11"
 
 out = ARGV.fetch(0)
 curated = ["e\u0301t\u00e9", "A\u030a", "\u212b", "\u2126", "\u03a9\u0301", "\uf900", "\u{2f800}", "\u1100\u1161\u11a8",

@@ -136,6 +136,18 @@ func TestRunInARemovedDirectoryRaises(t *testing.T) {
 	}
 }
 
+// Linux's getcwd itself fails in a removed directory; a path it does give
+// that Realpath cannot find (an ancestor mounted over since) is Ruby's
+// Dir.pwd as it is.
+func TestPwdOnLinuxKeepsAPathRealpathCannotFind(t *testing.T) {
+	f := macos()
+	f.OS = "linux"
+	f.Cwd = "/gone"
+	if got, err := pwd(f); got != "/gone" || err != nil {
+		t.Errorf("pwd = %q %v", got, err)
+	}
+}
+
 // An ancestor without search permission: macOS's getcwd(3) fails with
 // EACCES, so Ruby raises; Linux's getcwd still answers, so Ruby goes on.
 func TestPwdUnderAnUnsearchableAncestor(t *testing.T) {

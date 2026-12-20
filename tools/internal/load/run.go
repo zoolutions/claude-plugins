@@ -46,10 +46,11 @@ func crash(stderr io.Writer, err error) int {
 }
 
 // pwd is Dir.pwd: getcwd's path. Where getcwd(3) fails Ruby raises, so the
-// port raises too: in a removed directory (macOS's getcwd still names it,
-// Realpath does not find it), and on macOS under an ancestor without
-// search permission (Linux's getcwd answers there). On macOS Ruby composes
-// the path (rubyish.NormalizeOSPath).
+// port raises too. On macOS that takes Realpath: in a removed directory the
+// system call still names it, and under an ancestor without search
+// permission it answers where libc's getcwd fails (Linux's getcwd fails in
+// the first and answers in the second, as Ruby does). On macOS Ruby
+// composes the path (rubyish.NormalizeOSPath).
 func pwd(system sys.System) (string, error) {
 	wd, err := getwd(system)
 	if err != nil {
@@ -58,7 +59,7 @@ func pwd(system sys.System) (string, error) {
 	real, err := system.Realpath(wd)
 	darwin := system.Platform() == "darwin"
 	switch {
-	case errors.Is(err, fs.ErrNotExist) || darwin && errors.Is(err, fs.ErrPermission):
+	case darwin && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission)):
 		return "", getcwdRaise(err)
 	case err != nil:
 		real = wd
