@@ -229,7 +229,7 @@ then append `, notes addressed at <short sha of that commit>` to the line. That 
 **Read `${CLAUDE_PLUGIN_ROOT}/WRITING.md` before writing the body** (and before any reply or comment):
 about 2,000 characters of prose, 5 lines a section, one line per check, deviation and rebuttal.
 
-Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create` with the labels
+Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create --draft` with the labels
 from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
 `Rigor:` and `Validator:` lines. A branch that was stacked (a `Base:` line now, or one before its
 parent landed) pushes with `git push -u origin HEAD`, because its upstream is still the parent's
@@ -246,6 +246,9 @@ and you write its **Where it went** line when a row is outside the estimate. Kee
 `implementation-notes.md` until Phase 9: Phase 8 still uses it. A UI change attaches
 before/after screenshots (`gh pr comment <n> --attach '<file>#<alt>'`) when the PR contract asks for
 them.
+
+The PR stays a draft until `/flow:finish-prs` 2c′ marks it ready: a draft cannot be merged, so nobody
+merges it while CI, a fix or the validator is still running.
 
 ## Phase 8: Finish the PR — never merge
 
