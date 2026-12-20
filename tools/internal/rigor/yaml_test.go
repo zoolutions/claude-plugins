@@ -37,6 +37,9 @@ func TestYAMLCorpus(t *testing.T) {
 		var ce *ConfigError
 		isConfig := errors.As(err, &ce)
 		switch {
+		case c.Error == nil && err != nil && strings.Contains(err.Error(), "cannot find this quoted scalar"):
+			// The guards' fail-closed refusal: a guard lost its place in the source.
+			t.Errorf("%q: Ruby loads it; Go: %v", c.YAML, err)
 		case err != nil && isConfig && (strings.Contains(ce.Msg, ": not supported: ") || strings.Contains(ce.Msg, "(flow-tools rigor)")):
 			stricter++
 		case c.Error != nil && c.Syntax:
