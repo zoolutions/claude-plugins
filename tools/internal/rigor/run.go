@@ -40,7 +40,8 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 			code = 0
 		}
 	}()
-	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: "rigor.rb", Banner: banner, UTF8: utf8Argv(system, args)})
+	_, posix := system.Getenv("POSIXLY_CORRECT")
+	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: "rigor.rb", Banner: banner, UTF8: utf8Argv(system, args), Posix: posix})
 	if parsed != nil {
 		format = formatOf(parsed)
 	}
@@ -168,7 +169,19 @@ func repoRoot(system sys.System) (string, error) {
 	if res.OK() {
 		return rubyish.Strip(string(res.Stdout) + string(res.Stderr)), nil
 	}
+	return getwd(system)
+}
+
+// getwd is Dir.pwd: getcwd(3) fails in a removed directory, where Go's
+// Getwd on macOS still answers with the old path, so a working directory
+// whose path no longer exists fails too.
+func getwd(system sys.System) (string, error) {
 	cwd, err := system.Getwd()
+	if err == nil {
+		if _, serr := system.Stat(cwd); errors.Is(serr, fs.ErrNotExist) {
+			err = serr
+		}
+	}
 	switch {
 	case errors.Is(err, fs.ErrPermission):
 		return "", errors.New("Permission denied - getcwd")
@@ -176,6 +189,17 @@ func repoRoot(system sys.System) (string, error) {
 		return "", errors.New("No such file or directory - getcwd")
 	}
 	return cwd, nil
+}
+
+// openError is the message File.read raises for err opening path: Errno's
+// strerror, capitalised, "@ rb_sysopen - " and the path.
+func openError(err error, path string) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		msg := pe.Err.Error()
+		return errors.New(strings.ToUpper(msg[:1]) + msg[1:] + " @ rb_sysopen - " + path)
+	}
+	return err
 }
 
 // utf8Argv is whether Ruby's ARGV would be UTF-8; it matters only for an

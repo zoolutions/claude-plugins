@@ -2,7 +2,6 @@ package rigor
 
 import (
 	"errors"
-	"io/fs"
 	"math/big"
 	"regexp"
 	"strings"
@@ -25,7 +24,7 @@ func configPathFromAgents(system sys.System, root string) (string, bool, error) 
 	}
 	data, err := system.ReadFile(agents)
 	if err != nil {
-		return "", false, err
+		return "", false, openError(err, agents)
 	}
 	line, ok := rigorLine(rubyish.Scrub(data))
 	return line, ok, nil
@@ -79,7 +78,7 @@ func workingTreeConfig(system sys.System, root string, config *string) (string, 
 	cwd := ""
 	if relative := func(p string) bool { return !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~") }; relative(path) && (root == "" || relative(root)) {
 		var err error
-		if cwd, err = system.Getwd(); err != nil {
+		if cwd, err = getwd(system); err != nil {
 			return "", rules{}, err
 		}
 	}
@@ -209,12 +208,7 @@ func loadConfig(system sys.System, path string) (rules, error) {
 	}
 	data, err := system.ReadFile(path)
 	if err != nil {
-		var pe *fs.PathError
-		if errors.As(err, &pe) {
-			msg := pe.Err.Error() // Errno's message: strerror, capitalised
-			return rules{}, errors.New(strings.ToUpper(msg[:1]) + msg[1:] + " @ rb_sysopen - " + path)
-		}
-		return rules{}, err
+		return rules{}, openError(err, path)
 	}
 	return parseConfig(string(data), path)
 }

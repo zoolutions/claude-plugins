@@ -1,6 +1,10 @@
 package rubyre
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // The checks for the Onigmo behaviours regexp2 cannot reproduce: what a
 // look-behind may hold, and the (?i) and ".*" quirks the parity fuzz found.
@@ -251,6 +255,10 @@ type item struct {
 	open     bool // no upper bound on its width
 	escaped  bool // a folded s or k written as an escape (\x73)
 	cooked   bool // a literal written as an escape, or a bounded repeat Onigmo writes out (x{1,2})
+	// width is the bytes of literal text the step always matches: its
+	// character's for a literal, min copies of a literal for a repeat
+	// (é{2} is 4), else 0. Onigmo weighs runs in bytes.
+	width int
 }
 
 func (p *parser) checkFoldDistance(tree node) {
@@ -267,6 +275,9 @@ func (p *parser) checkRuns(items []item) {
 	var runs []run
 	for i := 0; i < len(items); {
 		if !items[i].lit {
+			if items[i].width > 0 {
+				runs = append(runs, run{i, i + 1})
+			}
 			i++
 			continue
 		}
@@ -276,6 +287,19 @@ func (p *parser) checkRuns(items []item) {
 		}
 		runs = append(runs, run{i, j})
 		i = j
+	}
+	// weight is what Onigmo weighs a run by: its bytes, double for a
+	// case-sensitive one.
+	weight := func(r run) int {
+		n := 0
+		for _, it := range items[r.start:r.end] {
+			if it.fold {
+				n += it.width
+			} else {
+				n += 2 * it.width
+			}
+		}
+		return n
 	}
 	// lead is the run the pattern starts with, past zero-width steps.
 	lead := run{-1, -1}
@@ -304,7 +328,7 @@ func (p *parser) checkRuns(items []item) {
 					return best
 				}
 			}
-			best = max(best, r.end-r.start)
+			best = max(best, weight(r))
 		}
 		return best
 	}
@@ -313,7 +337,10 @@ func (p *parser) checkRuns(items []item) {
 			continue
 		}
 		if i >= lead.start && i < lead.end {
-			if longestAfter(lead.end) >= lead.end-lead.start {
+			// The lead counts in characters, the runs after it in bytes,
+			// and a lead of two characters or less loses to any run (Onigmo
+			// then compares the characters' rarity): all err toward a reject.
+			if n := lead.end - lead.start; longestAfter(lead.end) >= n || n <= 2 && longestAfter(lead.end) > 0 {
 				p.reject("(?i) s or k before a longer literal")
 			}
 			continue
@@ -352,25 +379,86 @@ func flatten(n node, out *[]item) {
 		flatten(n.child, out)
 	case repeatNode:
 		open := unbounded(n)
-		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, cooked: !open && n.min >= 1})
+		it := item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, cooked: !open && n.min >= 1, fold: isFold(n.child)}
+		if !open {
+			it.width = n.min * litWidth(n.child)
+		}
+		*out = append(*out, it)
 	case anchorNode:
 		*out = append(*out, item{}) // ends a literal run
 	case litNode:
 		l := n.r | 0x20
 		risky := n.fold && (l == 's' || l == 'k')
-		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw})
+		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw, width: utf8.RuneLen(n.r)})
 	case classNode:
 		if l := foldLetter(n); l != 0 {
-			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k'})
+			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k', width: 1})
 			return
 		}
 		if !n.fold && !n.any && len(n.set) == 1 && n.set[0].lo == n.set[0].hi {
 			// Onigmo reads a one-character class as that character.
-			*out = append(*out, item{lit: true, consumes: true})
+			*out = append(*out, item{lit: true, consumes: true, width: utf8.RuneLen(n.set[0].lo)})
 			return
 		}
 		*out = append(*out, item{consumes: true, risky: hasFoldSK(n)})
 	}
+}
+
+// isFold reports whether n's literal text is case-folded, so Onigmo weighs
+// it single.
+func isFold(n node) bool {
+	switch n := n.(type) {
+	case litNode:
+		return n.fold
+	case classNode:
+		return n.fold
+	case groupNode:
+		return isFold(n.child)
+	case repeatNode:
+		return isFold(n.child)
+	case concatNode:
+		for _, c := range n {
+			if isFold(c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// litWidth is the bytes of the literal text n always matches when it is
+// literals alone (a group of them, or a fixed repeat), else 0.
+func litWidth(n node) int {
+	switch n := n.(type) {
+	case litNode:
+		return utf8.RuneLen(n.r)
+	case classNode:
+		if foldLetter(n) != 0 {
+			return 1
+		}
+		if !n.fold && !n.any && len(n.set) == 1 && n.set[0].lo == n.set[0].hi {
+			return utf8.RuneLen(n.set[0].lo)
+		}
+	case groupNode:
+		if n.kind < ahead {
+			return litWidth(n.child)
+		}
+	case repeatNode:
+		if n.min == n.max {
+			return n.min * litWidth(n.child)
+		}
+	case concatNode:
+		total := 0
+		for _, c := range n {
+			w := litWidth(c)
+			if w == 0 {
+				return 0
+			}
+			total += w
+		}
+		return total
+	}
+	return 0
 }
 
 // hasFoldSK reports whether n holds a step that matches ſ or K under (?i)
@@ -455,4 +543,155 @@ func (p *parser) checkEscapedFolds(n node) {
 	case repeatNode:
 		p.checkEscapedFolds(n.child)
 	}
+}
+
+// checkPossessive rejects a greedy, unbounded repeat of a case-sensitive
+// class followed by a (?i) literal whose case-folded form is outside the
+// class while another case of it is inside: Onigmo makes the repeat
+// possessive there, so [A-Z]+(?i:key) misses "API_KEY", which regexp2
+// matches.
+func (p *parser) checkPossessive(n node) {
+	var steps []node
+	sequence(n, &steps)
+	for i, step := range steps {
+		r, ok := step.(repeatNode)
+		if !ok || r.max != -1 || r.lazy {
+			continue
+		}
+		class, ok := unwrap(r.child).(classNode)
+		if !ok || class.fold || class.any {
+			continue
+		}
+		for _, next := range steps[i+1:] {
+			if zero, _ := zeroWidth(next); zero {
+				continue
+			}
+			if f, ok := foldedFirst(next); ok && !class.set.has(f) {
+				for _, o := range foldOrbit(f) {
+					if class.set.has(o) {
+						p.reject("greedy class before a (?i) literal")
+					}
+				}
+			}
+			break
+		}
+	}
+	walk(n, p.checkPossessive)
+}
+
+// sequence appends n's steps in order, groups and one-branch alternations
+// opened.
+func sequence(n node, out *[]node) {
+	switch n := n.(type) {
+	case concatNode:
+		for _, c := range n {
+			sequence(c, out)
+		}
+	case altNode:
+		if len(n) == 1 {
+			sequence(n[0], out)
+			return
+		}
+		*out = append(*out, n)
+	case groupNode:
+		if n.kind >= ahead {
+			*out = append(*out, n)
+			return
+		}
+		sequence(n.child, out)
+	default:
+		*out = append(*out, n)
+	}
+}
+
+// walk calls f on the sequences nested in n: alternation branches, repeat
+// bodies and look-arounds.
+func walk(n node, f func(node)) {
+	switch n := n.(type) {
+	case concatNode:
+		for _, c := range n {
+			walk(c, f)
+		}
+	case altNode:
+		if len(n) == 1 {
+			walk(n[0], f)
+			return
+		}
+		for _, b := range n {
+			f(b)
+		}
+	case groupNode:
+		if n.kind >= ahead {
+			f(n.child)
+			return
+		}
+		walk(n.child, f)
+	case repeatNode:
+		f(n.child)
+	}
+}
+
+func unwrap(n node) node {
+	for {
+		switch g := n.(type) {
+		case groupNode:
+			if g.kind >= ahead {
+				return n
+			}
+			n = g.child
+		case concatNode:
+			if len(g) != 1 {
+				return n
+			}
+			n = g[0]
+		default:
+			return n
+		}
+	}
+}
+
+// foldedFirst is the first character of n's case-folded text, for a (?i)
+// literal, a one-letter (?i) class or a repeat of one at least once.
+func foldedFirst(n node) (rune, bool) {
+	switch n := unwrap(n).(type) {
+	case litNode:
+		if n.fold {
+			return caseFold(n.r), true
+		}
+	case classNode:
+		if l := foldLetter(n); l != 0 {
+			return l, true
+		}
+	case repeatNode:
+		if n.min >= 1 {
+			return foldedFirst(n.child)
+		}
+	case concatNode:
+		if len(n) > 0 {
+			return foldedFirst(n[0])
+		}
+	}
+	return 0, false
+}
+
+// caseFold is the first character of r's Unicode case folding.
+func caseFold(r rune) rune {
+	switch r {
+	case 0x17F, 0xDF, 0x1E9E, 0xFB05, 0xFB06:
+		return 's'
+	case 0x212A:
+		return 'k'
+	case 0xFB00, 0xFB01, 0xFB02, 0xFB03, 0xFB04:
+		return 'f'
+	}
+	return unicode.ToLower(r)
+}
+
+// foldOrbit is every character that case-folds to f.
+func foldOrbit(f rune) []rune {
+	o := []rune{f}
+	for r := unicode.SimpleFold(f); r != f; r = unicode.SimpleFold(r) {
+		o = append(o, r)
+	}
+	return o
 }

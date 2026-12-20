@@ -2,7 +2,6 @@ package rigor
 
 import (
 	"errors"
-	"io/fs"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -189,12 +188,7 @@ func untrackedLines(system sys.System, full string) ([]string, bool, error) {
 	}
 	data, err := system.ReadFileHead(full, maxUntrackedBytes+1)
 	if err != nil {
-		var pe *fs.PathError
-		if errors.As(err, &pe) {
-			msg := pe.Err.Error()
-			return nil, false, errors.New(strings.ToUpper(msg[:1]) + msg[1:] + " @ rb_sysopen - " + full)
-		}
-		return nil, false, err
+		return nil, false, openError(err, full)
 	}
 	switch {
 	case len(data) == 0 || strings.Contains(string(data), "\x00"):

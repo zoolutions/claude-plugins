@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -125,5 +126,45 @@ func TestAFailingStdinStopsBeforeGit(t *testing.T) {
 	}
 	if len(fake.Runs) != 0 {
 		t.Errorf("ran %v before giving up on stdin", fake.Runs)
+	}
+}
+
+func TestRunInARemovedDirectoryIsCritical(t *testing.T) {
+	loose := t.TempDir() + "/loose.yml"
+	if err := os.WriteFile(loose, []byte("version: 1\ndefault: light\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gone := t.TempDir() + "/gone"
+	if err := os.Mkdir(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code := Run(sys.Real{}, []string{"--files", "-", "--config", loose, "--summary"}, strings.NewReader("docs/a.md\n"), &out, &errb)
+	if code != 0 || out.String() != "Rigor: critical — fallback: No such file or directory - getcwd\n" {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
+	}
+}
+
+func TestPosixlyCorrectStopsAtTheFirstArgument(t *testing.T) {
+	fake := sysfake.New()
+	fake.Env["POSIXLY_CORRECT"] = "1"
+	var out, errb bytes.Buffer
+	if code := Run(fake, []string{"x", "--help"}, strings.NewReader(""), &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), "rigor.rb: needless argument: x --help\n") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
+	}
+}
+
+func TestAnUnreadableAgentsFileNamesTheOpen(t *testing.T) {
+	root := t.TempDir()
+	agents := root + "/AGENTS.md"
+	if err := os.WriteFile(agents, []byte("- **Rigor:** `x.yml`\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := configPathFromAgents(sys.Real{}, root); err == nil || err.Error() != "Permission denied @ rb_sysopen - "+agents {
+		t.Fatalf("err = %v", err)
 	}
 }
