@@ -255,9 +255,8 @@ type item struct {
 	risky    bool // matches ſ or K for an s or k written as one byte
 	consumes bool
 	look     bool // a look-around
+	pins     bool // an unbounded repeat whose first copies Onigmo writes out as a literal (x{2,})
 	open     bool // no upper bound on its width
-	escaped  bool // a folded s or k written as an escape (\x73)
-	cooked   bool // a literal written as an escape, or a bounded repeat Onigmo writes out (x{1,2})
 }
 
 func (p *parser) checkFoldDistance(tree node) {
@@ -281,7 +280,7 @@ func (p *parser) checkRuns(items []item) {
 			}
 		}
 		for _, next := range items[end:] {
-			if next.open {
+			if next.open && !next.pins {
 				break
 			}
 			if next.consumes || next.look {
@@ -311,16 +310,20 @@ func flatten(n node, out *[]item) {
 			*out = append(*out, item{look: true, risky: hasFoldSK(n.child)})
 			return
 		}
+		// Onigmo does not join a string across a group or an isolated
+		// option: (?i)s(ecret) misses "ſecret".
+		*out = append(*out, item{})
 		flatten(n.child, out)
+		*out = append(*out, item{})
 	case repeatNode:
 		open := unbounded(n)
-		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, cooked: !open && n.min >= 1})
+		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, pins: open && n.min >= 2})
 	case anchorNode:
 		*out = append(*out, item{}) // ends a literal run
 	case litNode:
 		l := n.r | 0x20
 		risky := n.fold && (l == 's' || l == 'k')
-		*out = append(*out, item{lit: true, raw: n.raw, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw})
+		*out = append(*out, item{lit: true, raw: n.raw, fold: n.fold, consumes: true, risky: risky})
 	case classNode:
 		if l := foldLetter(n); l != 0 {
 			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k'})
@@ -387,11 +390,9 @@ func unbounded(n node) bool {
 	return false
 }
 
-// checkEscapedFolds rejects, in a branch of an alternation, an escaped s
-// or k under (?i) followed by a literal, or a (?i) s or k followed by an
-// escape or a repeat Onigmo writes out: it leaves ſ and K out of what it
-// searches for there, so (?i)\x73x|y and (?i)sx{1,2}|y miss "ſx" where
-// (?i)sx|y does not.
+// checkEscapedFolds applies checkRuns to every branch of an alternation,
+// which Onigmo also searches for on its own: (?i)\x73x|y and (?i)sx{1,2}|y
+// miss "ſx".
 func (p *parser) checkEscapedFolds(n node) {
 	switch n := n.(type) {
 	case altNode:
@@ -400,11 +401,6 @@ func (p *parser) checkEscapedFolds(n node) {
 				var items []item
 				flatten(b, &items)
 				p.checkRuns(items)
-				for i := 0; i+1 < len(items); i++ {
-					if items[i].escaped && items[i+1].lit || items[i].risky && items[i+1].cooked {
-						p.reject("(?i) s or k before more of the pattern")
-					}
-				}
 			}
 			p.checkEscapedFolds(b)
 		}
@@ -428,37 +424,74 @@ func (p *parser) checkPossessive(n node) {
 	var steps []node
 	sequence(n, &steps)
 	for i, step := range steps {
-		r, ok := step.(repeatNode)
-		if !ok || r.max != -1 || r.lazy {
-			continue
-		}
-		child := unwrap(r.child)
-		for {
-			inner, ok := child.(repeatNode)
-			if !ok {
-				break
-			}
-			child = unwrap(inner.child)
-		}
-		class, ok := child.(classNode)
-		if !ok || class.fold || class.any {
+		set, ok := possessiveClass(step)
+		if !ok {
 			continue
 		}
 		for _, next := range steps[i+1:] {
+			if g, ok := next.(groupNode); ok && (g.kind == ahead || g.kind == notAhead) {
+				// Onigmo looks into a look-ahead for the next character.
+				if f, ok := foldedFirst(g.child); ok && foldsOutside(set, f) {
+					p.reject("greedy class before a (?i) literal")
+				}
+				continue
+			}
 			if zero, _ := zeroWidth(next); zero {
 				continue
 			}
-			if f, ok := foldedFirst(next); ok && !class.set.has(f) {
-				for _, o := range foldOrbit(f) {
-					if class.set.has(o) {
-						p.reject("greedy class before a (?i) literal")
-					}
-				}
+			if f, ok := foldedFirst(next); ok && foldsOutside(set, f) {
+				p.reject("greedy class before a (?i) literal")
 			}
 			break
 		}
 	}
 	walk(n, p.checkPossessive)
+}
+
+// possessiveClass is the characters of the class a repeat repeats, as
+// Onigmo holds them, when some level of the repeat is greedy and unbounded:
+// Onigmo reduces (?:x+)? to x*, and folds a (?i) bracket class but not \W.
+func possessiveClass(n node) (charset, bool) {
+	greedy := false
+	for {
+		switch r := unwrap(n).(type) {
+		case repeatNode:
+			greedy = greedy || r.max == -1 && !r.lazy
+			n = r.child
+			continue
+		case classNode:
+			if !greedy || r.any {
+				return nil, false
+			}
+			if !r.fold {
+				return r.set, true
+			}
+			set := r.set
+			for c := rune('A'); c <= 'z'; c++ {
+				if r.set.has(c) {
+					for _, o := range orbit(c) {
+						set = set.add(o, o)
+					}
+				}
+			}
+			return set, true
+		}
+		return nil, false
+	}
+}
+
+// foldsOutside reports whether the case-folded character f is outside set
+// while another character folding to it is inside.
+func foldsOutside(set charset, f rune) bool {
+	if set.has(f) {
+		return false
+	}
+	for _, o := range foldOrbit(f) {
+		if set.has(o) {
+			return true
+		}
+	}
+	return false
 }
 
 // sequence appends n's steps in order, groups and one-branch alternations
@@ -548,9 +581,22 @@ func foldedFirst(n node) (rune, bool) {
 		if n.min >= 1 {
 			return foldedFirst(n.child)
 		}
+	case groupNode:
+		if n.kind == ahead {
+			return foldedFirst(n.child)
+		}
 	case concatNode:
-		if len(n) > 0 {
-			return foldedFirst(n[0])
+		for _, c := range n {
+			if g, ok := c.(groupNode); ok && g.kind == ahead {
+				if f, ok := foldedFirst(g.child); ok {
+					return f, true
+				}
+				continue
+			}
+			if zero, _ := zeroWidth(c); zero {
+				continue
+			}
+			return foldedFirst(c)
 		}
 	}
 	return 0, false

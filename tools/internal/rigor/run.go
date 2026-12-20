@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"strings"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
@@ -174,12 +175,18 @@ func repoRoot(system sys.System) (string, error) {
 
 // getwd is Dir.pwd: getcwd(3) fails in a removed directory, where Go's
 // Getwd on macOS still answers with the old path, so a working directory
-// whose path no longer exists fails too.
+// whose path no longer names it fails too.
 func getwd(system sys.System) (string, error) {
 	cwd, err := system.Getwd()
 	if err == nil {
-		if _, serr := system.Stat(cwd); errors.Is(serr, fs.ErrNotExist) {
-			err = serr
+		here, herr := system.Stat(".")
+		there, terr := system.Stat(cwd)
+		switch {
+		case errors.Is(terr, fs.ErrNotExist):
+			err = terr
+		case herr == nil && terr == nil && here.Sys() != nil && there.Sys() != nil && !os.SameFile(here, there):
+			// The path names a directory made since, not this one.
+			err = fs.ErrNotExist
 		}
 	}
 	switch {
