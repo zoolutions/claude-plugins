@@ -410,6 +410,8 @@ func (e *env) expandPath(name string) (string, error) {
 		return under(home, strings.TrimPrefix(name[1:], "/")), nil
 	case strings.HasPrefix(name, "/"):
 		return cleanPath(name), nil
+	case filepath.VolumeName(name) != "": // an absolute path on Windows
+		return filepath.Clean(name), nil
 	}
 	return under(e.cwd(), name), nil
 }
@@ -472,7 +474,7 @@ func under(dir, rel string) string {
 func cleanPath(name string) string {
 	rest := strings.TrimLeft(name, "/")
 	root := name[:len(name)-len(rest)]
-	if len(root) < 2 { // one slash, or a Windows volume
+	if len(root) == 1 {
 		return filepath.Clean(name)
 	}
 	var names []string
