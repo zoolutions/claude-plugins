@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
@@ -87,10 +88,11 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 	if since, ok := parsed.Strings["since"]; ok {
 		o.Since = &since
 	}
+	var rootErr error
 	if root, ok := parsed.Strings["root"]; ok {
 		o.Root = root
 	} else {
-		o.Root = repoRoot(system)
+		o.Root, rootErr = repoRoot(system)
 	}
 	var result Result
 	if hasFiles {
@@ -105,6 +107,10 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 				}
 			}
 		}
+	}
+	if result.Tier == "" && rootErr != nil {
+		// rigor.rb reads stdin before it asks for the root.
+		result = fallback(rootErr.Error(), nil)
 	}
 	if result.Tier == "" {
 		result = Classify(system, o)
@@ -157,14 +163,20 @@ func puts(w io.Writer, s string) {
 }
 
 // repoRoot is the toplevel of the repository around the working
-// directory, else the working directory.
-func repoRoot(system sys.System) string {
+// directory, else the working directory; Dir.pwd raises when it is gone.
+func repoRoot(system sys.System) (string, error) {
 	res := system.Run(sys.RunOpts{Argv: []string{"git", "rev-parse", "--show-toplevel"}})
 	if res.OK() {
-		return rubyish.Strip(string(res.Stdout) + string(res.Stderr))
+		return rubyish.Strip(string(res.Stdout) + string(res.Stderr)), nil
 	}
-	cwd, _ := system.Getwd()
-	return cwd
+	cwd, err := system.Getwd()
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "", errors.New("Permission denied - getcwd")
+	case err != nil:
+		return "", errors.New("No such file or directory - getcwd")
+	}
+	return cwd, nil
 }
 
 // utf8Argv is whether Ruby's ARGV would be UTF-8; it matters only for an

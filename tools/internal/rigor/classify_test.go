@@ -57,6 +57,18 @@ func TestAFileMatchingTwoTiersTakesTheHigher(t *testing.T) {
 	r.configure(strings.Replace(config, `- "docs/**"`, "- \"docs/**\"\n    - \"app/services/payments/README.md\"", 1), agentsMD)
 	r.write("app/services/payments/README.md", "notes\n")
 	wantTier(t, r.classify(Options{}), "critical")
+
+	// A path no other rule names, listed under both tiers.
+	both := strings.Replace(config, `- "docs/**"`, "- \"docs/**\"\n    - \"lib/both.rb\"", 1)
+	both = strings.Replace(both, `- "db/migrate/**"`, "- \"db/migrate/**\"\n    - \"lib/both.rb\"", 1)
+	r = newRepo(t)
+	r.configure(both, agentsMD)
+	r.write("lib/both.rb", "x\n")
+	res := r.classify(Options{})
+	wantTier(t, res, "critical")
+	if !hasReason(res, func(x Reason) bool { return x.Tier == "critical" && x.Kind == "path" && x.Match == "lib/both.rb" }) {
+		t.Fatalf("reasons %+v", res.Reasons)
+	}
 }
 
 func TestADeletedCriticalFileIsCritical(t *testing.T) {

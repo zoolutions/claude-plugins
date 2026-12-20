@@ -20,7 +20,8 @@ LINES = [
   "a{1,2", "a{,2}", "{2}", "\\", "\"", "'", "a.b", "a-b", "a]b", "\0", "\x01", "\e", "\b", "\a", "𝒳", "😀",
   "a\u0301", "\u0915\u093F", "x\u0301", "日本", "αβγ", "ΑΒΓ", "#", "a#b", "(", ")", "|", "a|b", "^", "$", "*",
   "?", "+", "xyy", "xyx", "xx", "abe", "abcd", "bcd", "de", "aab", "ab\r", "line\r", "\u2028", "\u0085",
-  "gsub(/x/, 'y')", "def call; end", "SELECT * FROM t", "rescue => e", "eval(params[:x])", "`rm -rf`"
+  "gsub(/x/, 'y')", "def call; end", "SELECT * FROM t", "rescue => e", "eval(params[:x])", "`rm -rf`",
+  "ſt", "ſs", "ſa", "\u212Aa", "\u212A\u212A", "aſt", "ſé", "a\u212Aa", "ſecret_x", "paſsword =", "aſ1bcdef", "ſx", "\u212Ak", "\u212Ax"
 ].freeze
 
 PATTERNS = [
@@ -67,7 +68,13 @@ PATTERNS = [
   "(?i)with_lock", "(?i)\\.save!",
   "(?i)[s][s]", "(?i)[s][s]s", "(?i)s[s]s", "(?i)f[f]i", "(?i)[f]fi", "(?i)[f]i", "(?i)s[t]", "(?i)[s]t",
   "(?i)[ss]s", "(?i)\\w{2}", "(?i)[a-z]{2}", "(?i)[st]{2}", "(?i)[sS]{2}", "(?i)[s]{2}", "(?i)(?:[s]){2}",
-  "(?i)\\w+", "(?i)[a-z]{2,}", "(?i)\\w{2}s",
+  "(?i)\\w+", "(?i)[a-z]{2,}", "(?i)\\w{2}s", "(?i)s{0}", "(?i)ss{0}s", "(?i)s{0}ss", "(?i)ss{1}", "(?i)s{1}",
+  "(?i:s)t", "(?i:as)t", "(?i:s)[a-z]", "(?i:s).", "(?i)s(?-i)\\d", "(?i:s)(?:t)", "(?i:s)(?i:t)", "(?i)(?:a|s)t",
+  "(?i)(?:s|a)t", "(?i)(?:s|a)+t", "(?i)(?:secret|token)_x", "(?i)(?:secret|token)", "(?i)password\\s*=",
+  "(?i)pass(word)?", "(?i)as\\d+bcdef", "[a-z](?-i)(?i:k)a", "(?i:$\\d|S)é", "(?i)(?:[k]|a)k", "(?i:\\w)t",
+  "(?i)s(?-i)t", "(?i:k)a", "(?i)ka", "(?i)(?:x|y)st", "x(?i:s)t", "(?i)[a-z]t", "(?i)s\\bxx", "(?i:s)tt",
+  "(?i)\\x73x|y", "(?i)\\x73x|\\s", "(?i)sx|y", "(?i)\\x73+x|y", "(?i)\\x6bx|y", "(?i:\\x73)[s](?-i)", "(?i:k)[k]",
+  "(?i)a|\\x73\\d", "(?i)\\x73x",
   # escapes
   "\\t", "\\n", "\\r", "\\f", "\\v", "\\a", "\\e", "\\x41", "\\x7", "\\x", "\\xff", "\\x{41}", "\\u00e9", "\\u0041",
   "\\ud800", "\\u{41}", "\\u{41 42}", "\\u12", "\\cA", "\\C-a", "\\M-a", "\\G", "\\K", "\\R", "\\X", "\\N", "\\O",

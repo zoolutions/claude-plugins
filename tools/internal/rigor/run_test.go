@@ -2,7 +2,9 @@ package rigor
 
 import (
 	"bytes"
+	"io/fs"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
@@ -78,6 +80,32 @@ func TestRunRecoversAPanic(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := Run(panicking{}, []string{"--summary"}, strings.NewReader(""), &out, &errb)
 	if code != 0 || out.String() != "Rigor: critical — fallback: boom\n" || !strings.Contains(errb.String(), "flow-tools rigor: boom → critical") {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
+	}
+}
+
+// goneCwd is a machine whose working directory was removed: git fails in
+// it and Getwd too.
+type goneCwd struct{ sys.Real }
+
+func (goneCwd) Run(sys.RunOpts) sys.RunResult {
+	return sys.RunResult{ExitCode: 128, Stderr: []byte("fatal: Unable to read current working directory\n")}
+}
+
+func (goneCwd) Getwd() (string, error) {
+	return "", &fs.PathError{Op: "getwd", Path: ".", Err: syscall.ENOENT}
+}
+
+// TestRunWithoutAWorkingDirectoryIsCritical: rigor.rb's repo_root raises
+// from Dir.pwd, even when --config names an absolute file.
+func TestRunWithoutAWorkingDirectoryIsCritical(t *testing.T) {
+	loose := t.TempDir() + "/loose.yml"
+	if err := (sys.Real{}).WriteFile(loose, []byte("version: 1\ndefault: light\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code := Run(goneCwd{}, []string{"--files", "-", "--config", loose, "--summary"}, strings.NewReader("docs/a.md\n"), &out, &errb)
+	if code != 0 || out.String() != "Rigor: critical — fallback: No such file or directory - getcwd\n" {
 		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
 	}
 }

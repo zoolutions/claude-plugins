@@ -27,6 +27,7 @@ var reAtoms = []string{
 	"(?x)", "(?=", "(?!", "(?<=", "(?<!", "(?>", ")", ")", ")", "|", "*", "+", "?", "*?", "+?", "??", "{2}", "{1,2}",
 	"{,2}", "{2,}", "{", "}", "\\1", "\\.", "\\x73", "\\u00e9", "#", "\n", "(?<n>", "\\k<n>", "ss", "st", "ff", "fi",
 	"ffi", "\\-", "[", "]", "[]a]", "[a-]", "(?#c)", "\\t", "\\v", "\\e", "\\k", "&&", "-&&", "(?<a b>", "(?<1>", "(?<)>", "(?<a)",
+	"[k]", "K", "(?-i:", "[a-z]",
 }
 
 var lineAtoms = []string{"a", "b", "c", "s", "S", "ſ", "ß", "ẞ", "t", "f", "i", "l", "ﬁ", "ﬆ", "k", "K", "\u212A", "é",
@@ -46,7 +47,9 @@ func pick(rng *rand.Rand, atoms []string, n int) string {
 func TestRegexpFuzz(t *testing.T) {
 	o := startOracle(t)
 	rng := rand.New(rand.NewPCG(seed(), 1))
-	var lines []string
+	// ſ and K next to another character: Onigmo's search for a later literal
+	// misses them after a case-folded s or k.
+	lines := []string{"ſt", "ſs", "ſa", "ſk", "ſé", "aſt", "tſ", "\u212Aa", "\u212At", "\u212A\u212A", "a\u212Aa", "x\u212A"}
 	for range 60 {
 		lines = append(lines, pick(rng, lineAtoms, rng.IntN(6)))
 	}

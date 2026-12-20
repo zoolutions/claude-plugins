@@ -231,3 +231,218 @@ func leadsWithDotStar(n node) bool {
 	}
 	return false
 }
+
+// Onigmo searches for one literal run of a pattern first, the "exact", and
+// tries a match a fixed distance before it, counted in the bytes of the
+// pattern's own characters. A (?i) s or k before that run is one byte in
+// the pattern and matches ſ (two bytes) or K (three), so Ruby starts the
+// match too late and misses: (?i:s)t and (?i)(?:s|a)t do not match "ſt".
+// Ruby picks the longest required run; checkFoldDistance accepts a folded
+// s or k only inside the pattern's leading run when that run is longer
+// than every run a bounded distance after it, or when nothing a bounded
+// distance after it is a literal run at all.
+
+// item is one step of a pattern read left to right, groups opened.
+type item struct {
+	lit      bool // one character: a literal, an escape or a one-letter class
+	fold     bool // a literal under (?i)
+	risky    bool // matches ſ or K for an s or k written as one byte
+	consumes bool
+	open     bool // no upper bound on its width
+	escaped  bool // a folded s or k written as an escape (\x73)
+}
+
+func (p *parser) checkFoldDistance(tree node) {
+	var items []item
+	flatten(tree, &items)
+	type run struct{ start, end int }
+	var runs []run
+	for i := 0; i < len(items); {
+		if !items[i].lit {
+			i++
+			continue
+		}
+		j := i
+		for j < len(items) && items[j].lit && items[j].fold == items[i].fold {
+			j++
+		}
+		runs = append(runs, run{i, j})
+		i = j
+	}
+	// lead is the run the pattern starts with, past zero-width steps.
+	lead := run{-1, -1}
+	for i, it := range items {
+		if it.consumes {
+			if it.lit {
+				for _, r := range runs {
+					if r.start == i {
+						lead = r
+					}
+				}
+			}
+			break
+		}
+	}
+	// longestAfter is the longest run that starts at or after i with no
+	// unbounded step between i and it.
+	longestAfter := func(i int) int {
+		best := 0
+		for _, r := range runs {
+			if r.start < i {
+				continue
+			}
+			for k := i; k < r.start; k++ {
+				if items[k].open {
+					return best
+				}
+			}
+			best = max(best, r.end-r.start)
+		}
+		return best
+	}
+	p.checkEscapedFolds(tree)
+	for i, it := range items {
+		if !it.risky {
+			continue
+		}
+		if i >= lead.start && i < lead.end {
+			if longestAfter(lead.end) >= lead.end-lead.start {
+				p.reject("(?i) s or k before a longer literal")
+			}
+			continue
+		}
+		end := i + 1
+		for _, r := range runs {
+			if i >= r.start && i < r.end {
+				end = r.end
+			}
+		}
+		if longestAfter(end) > 0 {
+			p.reject("(?i) s or k before a longer literal")
+		}
+	}
+}
+
+// flatten appends n's steps: a group or a one-branch alternation opened, a
+// repeat, a look-around or a wider alternation as one step.
+func flatten(n node, out *[]item) {
+	switch n := n.(type) {
+	case concatNode:
+		for _, c := range n {
+			flatten(c, out)
+		}
+	case altNode:
+		if len(n) == 1 {
+			flatten(n[0], out)
+			return
+		}
+		*out = append(*out, item{consumes: true, risky: hasFoldSK(n), open: unbounded(n)})
+	case groupNode:
+		if n.kind >= ahead {
+			*out = append(*out, item{risky: hasFoldSK(n.child)})
+			return
+		}
+		flatten(n.child, out)
+	case repeatNode:
+		open := unbounded(n)
+		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open})
+	case anchorNode:
+		*out = append(*out, item{}) // ends a literal run
+	case litNode:
+		l := n.r | 0x20
+		risky := n.fold && (l == 's' || l == 'k')
+		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw})
+	case classNode:
+		if l := foldLetter(n); l != 0 {
+			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k'})
+			return
+		}
+		if !n.fold && !n.any && len(n.set) == 1 && n.set[0].lo == n.set[0].hi {
+			// Onigmo reads a one-character class as that character.
+			*out = append(*out, item{lit: true, consumes: true})
+			return
+		}
+		*out = append(*out, item{consumes: true, risky: hasFoldSK(n)})
+	}
+}
+
+// hasFoldSK reports whether n holds a step that matches ſ or K under (?i)
+// for an s or k, outside any unbounded repeat.
+func hasFoldSK(n node) bool {
+	switch n := n.(type) {
+	case litNode:
+		l := n.r | 0x20
+		return n.fold && (l == 's' || l == 'k')
+	case classNode:
+		return n.fold && !n.any && (n.set.has('s') || n.set.has('S') || n.set.has('k') || n.set.has('K') || n.set.has(0x17F) || n.set.has(0x212A))
+	case groupNode:
+		return hasFoldSK(n.child)
+	case repeatNode:
+		return !unbounded(n) && hasFoldSK(n.child)
+	case concatNode:
+		for _, c := range n {
+			if hasFoldSK(c) {
+				return true
+			}
+		}
+	case altNode:
+		for _, c := range n {
+			if hasFoldSK(c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// unbounded reports whether n can match without an upper bound on width.
+func unbounded(n node) bool {
+	switch n := n.(type) {
+	case repeatNode:
+		return n.max == -1 || unbounded(n.child)
+	case groupNode:
+		return n.kind < ahead && unbounded(n.child)
+	case concatNode:
+		for _, c := range n {
+			if unbounded(c) {
+				return true
+			}
+		}
+	case altNode:
+		for _, c := range n {
+			if unbounded(c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkEscapedFolds rejects an escaped s or k under (?i) followed by a
+// literal in a branch of an alternation: Onigmo leaves ſ and K out of what
+// it searches for there, so (?i)\x73x|y misses "ſx" where (?i)sx|y does not.
+func (p *parser) checkEscapedFolds(n node) {
+	switch n := n.(type) {
+	case altNode:
+		for _, b := range n {
+			if len(n) > 1 {
+				var items []item
+				flatten(b, &items)
+				for i := 0; i+1 < len(items); i++ {
+					if items[i].escaped && items[i+1].lit {
+						p.reject("(?i) s or k before a longer literal")
+					}
+				}
+			}
+			p.checkEscapedFolds(b)
+		}
+	case concatNode:
+		for _, c := range n {
+			p.checkEscapedFolds(c)
+		}
+	case groupNode:
+		p.checkEscapedFolds(n.child)
+	case repeatNode:
+		p.checkEscapedFolds(n.child)
+	}
+}

@@ -120,6 +120,7 @@ func parse(pattern string) (tree node, named bool, err error) {
 	if !p.eof() { // a ')' with nothing open
 		p.fail("unmatched close parenthesis")
 	}
+	p.checkFoldDistance(tree)
 	if p.foldSK && p.endAnch {
 		// Onigmo's end-anchor search starts one byte per folded s or k
 		// before the end, so (?i)s\z misses "ſ" (two bytes) and K.
@@ -225,8 +226,10 @@ func (p *parser) quantifiers(f flags, atom node) node {
 			return atom
 		}
 		p.quantifiable(atom)
-		if (min == max || min >= 2) && foldsInPairs(atom) {
-			// Onigmo spells (?i)s{2} out as "ss", which matches ß.
+		if (min >= 2 || min == 1 && max == 1) && foldsInPairs(atom) {
+			// Onigmo spells (?i)s{2} out as "ss", which matches ß, and joins
+			// s{1} to the string before it: (?i)ss{1} matches ß too. A {0}
+			// spells nothing.
 			p.reject("repeat of s, t, f, i or l under (?i)")
 		}
 		lazy := false

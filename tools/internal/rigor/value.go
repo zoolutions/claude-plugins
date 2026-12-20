@@ -65,7 +65,7 @@ func keyID(v value) string {
 		}
 		return "f" + strconv.FormatUint(math.Float64bits(v), 16)
 	case string:
-		return "s" + v
+		return "s" + strconv.Quote(v) // no raw separator inside
 	case []any:
 		parts := make([]string, len(v))
 		for i, e := range v {
