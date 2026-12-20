@@ -69,8 +69,8 @@ func helperCases() []helperCase {
 			low, high = high, low
 		}
 		var actual any = F(rnd())
-		if r.IntN(3) == 0 {
-			actual = int64(rnd())
+		if v := rnd(); r.IntN(3) == 0 && math.Abs(v) < 1e15 {
+			actual = int64(v) // in range: Go's conversion past int64 differs by GOARCH
 		}
 		cases = append(cases, hc("deviation", []any{F(low), F(high)}, actual),
 			hc("range_text", []any{F(low), F(high)}, pick([]string{"", " h"})),
@@ -272,7 +272,25 @@ func TestHelperGoldens(t *testing.T) {
 		return
 	}
 	old, err := os.ReadFile(filepath.Join(goldenDir, "helpers.jsonl"))
-	if err != nil || !bytes.Equal(old, out.Bytes()) {
-		t.Errorf("helpers.jsonl is not Ruby's answer to today's cases: rerun with -update (%v)", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, got := strings.Split(string(old), "\n"), strings.Split(out.String(), "\n")
+	shown := 0
+	for i := 0; i < len(want) || i < len(got); i++ {
+		var w, g string
+		if i < len(want) {
+			w = want[i]
+		}
+		if i < len(got) {
+			g = got[i]
+		}
+		if w != g && shown < 20 {
+			shown++
+			t.Errorf("helpers.jsonl line %d:\n golden %s\n   ruby %s", i+1, w, g)
+		}
+	}
+	if shown > 0 {
+		t.Errorf("helpers.jsonl is not this Ruby's answer to today's cases: rerun with -update")
 	}
 }
