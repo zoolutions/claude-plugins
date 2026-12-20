@@ -250,6 +250,7 @@ type item struct {
 	consumes bool
 	open     bool // no upper bound on its width
 	escaped  bool // a folded s or k written as an escape (\x73)
+	cooked   bool // a literal written as an escape, or a bounded repeat Onigmo writes out (x{1,2})
 }
 
 func (p *parser) checkFoldDistance(tree node) {
@@ -345,13 +346,13 @@ func flatten(n node, out *[]item) {
 		flatten(n.child, out)
 	case repeatNode:
 		open := unbounded(n)
-		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open})
+		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, cooked: !open && n.min >= 1})
 	case anchorNode:
 		*out = append(*out, item{}) // ends a literal run
 	case litNode:
 		l := n.r | 0x20
 		risky := n.fold && (l == 's' || l == 'k')
-		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw})
+		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw})
 	case classNode:
 		if l := foldLetter(n); l != 0 {
 			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k'})
@@ -418,9 +419,11 @@ func unbounded(n node) bool {
 	return false
 }
 
-// checkEscapedFolds rejects an escaped s or k under (?i) followed by a
-// literal in a branch of an alternation: Onigmo leaves ſ and K out of what
-// it searches for there, so (?i)\x73x|y misses "ſx" where (?i)sx|y does not.
+// checkEscapedFolds rejects, in a branch of an alternation, an escaped s
+// or k under (?i) followed by a literal, or a (?i) s or k followed by an
+// escape or a repeat Onigmo writes out: it leaves ſ and K out of what it
+// searches for there, so (?i)\x73x|y and (?i)sx{1,2}|y miss "ſx" where
+// (?i)sx|y does not.
 func (p *parser) checkEscapedFolds(n node) {
 	switch n := n.(type) {
 	case altNode:
@@ -429,7 +432,7 @@ func (p *parser) checkEscapedFolds(n node) {
 				var items []item
 				flatten(b, &items)
 				for i := 0; i+1 < len(items); i++ {
-					if items[i].escaped && items[i+1].lit {
+					if items[i].escaped && items[i+1].lit || items[i].risky && items[i+1].cooked {
 						p.reject("(?i) s or k before a longer literal")
 					}
 				}
