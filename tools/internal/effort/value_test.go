@@ -11,6 +11,8 @@ func TestToIIsRubys(t *testing.T) {
 	for in, want := range map[string]int64{
 		"12abc": 12, "0x1A": 0, " 42": 42, "-3": -3, "1_000": 1000, "1__0": 1, "0d12": 12, "+7": 7, "_1": 0,
 		"  -0d5x": -5, "": 0, "٣": 0, "99999999999999999999": math.MaxInt64,
+		"-9223372036854775808": math.MinInt64, "-9223372036854775807": -math.MaxInt64, "-99999999999999999999": math.MinInt64,
+		"9223372036854775807": math.MaxInt64, "9223372036854775808": math.MaxInt64,
 	} {
 		if got := toI(in); got != want {
 			t.Errorf("%q.to_i = %d, want %d", in, got, want)

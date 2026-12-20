@@ -25,7 +25,8 @@ guesses: a number it cannot read says "not measured".
 | The work ran from a session whose checkout is another repository or a throw-away clone, and its commits have no `Claude-Session` trailer | add `--session <id>` (the transcript's file name, with or without `.jsonl`, its path, or a `session_…` id) and `--since <ISO 8601 time the work began>` |
 
 `--since` and `--until` take a date (`2026-10-18`) or a date and a time after a `T` or a space
-(`2026-10-18T10:00:00Z`; seconds optional), with a `Z`, a `±hh:mm` offset or none (local time).
+(`2026-10-18T10:00:00Z`; seconds optional), with a `Z`, a `±hh:mm`, `±hhmm` or `±hh` offset, or none
+(local time).
 
 `--write` re-reads the body, replaces only what lies between `<!-- flow:effort:start -->` and
 `<!-- flow:effort:end -->`, or, the first time, inserts the section before

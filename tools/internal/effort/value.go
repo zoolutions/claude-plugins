@@ -165,7 +165,11 @@ func stringToI(s string) int64 {
 	if i+2 < len(s) && s[i] == '0' && (s[i+1] == 'd' || s[i+1] == 'D') && isDigit(s[i+2]) {
 		i += 2
 	}
-	var n int64
+	limit := uint64(math.MaxInt64) // the magnitude it saturates at: one more for a negative
+	if neg {
+		limit++
+	}
+	var n uint64
 	for ; i < len(s); i++ {
 		c := s[i]
 		if c == '_' && i > 0 && isDigit(s[i-1]) && i+1 < len(s) && isDigit(s[i+1]) {
@@ -174,16 +178,16 @@ func stringToI(s string) int64 {
 		if !isDigit(c) {
 			break
 		}
-		if n > (math.MaxInt64-int64(c-'0'))/10 {
-			n = math.MaxInt64
+		if n > (limit-uint64(c-'0'))/10 {
+			n = limit
 			continue
 		}
-		n = n*10 + int64(c-'0')
+		n = n*10 + uint64(c-'0')
 	}
 	if neg {
-		return -n
+		return int64(-n) // two's complement: -(MaxInt64+1) is MinInt64
 	}
-	return n
+	return int64(n)
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }

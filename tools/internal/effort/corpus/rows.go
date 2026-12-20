@@ -76,5 +76,11 @@ func Lines(rows ...any) string {
 
 // JSON is v as compact JSON, without HTML escaping.
 func JSON(v any) string {
-	return strings.TrimSuffix(Lines(v), "\n")
+	var sb strings.Builder
+	enc := json.NewEncoder(&sb)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		panic(err)
+	}
+	return strings.TrimSuffix(sb.String(), "\n")
 }

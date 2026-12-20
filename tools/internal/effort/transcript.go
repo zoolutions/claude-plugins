@@ -51,14 +51,14 @@ func (t *Transcript) subagent() bool { return strings.Contains(t.Path, "/subagen
 
 // AgentType is the meta's agentType, "subagent" when it has none.
 func (t *Transcript) AgentType() (string, error) {
+	if t.meta == false {
+		return "", errMeta // `meta && …` is false, and false.empty? raises
+	}
 	v, err := metaField(t.meta, "agentType")
-	if err != nil || v == nil {
+	if err != nil {
 		return "subagent", err
 	}
-	if v == false {
-		return "", errMeta // type.empty? on false
-	}
-	if s := toS(v); s != "" {
+	if s := toS(v); s != "" { // .to_s binds to meta["agentType"]: false is "false"
 		return s, nil
 	}
 	return "subagent", nil

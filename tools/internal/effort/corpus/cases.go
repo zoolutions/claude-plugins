@@ -289,6 +289,7 @@ var argSets = [][]string{
 	{"--session", "@ROOT@/projects/-elsewhere/e1.jsonl"}, {"--session", "nope"},
 	{"--since", "2026-10-18T10:03:00Z", "--until", "2026-10-18T10:30:00Z", "--json"}, {"--since", "2026-10-18", "--json"},
 	{"--until", "2026-10-18 10:10", "--json"}, {"--since", "2026-10-18T12:05:00+02:00", "5", "--json"},
+	{"--since", "2026-10-18T12:05:00+0200", "--json"}, {"--until", "2026-10-18 12:20+02", "--json"},
 	{"--until", "2026-10-18T10:20:00.5Z"}, {"--since", "yesterday"}, {"--until", "2026-13-45"}, {"--since", "2026-10-18 25:00"},
 	{"--estimate", "@ROOT@/plan.md"}, {"--estimate", "implementation-notes.md", "--json"}, {"--estimate", "@ROOT@/noest.md", "5"},
 	{"--estimate", "@ROOT@/missing.md", "6"}, {"--estimate", "@ROOT@/plan.md", "6", "--write"},
@@ -325,7 +326,7 @@ func All() []Case {
 	for i, args := range [][]string{{"--json"}, {"5"}} {
 		add(fmt.Sprintf("big/%d", i), big(), stubs, nil, nil, args...)
 	}
-	for _, text := range []string{"false", "5", "[1]", "true", "1.5"} {
+	for _, text := range []string{"false", "5", "[1]", "true", "1.5", `{"agentType":false}`, `{"agentType":7}`} {
 		add("meta/"+text, metaCrash(text)(), stubs, nil, nil, "--json")
 	}
 	// A branch that is not ASCII: Ruby raises on a transcript that is not

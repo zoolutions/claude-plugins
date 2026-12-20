@@ -90,7 +90,11 @@ func helperCases() []helperCase {
 	}
 	cases = append(cases, hc("deviation", []any{2, 4}, 5), hc("deviation", []any{F(0), F(0)}, 1), hc("deviation", []any{F(1), F(1)}, 0),
 		hc("deviation", []any{F(2), F(4)}, F(4)), hc("range_text", []any{6, 10}, ""), hc("range_text", []any{F(1e20), F(1e20)}, " h"),
-		hc("range_text", []any{F(0.004), F(0.006)}, ""), hc("range_text", []any{F(2), F(2)}, " h"))
+		hc("range_text", []any{F(0.004), F(0.006)}, ""), hc("range_text", []any{F(2), F(2)}, " h"),
+		hc("deviation", []any{F(0.5), F(30)}, int64(math.MaxInt64)), hc("deviation", []any{F(0.5), F(30)}, int64(1e15)),
+		// Ruby compares an Integer with a Float, or two Integers, exactly: past 2**53 float64 cannot.
+		hc("deviation", []any{F(1 << 53), F(1 << 53)}, int64(1<<53+1)), hc("deviation", []any{int64(1 << 53), int64(1 << 53)}, int64(1<<53+1)),
+		hc("deviation", []any{int64(1<<53 + 1), int64(1<<53 + 1)}, F(1<<53)), hc("deviation", []any{int64(1<<53 + 1), int64(1<<53 + 3)}, int64(1<<53)))
 	for _, n := range []int64{0, 1, 999, 1000, 1499, 1500, 2500, 999_499, 999_500, 999_999, 1_000_000, 1_049_999, 1_050_000, 12_345_678, 9_999_999_999} {
 		cases = append(cases, hc("tokens_text", n))
 	}

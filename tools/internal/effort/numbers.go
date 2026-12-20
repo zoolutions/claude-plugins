@@ -45,6 +45,26 @@ func (n num) String() string {
 	return rubyish.FloatToS(n.f)
 }
 
+// compare is Ruby's <=>: exact between an Integer and a Float, or two
+// Integers, where float64 is not past 2**53; false when either is NaN.
+func compare(a, b num) (int, bool) {
+	if math.IsNaN(a.f) || math.IsNaN(b.f) {
+		return 0, false
+	}
+	if !a.isInt && !b.isInt {
+		return big.NewFloat(a.f).Cmp(big.NewFloat(b.f)), true
+	}
+	return a.exact().Cmp(b.exact()), true
+}
+
+func (n num) exact() *big.Float {
+	if !n.isInt {
+		return big.NewFloat(n.f)
+	}
+	i, _ := new(big.Int).SetString(n.text, 10)
+	return new(big.Float).SetInt(i)
+}
+
 var errNotNumber = errors.New("a carried estimate holds a value that is no number")
 
 // roundedInt is Float#round as %d prints it; NaN and the infinities raise
@@ -86,15 +106,15 @@ func Deviation(rng, actual any) (string, error) {
 	if !ok1 || !ok2 {
 		return "", errNotNumber
 	}
-	if a.f >= low.f {
+	if c, ok := compare(a, low); ok && c >= 0 {
 		if !ok3 {
 			return "", errNotNumber
 		}
-		if a.f <= high.f {
+		if c, ok := compare(a, high); ok && c <= 0 {
 			return "within", nil
 		}
 	}
-	if a.f < low.f {
+	if c, ok := compare(a, low); ok && c < 0 {
 		n, err := roundedInt((1 - a.f/low.f) * 100)
 		if err != nil {
 			return "", err

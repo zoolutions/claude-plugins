@@ -210,11 +210,25 @@ func Materialize(root string, c Case) (env []string, dir string, err error) {
 	return env, filepath.Join(root, Fill(root, dir)), nil
 }
 
+// Unset is the variables the case unsets (an empty Env value).
+func Unset(c Case) []string {
+	var out []string
+	for k, v := range c.Env {
+		if v == "" {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // Environ is base (the caller's environment) without the variables a run
-// sets or must not inherit, then env.
-func Environ(base, env []string) []string {
+// sets, unsets or must not inherit, then env.
+func Environ(base, env []string, unset ...string) []string {
 	drop := map[string]bool{"CLAUDE_CONFIG_DIR": true, "CLAUDE_PROJECTS_DIR": true, "POSIXLY_CORRECT": true,
 		"RUBYOPT": true, "TZ": true, "LANG": true, "LC_ALL": true, "LC_CTYPE": true, "HOME": true}
+	for _, k := range unset {
+		drop[k] = true
+	}
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
 		drop[k] = true

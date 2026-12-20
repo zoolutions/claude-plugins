@@ -31,8 +31,9 @@
 //   - A token count that is true, false, an Array or a Hash (Ruby raises
 //     NoMethodError on to_i) counts 0; one past int64 saturates.
 //   - A transcript field Claude Code writes as a string or a number (a
-//     command, a model, an agent type, a text block) that holds an Array or
-//     a Hash is read as its JSON text, not Ruby's inspect; token lines whose
+//     command, a model, an agent type) that holds an Array or a Hash, and a
+//     Hash in a text block, is read as its JSON text, not Ruby's inspect (a
+//     text block's Array is joined as Ruby joins it); token lines whose
 //     models are not all strings sort by that text.
 //   - Globs: a projects directory, or a --session id, containing glob
 //     characters (`*`, `?`, `[`, `{`) is matched literally; Ruby expands

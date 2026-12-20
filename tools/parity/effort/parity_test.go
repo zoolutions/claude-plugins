@@ -60,7 +60,7 @@ func run(argv []string, c corpus.Case, work string) (Outcome, string, error) {
 	cmd := exec.Command(argv[0], append(argv[1:], corpus.Args(root, c)...)...)
 	cmd.Dir = dir
 	path := filepath.Join(root, "_bin") + string(os.PathListSeparator) + os.Getenv("PATH")
-	cmd.Env = corpus.Environ(os.Environ(), append(env, "PATH="+path))
+	cmd.Env = corpus.Environ(os.Environ(), append(env, "PATH="+path), corpus.Unset(c)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
