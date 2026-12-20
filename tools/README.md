@@ -10,7 +10,7 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse and `pretty_generate`, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse and `pretty_generate`, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
 | `internal/rubyre` | Ruby (Onigmo) regexps translated to regexp2 with Ruby's meaning, or rejected with the construct named; the Unicode tables it needs are generated from Ruby 3.4 (`parity/gen_rubyre_classes.rb`) |
 | `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/<tool>` | one package per ported tool |
@@ -55,9 +55,10 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 ```bash
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/rigor -v -count=1 -timeout 40m)
+(cd tools && go test -tags parity ./parity/load -v -count=1)
 ```
 
-The budget job prints `cases: N mismatches: 0`. Ported: `budget`, `rigor`. Budget differs from the
+Each prints its case count and 0 mismatches. Ported: `budget`, `load`, `rigor`. `budget` differs from the
 script in three places:
 - stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
   error rather than Ruby's class.
@@ -69,6 +70,21 @@ script in three places:
   library borrows its `posixrules` file; half a rule (`EST5EDT,M3.2.0`); DST all year, before 1970; an
   offset of more than 24 hours; a string glibc rejects (`ABC1:`), which glibc still reads near
   the epoch.
+
+`load` is compared at two levels. `parity/load/load_driver.rb` and its Go twin run one corpus of
+calls to the script's functions (parsers, `check`, `options`, the readers over in-memory files and
+scripted commands) and print one line each; on macOS the command line runs too, against stub
+`sysctl`, `iostat` and `df`, and their arguments and `LC_ALL` are compared with stdout, stderr and
+the exit code. On any OS, `TestCLIEncodings` runs both on the real machine under a UTF-8 and the C
+locale with arguments past ASCII and compares which runs raise. It differs from the script in five places (the `load` package comment says more):
+- a raise that reaches `main` (an argument that is not valid in ARGV's encoding): both exit 1 with
+  nothing on stdout, and Ruby prints its backtrace where the port prints one line.
+- a locale whose codeset is neither UTF-8 nor ASCII (ISO-8859-1, EUC-JP): the port reads it as C,
+  which changes how a warning shows a byte past ASCII and whether such an argument raises.
+- `Etc.nprocessors` is `runtime.NumCPU`: on macOS they differ only when a CPU is offline.
+- a command found only through Ruby's lookup (PATH unset, a relative PATH entry, a script without
+  `#!`): the port reads that signal as unknown.
+- a NUL byte in `/proc/self/cgroup`'s path, which the kernel never writes.
 
 `sh tools/parity/machine.sh` runs `machine.rb` and `machine-tools` on the same command lines against
 stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a

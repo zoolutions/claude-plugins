@@ -10,4 +10,11 @@
 // Go's differ (Ws for \s, Space for [[:space:]], IsWord and AsciiWords for a
 // Unicode-aware \b), the locale that decides ARGV's encoding (UTF8Locale),
 // and Time.local with TZ as the C library reads it (LocalZone, Zone.Unix).
+//
+// load brought: Kernel#Float and Kernel#Integer on a String (KernelFloat,
+// KernelInteger), Integer#to_f (ToF), String#inspect (Inspect, with Onigmo's
+// Print table in printRanges), ARGV's encoding (ArgvEncoding) and the
+// composed path Dir.pwd returns on macOS (NormalizeOSPath, the one use of
+// golang.org/x/text: CoreFoundation's NFC differs for Hangul, three Tibetan
+// marks and the newest compositions, as ospath.go lists).
 package rubyish
