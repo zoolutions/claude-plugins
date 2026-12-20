@@ -105,7 +105,7 @@ func TestConfigFuzz(t *testing.T) {
 				t.Errorf("#%d %q: Ruby: %s; Go: %v", n, text, a.E, err)
 			}
 		case err != nil:
-			if !isConfig || !(ce.Syntax() || documented(err)) {
+			if !isConfig || !(ce.Syntax() || documented(err)) || strings.Contains(err.Error(), "cannot find this quoted scalar") {
 				failures++
 				t.Errorf("#%d %q: Ruby loads it; Go: %v", n, text, err)
 			}
@@ -153,8 +153,12 @@ func TestConfigFuzz(t *testing.T) {
 }
 
 // documented is an error only the port raises: a pattern rubyre rejects, a
-// tag it does not load.
+// tag it does not load, a tab in indentation. The guards' fail-closed
+// refusal is not: its firing means a guard lost its place in the source.
 func documented(err error) bool {
+	if strings.Contains(err.Error(), "cannot find this quoted scalar") {
+		return false
+	}
 	return strings.Contains(err.Error(), ": not supported: ") || strings.Contains(err.Error(), "(flow-tools rigor)")
 }
 
