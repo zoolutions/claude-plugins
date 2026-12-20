@@ -43,9 +43,10 @@ func getcwd() (string, error) {
 }
 
 // walkUp is libc's getcwd past os.Getwd's walk, which stops once its
-// "../../.." reaches 1,024 bytes: it climbs one ".." at a time, names each
-// directory by the entry in its parent with the same device and inode, and
-// comes back down by those names. Like libc it reads only the parents.
+// "../../.." reaches 1,024 bytes: it names each directory by the entry in
+// its parent with the same device and inode, climbing one ".." at a time
+// once that name is found, and comes back down by the names it found,
+// whether or not it reached the root. Like libc it reads only the parents.
 func walkUp() (string, error) {
 	root, err := os.Stat("/")
 	if err != nil {
@@ -57,23 +58,18 @@ func walkUp() (string, error) {
 	}
 	var names []string
 	defer func() {
-		// Back down to where it started. Should that fail, the path found
-		// is still right: df gets it whole, and nothing else is relative.
-		if len(names) > 0 {
-			syscall.Chdir("/") // os.Chdir would ask os.Getwd under test
-			for i := len(names) - 1; i >= 0; i-- {
-				if syscall.Chdir(names[i]) != nil {
-					return
-				}
+		for i := len(names) - 1; i >= 0; i-- {
+			if syscall.Chdir(names[i]) != nil { // os.Chdir would ask os.Getwd under test
+				return // the path is still right: df gets it whole, and nothing else is relative
 			}
 		}
 	}()
 	for !os.SameFile(dot, root) {
-		if err := syscall.Chdir(".."); err != nil {
+		name, up, err := entryInParent(dot)
+		if err != nil {
 			return "", err
 		}
-		name, up, err := entryOf(dot)
-		if err != nil {
+		if err := syscall.Chdir(".."); err != nil {
 			return "", err
 		}
 		names = append(names, name)
@@ -84,25 +80,25 @@ func walkUp() (string, error) {
 	return "/" + strings.Join(path, "/"), nil
 }
 
-// entryOf is the name in the working directory of child, and the working
-// directory's own FileInfo.
-func entryOf(child os.FileInfo) (string, os.FileInfo, error) {
-	dir, err := os.Open(".")
+// entryInParent is the name in ".." of the working directory, here, and
+// the FileInfo of "..".
+func entryInParent(here os.FileInfo) (string, os.FileInfo, error) {
+	parent, err := os.Open("..")
 	if err != nil {
 		return "", nil, err
 	}
-	defer dir.Close()
-	self, err := dir.Stat()
+	defer parent.Close()
+	up, err := parent.Stat()
 	if err != nil {
 		return "", nil, err
 	}
-	names, err := dir.Readdirnames(-1)
+	names, err := parent.Readdirnames(-1)
 	if err != nil {
 		return "", nil, err
 	}
 	for _, name := range names {
-		if info, err := os.Lstat(name); err == nil && os.SameFile(info, child) {
-			return name, self, nil
+		if info, err := os.Lstat("../" + name); err == nil && os.SameFile(info, here) {
+			return name, up, nil
 		}
 	}
 	return "", nil, syscall.ENOENT

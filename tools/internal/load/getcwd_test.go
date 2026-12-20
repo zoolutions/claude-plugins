@@ -111,12 +111,61 @@ func TestGetwdOnTheRealMachineFindsADeepUnreadableDirectory(t *testing.T) {
 	if err := os.Chmod(".", 0o300); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(top+strings.Repeat("/ddd", 1100), 0o755) })
+	t.Cleanup(func() { os.Chmod(".", 0o755) }) // runs here, before t.Chdir's
 	t.Setenv("PWD", "")
+	before, err := os.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := top + strings.Repeat("/ddd", 1100)
 	if wd, err := getwd(sys.Real{}); wd != want || err != nil {
 		t.Errorf("getwd = %d bytes, %v; want %d", len(wd), err, len(want))
 	}
+	if after, err := os.Stat("."); err != nil || !os.SameFile(before, after) {
+		t.Errorf("the working directory moved: %v", err)
+	}
+}
+
+// Climbing fails at an ancestor it cannot read (mode 311) past os.Getwd's
+// reach: getcwd fails, as libc's does, and the working directory is where
+// it was.
+func TestGetwdOnTheRealMachineReturnsWhenTheClimbFails(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("unix, not root")
+	}
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(top)
+	for i := range 1100 {
+		if err := os.Mkdir("ddd", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Chdir("ddd"); err != nil {
+			t.Fatal(err)
+		}
+		if i == 600 {
+			if err := os.Chmod(".", 0o311); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Setenv("PWD", "")
+	before, err := os.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wd, err := getwd(sys.Real{}); err == nil {
+		t.Errorf("getwd = %d bytes, no error", len(wd))
+	}
+	if after, err := os.Stat("."); err != nil || !os.SameFile(before, after) {
+		t.Errorf("the working directory moved: %v", err)
+	}
+	for range 1100 - 602 { // to just under the 311 directory, to give it back its read bit
+		syscall.Chdir("..")
+	}
+	os.Chmod("..", 0o755)
 }
 
 // A working directory without read or search permission for its owner:
