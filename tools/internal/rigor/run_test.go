@@ -153,7 +153,7 @@ func TestPosixlyCorrectStopsAtTheFirstArgument(t *testing.T) {
 	fake := sysfake.New()
 	fake.Env["POSIXLY_CORRECT"] = "1"
 	var out, errb bytes.Buffer
-	if code := Run(fake, []string{"x", "--help"}, strings.NewReader(""), &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), "rigor.rb: needless argument: x --help\n") {
+	if code := Run(fake, []string{"x", "--help"}, strings.NewReader(""), &out, &errb); code != 2 || !strings.HasPrefix(errb.String(), "flow-tools rigor: needless argument: x --help\n") {
 		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
 	}
 }
