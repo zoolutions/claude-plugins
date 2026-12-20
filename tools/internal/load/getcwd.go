@@ -21,10 +21,11 @@ func getwd(system sys.System) (string, error) {
 	return system.Getwd()
 }
 
-// getcwd is syscall.Getwd, and os.Getwd where its buffer is too small, as
+// getcwd is syscall.Getwd, and walkUp where its buffer is too small, as
 // libc's getcwd walks up for Ruby: Linux answers ENAMETOOLONG; macOS, whose
 // getcwd Go calls with a 1,024-byte buffer, EINVAL, which it also answers in
-// a directory it cannot read, where os.Getwd fails with EACCES as Ruby does.
+// a directory it cannot search, where walkUp fails with EACCES as Ruby does.
+// Not os.Getwd: it would take a $PWD that names the directory by a symlink.
 func getcwd() (string, error) {
 	for {
 		dir, err := syscall.Getwd()
@@ -32,21 +33,17 @@ func getcwd() (string, error) {
 		case errors.Is(err, syscall.EINTR):
 			continue
 		case errors.Is(err, syscall.ENAMETOOLONG), errors.Is(err, syscall.ERANGE), errors.Is(err, syscall.EINVAL):
-			dir, err := os.Getwd()
-			if errors.Is(err, syscall.ENAMETOOLONG) {
-				return walkUp()
-			}
-			return dir, err
+			return walkUp()
 		}
 		return dir, err
 	}
 }
 
-// walkUp is libc's getcwd past os.Getwd's walk, which stops once its
-// "../../.." reaches 1,024 bytes: it names each directory by the entry in
-// its parent with the same device and inode, climbing one ".." at a time
-// once that name is found, and comes back down by the names it found,
-// whether or not it reached the root. Like libc it reads only the parents.
+// walkUp is libc's getcwd past the system call (and past os.Getwd's walk,
+// which stops once its "../../.." reaches 1,024 bytes): it names each
+// directory by the entry in its parent with the same device and inode,
+// climbing one ".." at a time once that name is found, and comes back down
+// by the names it found, whether or not it reached the root. Like libc it reads only the parents.
 func walkUp() (string, error) {
 	root, err := os.Stat("/")
 	if err != nil {

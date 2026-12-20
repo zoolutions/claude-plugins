@@ -56,6 +56,38 @@ func TestGetwdOnTheRealMachineFindsALongDirectory(t *testing.T) {
 	}
 }
 
+// Past the system call's buffer $PWD is still not used, even where it names
+// the directory through short symlinks: Ruby prints getcwd's own path.
+func TestGetwdOnTheRealMachineIgnoresPWDPastTheBuffer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no $PWD on Windows")
+	}
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(top)
+	name := strings.Repeat("d", 200)
+	four := strings.TrimSuffix(strings.Repeat(name+"/", 4), "/") // a relative symlink under 1,024 bytes
+	alias := top
+	for range 6 { // 24 levels: past macOS's 1,024 bytes and Linux's 4,096
+		if err := os.MkdirAll(four, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(four, "l"); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Chdir(four); err != nil {
+			t.Fatal(err)
+		}
+		alias += "/l"
+	}
+	t.Setenv("PWD", alias)
+	if wd, err := getwd(sys.Real{}); wd != top+strings.Repeat("/"+name, 24) || err != nil {
+		t.Errorf("getwd = %d bytes ending %q, %v", len(wd), wd[max(len(wd)-12, 0):], err)
+	}
+}
+
 // Deeper than os.Getwd's walk goes (its "../../.." stops at 1,024 bytes):
 // libc's getcwd still finds it for Ruby.
 func TestGetwdOnTheRealMachineFindsADeepDirectory(t *testing.T) {
