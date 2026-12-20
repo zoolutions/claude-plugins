@@ -119,6 +119,7 @@ written by its `parity/gen_*.rb` with Ruby 3.4's default gems. Rigor differs fro
 - Error text: a YAML syntax error is yaml.v3's, not libyaml's, and a pattern both refuse may be worded
   differently than Onigmo words it. stderr lines start with `flow-tools rigor:`.
 - A non-UTF-8 locale: Ruby fails on a non-ASCII path from stdin or a non-ASCII `--config` name
-  (critical); the port reads them as UTF-8 bytes and classifies them.
+  (critical); the port reads them as UTF-8 bytes and classifies them. A non-ASCII `--labels` value
+  there matches the same label in the rigor file, which Ruby's differing encodings never match.
 - `sort_by(&:path)` is stable here and not stable in Ruby. With `--since`, the reasons for one path
   changed in two commits may come in a different order.
