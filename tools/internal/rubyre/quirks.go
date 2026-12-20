@@ -262,7 +262,7 @@ type item struct {
 func (p *parser) checkFoldDistance(tree node) {
 	var items []item
 	flatten(tree, &items)
-	p.checkEscapedFolds(tree)
+	p.checkNested(tree)
 	p.checkRuns(items)
 }
 
@@ -304,7 +304,11 @@ func flatten(n node, out *[]item) {
 			flatten(n[0], out)
 			return
 		}
-		*out = append(*out, item{consumes: true, risky: hasFoldSK(n), open: unbounded(n)})
+		open := true
+		for _, b := range n {
+			open = open && startsOpen(b)
+		}
+		*out = append(*out, item{consumes: true, risky: hasFoldSK(n), open: open})
 	case groupNode:
 		if n.kind >= ahead {
 			*out = append(*out, item{look: true, risky: hasFoldSK(n.child)})
@@ -336,6 +340,19 @@ func flatten(n node, out *[]item) {
 		}
 		*out = append(*out, item{consumes: true, risky: hasFoldSK(n)})
 	}
+}
+
+// startsOpen reports whether n starts with an unbounded step Onigmo takes
+// no literal from: then an alternation of such branches ends the scan.
+func startsOpen(n node) bool {
+	var items []item
+	flatten(n, &items)
+	for _, it := range items {
+		if it.consumes || it.look {
+			return it.open && !it.pins
+		}
+	}
+	return false
 }
 
 // hasFoldSK reports whether n holds a step that matches ſ or K under (?i)
@@ -390,28 +407,35 @@ func unbounded(n node) bool {
 	return false
 }
 
-// checkEscapedFolds applies checkRuns to every branch of an alternation,
-// which Onigmo also searches for on its own: (?i)\x73x|y and (?i)sx{1,2}|y
-// miss "ſx".
-func (p *parser) checkEscapedFolds(n node) {
+// checkNested applies checkRuns to every sequence Onigmo may search inside:
+// a branch of an alternation ((?i)\x73x|y and (?i)sx{1,2}|y miss "ſx"),
+// a look-around ((?i)(?=[k](e)[x]) misses "Kex") and a repeat's body.
+func (p *parser) checkNested(n node) {
+	runs := func(c node) {
+		var items []item
+		flatten(c, &items)
+		p.checkRuns(items)
+	}
 	switch n := n.(type) {
 	case altNode:
 		for _, b := range n {
 			if len(n) > 1 {
-				var items []item
-				flatten(b, &items)
-				p.checkRuns(items)
+				runs(b)
 			}
-			p.checkEscapedFolds(b)
+			p.checkNested(b)
 		}
 	case concatNode:
 		for _, c := range n {
-			p.checkEscapedFolds(c)
+			p.checkNested(c)
 		}
 	case groupNode:
-		p.checkEscapedFolds(n.child)
+		if n.kind >= ahead {
+			runs(n.child)
+		}
+		p.checkNested(n.child)
 	case repeatNode:
-		p.checkEscapedFolds(n.child)
+		runs(n.child)
+		p.checkNested(n.child)
 	}
 }
 
