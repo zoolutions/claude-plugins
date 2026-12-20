@@ -21,9 +21,12 @@ var cfgAtoms = []string{
 	"\t", "'", "\"", "\\", "\\/", "\\'", "\\n", "\\x41", "\\u00e9", "\\e", "\\_", "\\N", "!", "!!str ", "!a ", "!<x> ", "&a ",
 	"*a", "|", ">", "%", "@", "`", "*", "**", "/", ".", "é", "\n", "\n  ", "\n    ", "\n\t", "\n  # c\n", "\n#c\n  ",
 	"\n---\n", "\n...\n", "a:", "x:", "<<", "~", "\"a\"", "'a'", "[a]", "{a: b}", "\r\n",
+	"\r", "\u0085", "\u2028", "\u2029", "\f", "\x00", "\x7f", "\u0080", "\ufffe", "\u00a0", "! ", "!<!> ", "! \"1\"",
+	"! 'true'", "!a!x ", "!a!x,y ", "!x,y ", "!!x,y ", "!<a,b> ", "\n---\n\f",
 }
 
 var cfgPrefixes = []string{"", "", "", "---\n", "--- ", "%YAML 1.1\n---\n", "%YAML 1.2\n---\n", "%TAG !a! tag:x,1:\n---\n",
+	"%TAG ! tag:x,1:\n---\n", "%TAG !! tag:x,1:\n---\n",
 	"\uFEFF", "# c\n", "\t# c\n", "%YAML 1.1\n", "...\n"}
 
 var cfgKeys = []string{"paths", "labels", "signals"}
@@ -55,6 +58,10 @@ func cfgText(rng *rand.Rand) string {
 	}
 	if rng.IntN(4) == 0 {
 		sb.WriteString(pick(rng, cfgAtoms, 1+rng.IntN(maxAtoms())))
+	}
+	if rng.IntN(6) == 0 {
+		// Every other line break libyaml counts.
+		return strings.ReplaceAll(sb.String(), "\n", []string{"\r", "\r\n", "\u0085", "\u2028", "\u2029"}[rng.IntN(5)])
 	}
 	return sb.String()
 }

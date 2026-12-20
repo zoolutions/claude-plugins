@@ -69,7 +69,7 @@ func safeLoad(text string) (value, error) {
 	if len(doc.Content) == 0 {
 		return nil, nil
 	}
-	if err := guardNodes(doc.Content[0], false, strings.Split(text, "\n")); err != nil {
+	if err := guardNodes(doc.Content[0], false, newSource(text)); err != nil {
 		return nil, err
 	}
 	return visit(doc.Content[0])

@@ -457,6 +457,8 @@ func (p *parser) group(f flags) (node, *flags) {
 	case 'i', 'm', 'x', '-', 'a', 'd', 'u':
 		p.pos--
 		return p.options(f)
+	case -1:
+		p.fail("end pattern in group")
 	}
 	p.fail("undefined group option")
 	return nil, nil
@@ -487,6 +489,8 @@ func (p *parser) namedGroup(close rune, f flags) node {
 	switch {
 	case paren:
 		p.fail("invalid group name <" + name + ">")
+	case p.eof() && name == "" && close == '\'':
+		p.fail("group name is empty")
 	case p.eof() && name == "":
 		p.fail("end pattern with unmatched parenthesis")
 	case p.eof():
@@ -543,6 +547,8 @@ func (p *parser) options(f flags) (node, *flags) {
 			return nil, &f
 		case ':':
 			return groupNode{kind: nonCapture, child: p.body(f)}, nil
+		case -1:
+			p.fail("end pattern in group")
 		default:
 			p.fail("undefined group option")
 		}

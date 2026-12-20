@@ -20,8 +20,6 @@ func (p *parser) escape(f flags) node {
 		if r == 'z' || r == 'Z' {
 			p.endAnch = true
 		}
-		if r != 'A' {
-		}
 		return anchorNode{kind: r}
 	case 'k':
 		if p.peekAt(1) == '<' || p.peekAt(1) == '\'' {

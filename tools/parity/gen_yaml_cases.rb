@@ -114,7 +114,38 @@ def libyaml_cases
     "--- #{base}--- [b\n", "#{base}...\n...\n[\n", "---\n---\n[\n", "#{base}---x\n", "#{base}--- \n[\n",
     "#{base}---\t\n[\n", "#{base}light: \"a\n---\n\"\n", "#{base}light: |\n  a\n---\n[\n", "\uFEFF---\n#{base}",
     "\uFEFF#{base}---\n[\n", "#{base}...x\n", "#{base}light: [a,\n...\n]\n"
-  ]
+  ] + line_break_cases + tag_cases
+end
+
+# Line breaks libyaml counts besides "\n", and characters its reader refuses
+# anywhere in the file, the later documents included.
+def line_break_cases
+  base = "version: 1\ndefault: light\n"
+  breaks = ["\r", "\r\n", "\u0085", "\u2028", "\u2029"]
+  cases = breaks.flat_map do |br|
+    ["#{base}# a#{br}\t# b\n", "version: 1#{br}default: light#{br}critical:#{br}  labels: [\"it\\'s\"]#{br}",
+     "#{base}light:#{br}  paths: [a]#{br}\t# c\n", "version: 1#{br}default: light#{br}light:#{br}  paths: [\"a\"]#{br}",
+     "%YAML 1.2#{br}---#{br}#{base}", "#{base}light:#{br}  paths: [x:]#{br}", "#{base}light: {paths: [\"a\",#{br}  \"b\\'\"]}\n"]
+  end
+  controls = ["\f", "\u0000", "\e", "\u007F", "\u0080", "\u009F", "\uFFFE", "\uFFFF", "\v", "\b", "\uFEFF", "\u00A0", "\uD7FF", "\uE000"]
+  cases + controls.flat_map do |c|
+    ["#{base}---\n#{c}\n", "#{base}...\n#{c}\n", "#{base}# #{c}\n", "#{base}light:\n  paths: [\"#{c}\"]\n"]
+  end
+end
+
+# Tags through %TAG handles, and the non-specific "!" on quoted scalars.
+def tag_cases
+  base = "version: 1\ndefault: light\n"
+  ["%TAG !e! tag:x,1:\n---\n#{base}light: !e!a,b\n  paths: [x]\n", "%TAG ! tag:x,1:\n---\n#{base}light: !a,b\n  paths: [x]\n",
+   "%TAG !! tag:x,1:\n---\n#{base}light: !!a,b\n  paths: [x]\n", "%TAG !e! tag:x,1:\n---\n#{base}light: !e!a\n  paths: [x]\n",
+   "%TAG !e! tag:x,1:\n---\n#{base}light:\n  paths: [!e!a,b]\n", "%TAG !e! tag:x,1:\n---\n#{base}light:\n  paths: [!e!a[b]]\n",
+   "#{base}critical:\n  labels: [! \"1\"]\n", "#{base}light:\n  paths: [! 'true']\n", "version: ! '1'\ndefault: light\n",
+   "version: 1\ndefault: ! \"light\"\n", "version: 1\ndefault: ! light\n", "#{base}critical:\n  labels: [! \"a\"]\n",
+   "#{base}critical:\n  labels: [&x ! \"1\"]\n", "#{base}critical:\n  labels: [! &x \"1\"]\n", "#{base}critical:\n  labels:\n    - !\n      \"1\"\n",
+   "#{base}critical:\n  labels: [! \"~\"]\n", "#{base}critical:\n  labels: [! '']\n", "#{base}light: ! {paths: [a]}\n",
+   "#{base}light:\n  paths: ! [a]\n", "#{base}light: !<!> {paths: [a]}\n", "#{base}light:\n  paths: [!<!> \"1\"]\n",
+   "#{base}light:\n  paths: [!<tag:yaml.org,2002:str> 1]\n", "#{base}light:\n  paths: [!<a,b> x]\n", "#{base}light:\n  paths: [!<a> x]\n",
+   "#{base}light:\n  paths: [!a!b x]\n", "#{base}light:\n  paths: [! a]\n", "#{base}light:\n  paths: [!\"a\"]\n"]
 end
 
 def random_cases(count)

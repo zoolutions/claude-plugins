@@ -282,8 +282,10 @@ leading BOM counts as a column. A file Psych refuses is refused. Some files Psyc
 too, so they are critical:
 - a `?` inside an unquoted flow scalar (`[app/pay?.rb]`): quote it, `["app/pay?.rb"]`;
 - the `\/` escape in a double-quoted scalar: write `/`;
-- a tab in a line's indentation, even where YAML allows one: indent with spaces;
-- `!!binary`, `!!omap`, a `!ruby/...` tag, and a mapping tagged `!!str` with keys besides `str`.
+- a tab in a line's leading white space (a blank line's too), even where YAML allows one: indent
+  with spaces;
+- `!!binary`, `!!omap`, a `!ruby/...` tag (`!ruby/object:Hash` too), and a mapping tagged `!!str`
+  with keys besides `str`.
 
 A syntax error is worded by yaml.v3, not libyaml. When a file holds both an unknown alias and an
 earlier error, the alias error is reported.

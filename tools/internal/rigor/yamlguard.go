@@ -23,7 +23,7 @@ import (
 func firstDocument(text string) string {
 	var sb strings.Builder
 	prologue, started := true, false
-	for _, line := range strings.SplitAfter(text, "\n") {
+	for _, line := range yamlLines(text) {
 		marker := documentMarker(line)
 		switch {
 		case prologue && marker == "---":
@@ -51,13 +51,35 @@ func firstDocument(text string) string {
 	return sb.String()
 }
 
-var yaml12 = regexp.MustCompile(`^(%YAML[ \t]+)([0-9]+)\.([0-9]+)(?:[ \t\r\n]|$)`)
+var yaml12 = regexp.MustCompile(`^(%YAML[ \t]+)([0-9]+)\.([0-9]+)(?:[ \t\r\n\x{85}\x{2028}\x{2029}]|$)`)
+
+// lineBreaks are the characters libyaml (and yaml.v3) end a line at; "\r\n"
+// is one break.
+const lineBreaks = "\r\n\u0085\u2028\u2029"
+
+// yamlLines splits text after each line break, as libyaml counts lines.
+func yamlLines(text string) []string {
+	var lines []string
+	start := 0
+	for i, r := range text {
+		if !strings.ContainsRune(lineBreaks, r) || r == '\r' && strings.HasPrefix(text[i+1:], "\n") {
+			continue
+		}
+		end := i + utf8.RuneLen(r)
+		lines = append(lines, text[start:end])
+		start = end
+	}
+	if start < len(text) {
+		lines = append(lines, text[start:])
+	}
+	return lines
+}
 
 // documentMarker is "---" or "..." when the line starts with one followed
 // by a blank or the line's end.
 func documentMarker(line string) string {
 	for _, m := range []string{"---", "..."} {
-		if rest, ok := strings.CutPrefix(line, m); ok && (rest == "" || strings.ContainsRune(" \t\r\n", rune(rest[0]))) {
+		if rest, ok := strings.CutPrefix(line, m); ok && (rest == "" || strings.ContainsAny(rest[:utf8.RuneLen([]rune(rest)[0])], " \t"+lineBreaks)) {
 			return m
 		}
 	}
@@ -65,7 +87,7 @@ func documentMarker(line string) string {
 }
 
 func isBlankOrComment(line string) bool {
-	trimmed := strings.TrimLeft(line, " \t\r\n")
+	trimmed := strings.TrimLeft(line, " \t"+lineBreaks)
 	return trimmed == "" || trimmed[0] == '#'
 }
 
@@ -75,7 +97,7 @@ func isBlankOrComment(line string) bool {
 // this refuses them all, also the ones libyaml takes (inside a flow
 // collection or a block scalar).
 func tabIndented(text string) (int, bool) {
-	for n, line := range strings.Split(text, "\n") {
+	for n, line := range yamlLines(text) {
 		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 		if strings.Contains(indent, "\t") {
 			return n + 1, true
@@ -90,60 +112,120 @@ func guardText(text string) error {
 		// A UTF-16 or UTF-32 file too: yaml.v3 decodes it, Psych reads UTF-8.
 		return &psychError{msg: "invalid leading UTF-8 octet", syntax: true}
 	}
+	for _, r := range text {
+		if !yamlPrintable(r) {
+			// libyaml's reader checks the whole input, past the first document.
+			return &psychError{msg: "control characters are not allowed", syntax: true}
+		}
+	}
 	if line, ok := tabIndented(text); ok {
 		return &psychError{msg: fmt.Sprintf("line %d: found a tab in a line's indentation (flow-tools rigor)", line), syntax: true}
 	}
 	return nil
 }
 
-// guardNodes refuses what yaml.v3 parsed and libyaml does not:
+// yamlPrintable is a character libyaml's reader accepts.
+func yamlPrintable(r rune) bool {
+	return r == '\t' || r == '\n' || r == '\r' || r >= 0x20 && r <= 0x7E || r == 0x85 ||
+		r >= 0xA0 && r <= 0xD7FF || r >= 0xE000 && r <= 0xFFFD || r >= 0x10000 && r <= 0x10FFFF
+}
+
+// source is the text yaml.v3 parsed, indexed by its line and column marks.
+type source struct {
+	text      []rune
+	lineStart []int // rune offset of each line, as yaml.v3 numbers lines
+}
+
+func newSource(text string) *source {
+	src := &source{text: []rune(text)}
+	offset := 0
+	for _, line := range yamlLines(text) {
+		src.lineStart = append(src.lineStart, offset)
+		offset += utf8.RuneCountInString(line)
+	}
+	return src
+}
+
+// at is the rune offset of a node's mark, or -1.
+func (s *source) at(line, column int) int {
+	if line < 1 || line > len(s.lineStart) {
+		return -1
+	}
+	if i := s.lineStart[line-1] + column - 1; i < len(s.text) {
+		return i
+	}
+	return -1
+}
+
+func (s *source) blank(i int) bool {
+	return i >= len(s.text) || s.text[i] == ' ' || s.text[i] == '\t' || strings.ContainsRune(lineBreaks, s.text[i])
+}
+
+// properties reads a node's anchor and tag as written, from its mark, and
+// returns the tag ("" without one) and where the content starts.
+func (s *source) properties(i int) (tag string, content int) {
+	for i >= 0 && i < len(s.text) && (s.text[i] == '&' || s.text[i] == '!') {
+		start := i
+		for !s.blank(i) {
+			i++
+		}
+		if s.text[start] == '!' {
+			tag = string(s.text[start:i])
+		}
+		for i < len(s.text) && s.blank(i) {
+			i++
+		}
+	}
+	return tag, i
+}
+
+// guardNodes refuses what yaml.v3 parsed and libyaml does not, reading the
+// properties and quoted scalars from the source:
 //   - a plain scalar in a flow collection with ":" before a flow indicator
 //     ("[x:]", "[a:, b]"): yaml.v3 keeps the ":", libyaml raises "found
 //     unexpected ':'". Such a scalar is the one that ends in ":".
-//   - a tag holding a flow indicator ("![a]", "!t,b x"): libyaml ends the
-//     tag there and wants a blank after it.
+//   - a tag holding a flow indicator ("![a]", "!e!a,b"): libyaml ends the
+//     tag there and wants a blank after it (in a flow collection a ","
+//     may follow; refused here too).
 //   - a double-quoted scalar with the escape "\'", which libyaml does not know.
-func guardNodes(n *yaml.Node, inFlow bool, lines []string) error {
-	if n.Style&yaml.TaggedStyle != 0 {
-		indicators := "[]{}"
-		if strings.HasPrefix(n.Tag, "!") {
-			indicators = ",[]{}"
-		}
-		if strings.ContainsAny(n.Tag, indicators) {
-			return &psychError{msg: fmt.Sprintf("line %d: did not find expected whitespace or line break", n.Line), syntax: true}
-		}
+//
+// A scalar tagged with the non-specific "!" (or "!<!>") gets that tag back:
+// yaml.v3 drops it, and Psych resolves the value as if unquoted.
+func guardNodes(n *yaml.Node, inFlow bool, src *source) error {
+	tag, content := src.properties(src.at(n.Line, n.Column))
+	if n.Style&yaml.TaggedStyle != 0 && strings.ContainsAny(n.Tag, "[]{}") ||
+		!strings.HasPrefix(tag, "!<") && strings.ContainsAny(tag, ",[]{}") {
+		return &psychError{msg: fmt.Sprintf("line %d: did not find expected whitespace or line break", n.Line), syntax: true}
+	}
+	if n.Kind == yaml.ScalarNode && (tag == "!" || tag == "!<!>") {
+		n.Tag, n.Style = "!", n.Style|yaml.TaggedStyle
 	}
 	quoted := yaml.DoubleQuotedStyle | yaml.SingleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
 	if n.Kind == yaml.ScalarNode && inFlow && n.Style&quoted == 0 && strings.HasSuffix(n.Value, ":") {
 		return &psychError{msg: fmt.Sprintf("line %d: found unexpected ':'", n.Line), syntax: true}
 	}
-	if n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0 && quotedEscape(lines, n.Line, n.Column, '\'') {
+	if n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0 && src.quotedEscape(content, '\'') {
 		return &psychError{msg: fmt.Sprintf("line %d: found unknown escape character", n.Line), syntax: true}
 	}
 	flow := inFlow || n.Style&yaml.FlowStyle != 0 && (n.Kind == yaml.SequenceNode || n.Kind == yaml.MappingNode)
 	for _, c := range n.Content {
-		if err := guardNodes(c, flow, lines); err != nil {
+		if err := guardNodes(c, flow, src); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// quotedEscape reports whether the double-quoted scalar at line:column (a
-// node's start, its tag or anchor first) holds the escape \<esc>.
-func quotedEscape(lines []string, line, column int, esc rune) bool {
-	if line < 1 || line > len(lines) {
+// quotedEscape reports whether the double-quoted scalar starting at i holds
+// the escape \<esc>.
+func (s *source) quotedEscape(i int, esc rune) bool {
+	if i < 0 || i >= len(s.text) || s.text[i] != '"' {
 		return false
 	}
-	text := []rune(strings.Join(lines[line-1:], "\n"))
-	i := column - 1
-	for i < len(text) && text[i] != '"' {
-		i++
-	}
-	for i++; i < len(text) && text[i] != '"'; i++ {
-		if text[i] == '\\' && i+1 < len(text) {
+	for i++; i < len(s.text) && s.text[i] != '"'; i++ {
+		if s.text[i] == '\\' && i+1 < len(s.text) {
 			i++
-			if text[i] == esc {
+			if s.text[i] == esc {
 				return true
 			}
 		}

@@ -49071,6 +49071,66 @@
       "message": "too short escape sequence: /(\\/"
     },
     {
+      "pattern": "(?",
+      "ruby": "error",
+      "message": "end pattern in group: /(?/"
+    },
+    {
+      "pattern": "(?i",
+      "ruby": "error",
+      "message": "end pattern in group: /(?i/"
+    },
+    {
+      "pattern": "(?i-",
+      "ruby": "error",
+      "message": "end pattern in group: /(?i-/"
+    },
+    {
+      "pattern": "(?-",
+      "ruby": "error",
+      "message": "end pattern in group: /(?-/"
+    },
+    {
+      "pattern": "(?i:",
+      "ruby": "error",
+      "message": "end pattern with unmatched parenthesis: /(?i:/"
+    },
+    {
+      "pattern": "(?#",
+      "ruby": "error",
+      "message": "end pattern in group: /(?#/"
+    },
+    {
+      "pattern": "(?x",
+      "ruby": "error",
+      "message": "end pattern in group: /(?x/"
+    },
+    {
+      "pattern": "(?z",
+      "ruby": "error",
+      "message": "undefined group option: /(?z/"
+    },
+    {
+      "pattern": "(?iz",
+      "ruby": "error",
+      "message": "undefined group option: /(?iz/"
+    },
+    {
+      "pattern": "a(?",
+      "ruby": "error",
+      "message": "end pattern in group: /a(?/"
+    },
+    {
+      "pattern": "(?i)(?",
+      "ruby": "error",
+      "message": "end pattern in group: /(?i)(?/"
+    },
+    {
+      "pattern": "(?'",
+      "ruby": "error",
+      "message": "group name is empty: /(?'/"
+    },
+    {
       "pattern": "\\\\\\",
       "ruby": "error",
       "message": "too short escape sequence: /\\\\\\/"

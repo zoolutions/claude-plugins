@@ -2381,6 +2381,1240 @@
     "syntax": true
   },
   {
+    "yaml": "version: 1\ndefault: light\n# a\r\t# b\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 4 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\rdefault: light\rcritical:\r  labels: [\"it\\'s\"]\r",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 12",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\r  paths: [a]\r\t# c\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 5 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\rdefault: light\rlight:\r  paths: [\"a\"]\r",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%YAML 1.2\r---\rversion: 1\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\r  paths: [x:]\r",
+    "error": "cfg.yml: (<unknown>): found unexpected ':' while scanning a plain scalar at line 4 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: {paths: [\"a\",\r  \"b\\'\"]}\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 3",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# a\r\n\t# b\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 4 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\r\ndefault: light\r\ncritical:\r\n  labels: [\"it\\'s\"]\r\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 12",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\r\n  paths: [a]\r\n\t# c\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 5 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\r\ndefault: light\r\nlight:\r\n  paths: [\"a\"]\r\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%YAML 1.2\r\n---\r\nversion: 1\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\r\n  paths: [x:]\r\n",
+    "error": "cfg.yml: (<unknown>): found unexpected ':' while scanning a plain scalar at line 4 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: {paths: [\"a\",\r\n  \"b\\'\"]}\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 3",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# a\t# b\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 4 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1default: lightcritical:  labels: [\"it\\'s\"]",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 12",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:  paths: [a]\t# c\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 5 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1default: lightlight:  paths: [\"a\"]",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%YAML 1.2---version: 1\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:  paths: [x:]",
+    "error": "cfg.yml: (<unknown>): found unexpected ':' while scanning a plain scalar at line 4 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: {paths: [\"a\",  \"b\\'\"]}\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 3",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# a \t# b\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 4 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1 default: light critical:   labels: [\"it\\'s\"] ",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 12",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:   paths: [a] \t# c\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 5 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1 default: light light:   paths: [\"a\"] ",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%YAML 1.2 --- version: 1\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:   paths: [x:] ",
+    "error": "cfg.yml: (<unknown>): found unexpected ':' while scanning a plain scalar at line 4 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: {paths: [\"a\",   \"b\\'\"]}\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 3",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# a \t# b\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 4 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1 default: light critical:   labels: [\"it\\'s\"] ",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 12",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:   paths: [a] \t# c\n",
+    "error": "cfg.yml: (<unknown>): found character that cannot start any token while scanning for the next token at line 5 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1 default: light light:   paths: [\"a\"] ",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%YAML 1.2 --- version: 1\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:   paths: [x:] ",
+    "error": "cfg.yml: (<unknown>): found unexpected ':' while scanning a plain scalar at line 4 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: {paths: [\"a\",   \"b\\'\"]}\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 4 column 3",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\f\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\f\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \f\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\f\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\u0000\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\u0000\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \u0000\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\u0000\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\u001b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\u001b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \u001b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\u001b\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n￾\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n￾\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# ￾\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"￾\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n￿\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n￿\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# ￿\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"￿\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\u000b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\u000b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \u000b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\u000b\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \b\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\b\"]\n",
+    "error": "cfg.yml: (<unknown>): control characters are not allowed at line 1 column 1",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n﻿\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n﻿\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# ﻿\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"﻿\"]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "﻿"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n \n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n \n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n#  \n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\" \"]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          " "
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n퟿\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n퟿\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# ퟿\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"퟿\"]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "퟿"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n---\n\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n...\n\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\n# \n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [\"\"]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          ""
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%TAG !e! tag:x,1:\n---\nversion: 1\ndefault: light\nlight: !e!a,b\n  paths: [x]\n",
+    "error": "cfg.yml: (<unknown>): did not find expected whitespace or line break while scanning a tag at line 5 column 8",
+    "syntax": true
+  },
+  {
+    "yaml": "%TAG ! tag:x,1:\n---\nversion: 1\ndefault: light\nlight: !a,b\n  paths: [x]\n",
+    "error": "cfg.yml: (<unknown>): did not find expected whitespace or line break while scanning a tag at line 5 column 8",
+    "syntax": true
+  },
+  {
+    "yaml": "%TAG !! tag:x,1:\n---\nversion: 1\ndefault: light\nlight: !!a,b\n  paths: [x]\n",
+    "error": "cfg.yml: (<unknown>): did not find expected whitespace or line break while scanning a tag at line 5 column 8",
+    "syntax": true
+  },
+  {
+    "yaml": "%TAG !e! tag:x,1:\n---\nversion: 1\ndefault: light\nlight: !e!a\n  paths: [x]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "x"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "%TAG !e! tag:x,1:\n---\nversion: 1\ndefault: light\nlight:\n  paths: [!e!a,b]\n",
+    "error": "cfg.yml: light.paths must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "%TAG !e! tag:x,1:\n---\nversion: 1\ndefault: light\nlight:\n  paths: [!e!a[b]]\n",
+    "error": "cfg.yml: (<unknown>): did not find expected whitespace or line break while scanning a tag at line 6 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [! \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [! 'true']\n",
+    "error": "cfg.yml: light.paths must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: ! '1'\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: ! \"light\"\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: ! light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [! \"a\"]\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [
+          "a"
+        ],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [&x ! \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [! &x \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels:\n    - !\n      \"1\"\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [! \"~\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [! '']\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: ! {paths: [a]}\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: ! [a]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight: !<!> {paths: [a]}\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!<!> \"1\"]\n",
+    "error": "cfg.yml: light.paths must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!<tag:yaml.org,2002:str> 1]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "1"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!<a,b> x]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "x"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!<a> x]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "x"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!a!b x]\n",
+    "error": "cfg.yml: (<unknown>): found undefined tag handle while parsing a node at line 4 column 11",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [! a]\n",
+    "rules": {
+      "light": {
+        "paths": [
+          "a"
+        ],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!\"a\"]\n",
+    "error": "cfg.yml: (<unknown>): did not find expected whitespace or line break while scanning a tag at line 4 column 11",
+    "syntax": true
+  },
+  {
     "yaml": "version: 1\ndefault: 1\n",
     "error": "cfg.yml: default 1 is not one of light, standard, critical",
     "syntax": false
