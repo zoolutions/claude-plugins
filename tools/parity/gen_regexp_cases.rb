@@ -24,7 +24,7 @@ LINES = [
   "ſt", "ſs", "ſa", "\u212Aa", "\u212A\u212A", "aſt", "ſé", "a\u212Aa", "ſecret_x", "paſsword =", "aſ1bcdef", "ſx", "\u212Ak", "\u212Ax",
   "\u212Aéé", "ſ😀😀", "ſt😀", "ſ😀", "\u212Aé", "ſtéé", "ſté", "\u212A😀",
   "ſecret_KEYS", "\u212Akk1ab", "ſkip CI!", "ſſ1x", "ſſk", "export API_KEY=1", "1A", "XPASSWORD", "1K", "XSS", "xſ", "xS",
-  "\u212A\u212A\u212A\u212A1abc", "\u212Akk12ab", "\u212Akkxab", "AaAAA", "x \u212AEkk ", "ſtx", "API_KEY", "AWS_SECRET", "x ſecret", "ſxx", "\u212Aaa", "ſ..", "ſecret=", "ſecret =", "\u212Aey", "ſecret", "k\u212Aex", "\u212Aex\u212Aex", "xſt", "ſk_live_abc", "ſkip ci", "ſ1x", "\u212Ax", "\u212Ae", "ſk_a", "\u212A.a", "ſtx", "ſt", "ſtt", "ſxy", "\u212Axy"
+  "\u212A\u212A\u212A\u212A1abc", "\u212Akk12ab", "\u212Akkxab", "AaAAA", "x \u212AEkk ", "ſtx", "API_KEY", "AWS_SECRET", "x ſecret", "ſxx", "\u212Aaa", "ſ..", "ſecret=", "ſecret =", "\u212Aey", "ſecret", "k\u212Aex", "\u212Aex\u212Aex", "xſt", "ſk_live_abc", "ſkip ci", "ſ1x", "\u212Ax", "\u212Ae", "ſk_a", "\u212A.a", "ſtx", "ſt", "ſtt", "ſxy", "\u212Axy", "ax", "xxx", "yx"
 ].freeze
 
 PATTERNS = [
@@ -92,6 +92,8 @@ PATTERNS = [
   "(?=(?i:s)t)", "(?=(?i)s\\dx)", "(?=(?i)sx{2,})", "(?=(?i)k[x])", "\\b(?=(?i:k)e)",
   "(?i:sk)(?:_\\w+){1,3}", "(?i:k)(?:\\.\\w+){1,2}", "(?i:s)(?:tx+){1}", "(?i:s)(tx*){1,2}", "(?i)s(?:t{2,}){1}", "(?i)[s](?:tx+){1,3}",
   "(?=(?i:s)(?:tx+){1})", "(?i:s)(?:tx+)?", "(?i)(?<=sx)y", "(?<=(?i:s)t)x", "(?<=(?i)k[x])y", "(?<=(?i)s\\d)x",
+  "(?i:s)(?:)*t", "(?i:s)(?:\\B)+t", "(?i:s)(?:(?=t))+t", "(?i:s)()*t", "(?i:s)(?:x{0})*t", "(?i:s)(?:(?:\\B)*){1,2}t",
+  "(?:\\B|x){3}$", "(?:\\B|[xy]){2}$", "(?:(?=x)|x){3}$", "(?:()|x){3}$", "(?:x?){2}$", "(?:x?){3}", "(?:\\B|x)+{2}$",
   # escapes
   "\\t", "\\n", "\\r", "\\f", "\\v", "\\a", "\\e", "\\x41", "\\x7", "\\x", "\\xff", "\\x{41}", "\\u00e9", "\\u0041",
   "\\ud800", "\\u{41}", "\\u{41 42}", "\\u12", "\\cA", "\\C-a", "\\M-a", "\\G", "\\K", "\\R", "\\X", "\\N", "\\O",

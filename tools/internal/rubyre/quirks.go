@@ -328,6 +328,12 @@ func flatten(n node, out *[]item) {
 			*out = append(*out, item{})
 			return
 		}
+		if !canConsume(n.child) {
+			// It consumes nothing however often it repeats: (?i:s)(?:\B)*t
+			// misses "ſt".
+			*out = append(*out, item{})
+			return
+		}
 		open := unbounded(n)
 		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, pins: open && n.min >= 2})
 	case anchorNode:
@@ -656,4 +662,79 @@ func foldOrbit(f rune) []rune {
 		o = append(o, r)
 	}
 	return o
+}
+
+// checkEmptyLoops rejects a repeat that needs two or more copies of a body
+// that can match empty: Onigmo leaves the loop after an empty copy, so
+// (?:\B|x){3}$ misses "xx", which regexp2 matches as x, empty, x.
+func (p *parser) checkEmptyLoops(n node) {
+	switch n := n.(type) {
+	case repeatNode:
+		if n.min >= 2 && nullable(n.child) {
+			p.reject("repeat of two or more copies that can match empty")
+		}
+		p.checkEmptyLoops(n.child)
+	case groupNode:
+		p.checkEmptyLoops(n.child)
+	case concatNode:
+		for _, c := range n {
+			p.checkEmptyLoops(c)
+		}
+	case altNode:
+		for _, c := range n {
+			p.checkEmptyLoops(c)
+		}
+	}
+}
+
+// nullable reports whether n can match the empty string.
+func nullable(n node) bool {
+	switch n := n.(type) {
+	case litNode, classNode:
+		return false
+	case groupNode:
+		return n.kind >= ahead || nullable(n.child)
+	case repeatNode:
+		return n.min == 0 || nullable(n.child)
+	case concatNode:
+		for _, c := range n {
+			if !nullable(c) {
+				return false
+			}
+		}
+		return true
+	case altNode:
+		for _, c := range n {
+			if nullable(c) {
+				return true
+			}
+		}
+		return false
+	}
+	return true // an anchor
+}
+
+// canConsume reports whether n can match at least one character.
+func canConsume(n node) bool {
+	switch n := n.(type) {
+	case litNode, classNode:
+		return true
+	case groupNode:
+		return n.kind < ahead && canConsume(n.child)
+	case repeatNode:
+		return n.max != 0 && canConsume(n.child)
+	case concatNode:
+		for _, c := range n {
+			if canConsume(c) {
+				return true
+			}
+		}
+	case altNode:
+		for _, c := range n {
+			if canConsume(c) {
+				return true
+			}
+		}
+	}
+	return false
 }

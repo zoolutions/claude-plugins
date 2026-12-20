@@ -122,6 +122,7 @@ func parse(pattern string) (tree node, named bool, err error) {
 	}
 	p.checkFoldDistance(tree)
 	p.checkPossessive(tree)
+	p.checkEmptyLoops(tree)
 	if p.foldSK && p.endAnch {
 		// Onigmo's end-anchor search starts one byte per folded s or k
 		// before the end, so (?i)s\z misses "ſ" (two bytes) and K.

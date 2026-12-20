@@ -265,6 +265,7 @@ the change is critical, and the `--json` reason reads `bad signal "<pattern>": n
 | class holding ß or a ligature under (?i) | `(?i)[^a-z]`, `(?i)[\W]` (a negated class holds them) | `(?-i:[^a-zA-Z])` |
 | case-folded pair inside a look-behind under (?i) | `(?i)(?<=ss)b` | `(?<=[sS][sS])b` |
 | (?i) s or k before more of the pattern | `(?i:s)t`, `(?i)(?:s\|a)t`, `(?i:\w)t`, `(?i:s)(?:é\|😀)` (Ruby misses `ſ` and `K` there) | end the pattern with the case-folded run (a group or an option splits it), or follow the run with `*` or `+`: `(?i)st`, `(?i)secret\s*=` |
+| repeat of two or more copies that can match empty | `(?:\B\|x){3}`, `(?:x?){2}` (Ruby leaves the loop after an empty copy: `(?:\B\|x){3}$` misses `xx`) | take the empty case out of the repeat: `x{1,3}` |
 | greedy class before a (?i) literal | `[A-Z_]+(?i:key)`, `[^a]*(?i:a)` (Ruby misses `API_KEY` and `1A`: it makes the repeat possessive) | make the repeat lazy: `[A-Z_]+?(?i:key)` (a look-ahead, `(?:x+)?` and `(?i)\W+` count too) |
 | (?i) s or k with \z or \Z | `(?i)s\z` (Ruby misses `ſ` and `K` there) | `$`, or `(?-i:[sS])\z` |
 | repeat of s, t, f, i or l under (?i) | `(?i)s{2}`, `(?i)(?:ts){2}`, `(?i)ss{1}` | write it out: `(?i)ss` |
