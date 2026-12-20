@@ -24,7 +24,7 @@ LINES = [
   "ſt", "ſs", "ſa", "\u212Aa", "\u212A\u212A", "aſt", "ſé", "a\u212Aa", "ſecret_x", "paſsword =", "aſ1bcdef", "ſx", "\u212Ak", "\u212Ax",
   "\u212Aéé", "ſ😀😀", "ſt😀", "ſ😀", "\u212Aé", "ſtéé", "ſté", "\u212A😀",
   "ſecret_KEYS", "\u212Akk1ab", "ſkip CI!", "ſſ1x", "ſſk", "export API_KEY=1", "1A", "XPASSWORD", "1K", "XSS", "xſ", "xS",
-  "\u212A\u212A\u212A\u212A1abc", "\u212Akk12ab", "\u212Akkxab"
+  "\u212A\u212A\u212A\u212A1abc", "\u212Akk12ab", "\u212Akkxab", "AaAAA", "x \u212AEkk ", "ſtx"
 ].freeze
 
 PATTERNS = [
@@ -84,7 +84,7 @@ PATTERNS = [
   "(?i:secret)[_-](?-i:KEYS)", "(?i:kkk)\\dab", "(?i)kkkk[0-9](?-i:abc)", "(?i:skip)[ -]CI!", "(?i:kkk)(?:\\d|x)ab",
   "(?i:kkk)[0-9]{2}ab", "(?i)ss\\dx", "(?i)ssK{1,2}", "[A-Z_]+(?i:key)", "[^a]*(?i:a)", "[A-Z]+(?i:password)", "[^a]*(?i)a",
   "[^k]*(?i:k)", "\\d*(?i:a)", "(?i)[^a]*a", "[^a]*?(?i:a)", "[^a]{0,5}(?i:a)", "[A-Z]+(?i:ß)", "[^s]+(?i:s)", "[A-Z]+(?i:K)",
-  "(?i:kkkk)\\dab", "(?i:secretkey)[_-]KEYS", "(?i:s)(?:é|😀)", "(?i)[s](?-i)$é|😀", "(?i:s)(?:é|x)", "(?i:s)[é😀]", "(?i)secret[_-]key", "(?i)s(?=t)",
+  "(?i:kkkk)\\dab", "(?i:secretkey)[_-]KEYS", "(?i:s)(?:é|😀)", "(?i)[s](?-i)$é|😀", "(?i:s)(?:é|x)", "(?i:s)[é😀]", "(?i)secret[_-]key", "(?i)s(?=t)", "a\\p{Upper}{1,}*(?i)\\x61\\S", "(?i)[k](?i)ekk $", "(?i)s[t]x", "(?i)\\x73tx",
   # escapes
   "\\t", "\\n", "\\r", "\\f", "\\v", "\\a", "\\e", "\\x41", "\\x7", "\\x", "\\xff", "\\x{41}", "\\u00e9", "\\u0041",
   "\\ud800", "\\u{41}", "\\u{41 42}", "\\u12", "\\cA", "\\C-a", "\\M-a", "\\G", "\\K", "\\R", "\\X", "\\N", "\\O",

@@ -244,11 +244,13 @@ func leadsWithDotStar(n node) bool {
 // Which part Onigmo picks depends on lengths, case, byte rarity and
 // distance, so checkFoldDistance does not model it: it accepts a (?i) s or
 // k only when nothing that could be that part follows its own run of
-// literals before an unbounded step or the end.
+// literals written as themselves (Onigmo keeps a class or an escape apart:
+// (?i)[k]ekk $ misses "KEkk ") before an unbounded step or the end.
 
 // item is one step of a pattern read left to right, groups opened.
 type item struct {
 	lit      bool // one character: a literal, an escape or a one-letter class
+	raw      bool // a literal written as itself, which Onigmo joins into a string
 	fold     bool // a literal under (?i)
 	risky    bool // matches ſ or K for an s or k written as one byte
 	consumes bool
@@ -273,8 +275,8 @@ func (p *parser) checkRuns(items []item) {
 			continue
 		}
 		end := i + 1
-		if it.lit {
-			for end < len(items) && items[end].lit && items[end].fold == it.fold {
+		if it.raw {
+			for end < len(items) && items[end].raw && items[end].fold == it.fold {
 				end++
 			}
 		}
@@ -318,7 +320,7 @@ func flatten(n node, out *[]item) {
 	case litNode:
 		l := n.r | 0x20
 		risky := n.fold && (l == 's' || l == 'k')
-		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw})
+		*out = append(*out, item{lit: true, raw: n.raw, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw})
 	case classNode:
 		if l := foldLetter(n); l != 0 {
 			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k'})
@@ -430,7 +432,15 @@ func (p *parser) checkPossessive(n node) {
 		if !ok || r.max != -1 || r.lazy {
 			continue
 		}
-		class, ok := unwrap(r.child).(classNode)
+		child := unwrap(r.child)
+		for {
+			inner, ok := child.(repeatNode)
+			if !ok {
+				break
+			}
+			child = unwrap(inner.child)
+		}
+		class, ok := child.(classNode)
 		if !ok || class.fold || class.any {
 			continue
 		}

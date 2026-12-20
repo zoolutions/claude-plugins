@@ -167,7 +167,10 @@
     "xS",
     "KKKK1abc",
     "Kkk12ab",
-    "Kkkxab"
+    "Kkkxab",
+    "AaAAA",
+    "x KEkk ",
+    "ſtx"
   ],
   "patterns": [
     {
@@ -191,6 +194,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -513,6 +519,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -680,6 +689,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -859,6 +871,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -993,6 +1008,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -1205,6 +1223,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -1378,12 +1399,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\.(gsub|sub)\\(",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -1724,6 +1751,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -1869,6 +1899,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -2070,6 +2103,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -2215,6 +2251,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -2416,6 +2455,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -2589,6 +2631,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -2734,6 +2779,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -2935,12 +2983,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "caf\\b",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -3281,7 +3335,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        true,
+        true
       ]
     },
     {
@@ -3395,6 +3452,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -3627,6 +3687,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -3634,6 +3697,9 @@
       "pattern": "^$",
       "ruby": [
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -3973,12 +4039,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "^",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -4319,6 +4391,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -4478,6 +4553,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -4665,6 +4743,9 @@
         false,
         true,
         true,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -4838,6 +4919,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -4910,6 +4994,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -5184,6 +5271,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -5248,6 +5338,9 @@
         false,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -5530,7 +5623,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -5703,6 +5799,9 @@
         true,
         true,
         true,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -5862,6 +5961,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -6049,6 +6151,9 @@
         false,
         true,
         true,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -6221,6 +6326,9 @@
         true,
         false,
         true,
+        true,
+        true,
+        false,
         true,
         true
       ]
@@ -6395,6 +6503,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -6568,7 +6679,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -6740,6 +6854,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        false,
         true,
         true
       ]
@@ -6914,6 +7031,9 @@
         true,
         false,
         false,
+        false,
+        true,
+        false,
         false
       ]
     },
@@ -6978,6 +7098,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -7260,6 +7383,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -7391,6 +7517,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -7606,6 +7735,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -7737,6 +7869,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -7952,7 +8087,10 @@
         true,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -8125,6 +8263,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -8290,6 +8431,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -8471,7 +8615,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -8602,6 +8749,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -8817,6 +8967,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -8990,6 +9143,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -9121,6 +9277,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -9336,6 +9495,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -9509,7 +9671,10 @@
         true,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -9678,6 +9843,9 @@
         false,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -9855,6 +10023,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -10028,6 +10199,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -10193,6 +10367,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -10374,6 +10551,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -10479,6 +10659,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -10720,6 +10903,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -10892,6 +11078,9 @@
         false,
         false,
         true,
+        true,
+        false,
+        false,
         true,
         false
       ]
@@ -11066,6 +11255,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -11197,6 +11389,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -11412,6 +11607,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -11543,6 +11741,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -11758,6 +11959,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -11931,12 +12135,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\pL",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -12277,7 +12487,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -12404,6 +12617,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -12623,7 +12839,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -12704,6 +12923,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -12969,7 +13191,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -13142,7 +13367,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -13315,7 +13543,10 @@
         true,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -13488,7 +13719,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -13706,7 +13940,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -13833,6 +14070,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -14052,12 +14292,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "[a&&b]",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -14398,6 +14644,9 @@
         true,
         true,
         true,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -14497,6 +14746,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -14744,12 +14996,18 @@
         false,
         false,
         false,
+        false,
+        true,
+        false,
         false
       ]
     },
     {
       "pattern": "[\\n]",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -15090,6 +15348,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -15263,6 +15524,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -15353,6 +15617,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -15609,6 +15876,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -15725,6 +15995,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -15955,6 +16228,9 @@
         true,
         false,
         false,
+        false,
+        true,
+        true,
         false
       ]
     },
@@ -16128,6 +16404,9 @@
         true,
         false,
         false,
+        false,
+        true,
+        true,
         false
       ]
     },
@@ -16301,6 +16580,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -16333,6 +16615,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -16647,6 +16932,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -16654,6 +16942,9 @@
       "pattern": ".",
       "ruby": [
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -16993,6 +17284,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -17000,6 +17294,9 @@
       "pattern": "(?m).",
       "ruby": [
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -17339,6 +17636,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -17512,12 +17812,18 @@
         true,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "a*",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -17858,12 +18164,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "a?",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -18204,6 +18516,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -18377,6 +18692,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -18387,6 +18705,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -18723,12 +19044,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "a{,2}",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -19069,6 +19396,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -19242,7 +19572,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -19328,6 +19661,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -19588,6 +19924,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -19675,6 +20014,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -19939,6 +20281,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -20112,6 +20457,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -20128,6 +20476,9 @@
     {
       "pattern": "a{100000}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -20468,12 +20819,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "a*?",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -20814,12 +21171,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "a??",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -21160,12 +21523,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "a*??",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -21506,12 +21875,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "a*+",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -21852,12 +22227,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "a+*",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -22198,12 +22579,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "a**",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -22544,6 +22931,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -22717,6 +23107,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -22727,6 +23120,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -23063,6 +23459,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -23073,6 +23472,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -23409,6 +23811,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -23582,12 +23987,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\Aa{2}{3}\\z",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -23953,6 +24364,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -24126,12 +24540,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "(?=a)*",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -24472,6 +24892,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -24645,7 +25068,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -24818,7 +25244,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -24991,7 +25420,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -25164,12 +25596,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "a|",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -25510,6 +25948,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -25682,6 +26123,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false
       ]
@@ -25856,12 +26300,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "(?:)",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -26222,12 +26672,18 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
       "pattern": "(?>a*)a",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -26568,12 +27024,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "(?!a)",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -26914,7 +27376,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -27062,6 +27527,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -27260,6 +27728,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -27392,6 +27863,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -27621,7 +28095,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -27774,6 +28251,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -27972,6 +28452,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -28100,6 +28583,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -28328,7 +28814,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -28501,7 +28990,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -28679,12 +29171,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "(?~abc)",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -29030,6 +29528,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -29203,6 +29704,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -29324,6 +29828,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -29559,6 +30066,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -29732,6 +30242,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -29853,6 +30366,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -30078,6 +30594,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -30099,6 +30618,9 @@
     {
       "pattern": "(?<n>x\\k<n>)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -30439,12 +30961,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(a)(b)\\2",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -30790,12 +31318,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(a\\1)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -31141,12 +31675,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(a)\\10",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -31487,12 +32027,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\012",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -31833,6 +32379,9 @@
         false,
         false,
         false,
+        false,
+        true,
+        false,
         false
       ]
     },
@@ -32006,7 +32555,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -32179,7 +32731,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -32352,7 +32907,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -32525,7 +33083,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -32698,12 +33259,18 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
       "pattern": "(a(?i)b|c)d",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -33044,6 +33611,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -33217,7 +33787,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -33390,7 +33963,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -33568,7 +34144,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -33741,7 +34320,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -33872,6 +34454,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -34087,7 +34672,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -34260,7 +34848,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -34392,6 +34983,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -34611,7 +35205,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -34678,6 +35275,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -34957,7 +35557,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -35130,7 +35733,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -35303,6 +35909,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -35476,12 +36085,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
       "pattern": "(?x)a b",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -35822,6 +36437,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -35995,7 +36613,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -36168,12 +36789,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "(?x)a{1, 2}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -36514,6 +37141,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -36581,6 +37211,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -36860,6 +37493,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -37033,7 +37669,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -37206,7 +37845,10 @@
         true,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -37379,7 +38021,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -37548,6 +38193,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -37725,6 +38373,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -37894,6 +38545,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -38071,7 +38725,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -38119,6 +38776,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -38417,6 +39077,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -38463,6 +39126,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -38763,12 +39429,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)ffl",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -39109,6 +39781,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -39248,6 +39923,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -39455,6 +40133,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -39624,6 +40305,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -39801,6 +40485,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -39970,6 +40657,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -40147,6 +40837,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -40316,6 +41009,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -40493,6 +41189,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -40662,6 +41361,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -40839,6 +41541,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -40892,6 +41597,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -41185,6 +41893,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -41358,6 +42069,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -41489,6 +42203,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -41704,6 +42421,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -41877,7 +42597,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -42050,6 +42773,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -42189,6 +42915,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -42396,6 +43125,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -42527,6 +43259,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -42742,6 +43477,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -42901,6 +43639,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -43088,6 +43829,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -43260,6 +44004,9 @@
         true,
         false,
         true,
+        true,
+        true,
+        false,
         true,
         true
       ]
@@ -43434,6 +44181,9 @@
         false,
         true,
         true,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -43498,6 +44248,9 @@
         false,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -43780,7 +44533,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -43953,7 +44709,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        true,
+        false
       ]
     },
     {
@@ -44126,7 +44885,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -44299,7 +45061,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -44464,6 +45229,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -44645,6 +45413,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -44803,6 +45574,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -44991,6 +45765,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -45164,6 +45941,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -45295,6 +46075,9 @@
         true,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -45510,6 +46293,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -45677,6 +46463,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -45856,12 +46645,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)(?<=ss)b",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -46202,12 +46997,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)\\.save!",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -46548,12 +47349,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)[s][s]s",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -46894,6 +47701,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -46942,6 +47752,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -47240,6 +48053,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -47289,6 +48105,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -47586,7 +48405,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -47759,7 +48581,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -47928,6 +48753,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -48105,6 +48933,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -48273,6 +49104,9 @@
         false,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -48451,7 +49285,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -48620,6 +49457,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -48797,6 +49637,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -48970,6 +49813,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -49129,6 +49975,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -49316,6 +50165,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -49489,12 +50341,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)s{0}",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -49835,6 +50693,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -50004,6 +50865,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -50181,6 +51045,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -50354,7 +51221,10 @@
         true,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -50401,6 +51271,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -50700,6 +51573,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -50873,7 +51749,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -51046,7 +51925,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -51219,6 +52101,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -51266,6 +52151,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -51565,7 +52453,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -51612,6 +52503,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -51911,6 +52805,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -52084,12 +52981,18 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
       "pattern": "(?i)(?:secret|token)_x",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -52430,6 +53333,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -52577,6 +53483,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -52776,6 +53685,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -52949,12 +53861,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "[a-z](?-i)(?i:k)a",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -53295,6 +54213,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -53468,7 +54389,10 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -53633,6 +54557,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -53814,12 +54741,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i:k)a",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -54160,12 +55093,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)(?:x|y)st",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -54506,6 +55445,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -54679,12 +55621,18 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
       "pattern": "(?i)s\\bxx",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -55025,6 +55973,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -55190,6 +56141,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -55371,6 +56325,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -55536,6 +56493,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -55717,6 +56677,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -55890,7 +56853,10 @@
         false,
         false,
         false,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -55943,6 +56909,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -56236,7 +57205,10 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -56409,7 +57381,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -56558,6 +57533,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -56755,7 +57733,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -56920,6 +57901,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -57101,6 +58085,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -57274,7 +58261,10 @@
         true,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -57447,7 +58437,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -57612,6 +58605,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -57793,6 +58789,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -57958,6 +58957,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -58139,7 +59141,10 @@
         false,
         false,
         false,
-        false
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -58312,7 +59317,10 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -58485,6 +59493,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -58628,6 +59639,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -58831,12 +59845,18 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
       "pattern": "\\b(?i:k)é{2}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -59177,6 +60197,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -59350,12 +60373,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)s(?-i)😀",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -59696,6 +60725,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -59869,12 +60901,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i:s)é",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -60215,12 +61253,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)s(?-i)(?:é){2}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -60561,12 +61605,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i:secret)[_-](?-i:KEYS)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -60907,12 +61957,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)kkkk[0-9](?-i:abc)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -61253,12 +62309,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i:kkk)(?:\\d|x)ab",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -61599,12 +62661,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)ss\\dx",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -61945,12 +63013,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "[A-Z_]+(?i:key)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -62291,12 +63365,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "[A-Z]+(?i:password)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -62637,7 +63717,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -62810,7 +63893,10 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -62983,7 +64069,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -63156,7 +64245,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -63329,7 +64421,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -63502,12 +64597,18 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
       "pattern": "[A-Z]+(?i:ß)",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -63848,6 +64949,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -64021,6 +65125,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -64194,12 +65301,18 @@
         false,
         true,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i:secretkey)[_-]KEYS",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -64540,12 +65653,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)[s](?-i)$é|😀",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -64886,6 +66005,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -65041,6 +66163,9 @@
         true,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -65232,6 +66357,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -65405,7 +66533,714 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "pattern": "a\\p{Upper}{1,}*(?i)\\x61\\S",
+      "ruby": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false
+      ]
+    },
+    {
+      "pattern": "(?i)[k](?i)ekk $",
+      "ruby": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "pattern": "(?i)s[t]x",
+      "ruby": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
+      ]
+    },
+    {
+      "pattern": "(?i)\\x73tx",
+      "ruby": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true
       ]
     },
     {
@@ -65578,12 +67413,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\n",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -65924,6 +67765,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -66097,6 +67941,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -66159,6 +68006,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -66443,6 +68293,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -66541,6 +68394,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -66789,6 +68645,9 @@
         false,
         false,
         false,
+        false,
+        true,
+        false,
         false
       ]
     },
@@ -66889,6 +68748,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -67150,6 +69012,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -67322,6 +69187,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false,
         false
       ]
@@ -67501,12 +69369,18 @@
         false,
         false,
         false,
+        false,
+        true,
+        false,
         false
       ]
     },
     {
       "pattern": "\\u{41 42}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -67852,6 +69726,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -68025,6 +69902,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -68036,6 +69916,9 @@
     {
       "pattern": "\\G",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -68376,6 +70259,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -68507,6 +70393,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -68722,12 +70611,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "\\N",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -69068,6 +70963,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -69231,6 +71129,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -69419,12 +71320,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\q",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -69765,6 +71672,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -69938,6 +71848,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -70031,6 +71944,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -70284,6 +72200,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -70457,6 +72376,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -70567,6 +72489,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -70803,6 +72728,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -70893,6 +72821,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -71159,6 +73090,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -71248,6 +73182,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -71505,6 +73442,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -71641,6 +73581,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -71851,12 +73794,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "a{b}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -72197,6 +74146,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -72355,6 +74307,9 @@
         true,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -72543,6 +74498,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -72649,6 +74607,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -72889,6 +74850,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -72919,6 +74883,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -73235,6 +75202,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -73251,6 +75221,9 @@
         false,
         true,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -73581,12 +75554,18 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
       "pattern": "(?=(a+))a*b\\1",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -73927,7 +75906,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -74054,6 +76036,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -74288,6 +76273,9 @@
         false,
         true,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -74471,6 +76459,9 @@
         true,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -74639,6 +76630,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -74817,12 +76811,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "(?i)(?:as){2}",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -75163,12 +77163,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "\\B.+_",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -75509,6 +77515,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -75682,7 +77691,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -75855,7 +77867,10 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
@@ -76028,7 +78043,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -76187,6 +78205,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -76374,6 +78395,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
         false
       ]
     },
@@ -76547,6 +78571,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -76558,6 +78585,9 @@
     {
       "pattern": "((?#c)?a)",
       "ruby": [
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -76898,12 +78928,18 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
       "pattern": "a*(?#c)+a",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -77244,6 +79280,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -77417,6 +79456,9 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
@@ -77586,6 +79628,9 @@
         false,
         false,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -77773,7 +79818,10 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -77946,12 +79994,18 @@
         false,
         false,
         false,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
       "pattern": "a\\k",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -78292,7 +80346,10 @@
         false,
         false,
         true,
-        true
+        true,
+        false,
+        true,
+        false
       ]
     },
     {
@@ -78308,6 +80365,9 @@
     {
       "pattern": "[a-&&b]",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -78648,12 +80708,18 @@
         false,
         true,
         true,
-        true
+        true,
+        false,
+        false,
+        false
       ]
     },
     {
       "pattern": "[a-&&]",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -78994,12 +81060,18 @@
         true,
         true,
         true,
+        true,
+        true,
+        true,
         true
       ]
     },
     {
       "pattern": "[^]\\p{^Lu}-&&]z",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -79340,12 +81412,18 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
     {
       "pattern": "[[a]-&&b]",
       "ruby": [
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -79686,7 +81764,10 @@
         false,
         true,
         true,
-        true
+        true,
+        true,
+        false,
+        false
       ]
     },
     {
@@ -79899,6 +81980,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -80077,6 +82161,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -80255,6 +82342,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -80428,6 +82518,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -80606,6 +82699,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -80779,6 +82875,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -80972,6 +83071,9 @@
         true,
         false,
         false,
+        true,
+        false,
+        true,
         true
       ]
     },
@@ -81155,6 +83257,9 @@
         false,
         false,
         false,
+        false,
+        false,
+        false,
         false
       ]
     },
@@ -81241,6 +83346,9 @@
         true,
         true,
         false,
+        true,
+        true,
+        true,
         true,
         true,
         true,
@@ -81498,6 +83606,9 @@
         false,
         false,
         true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
