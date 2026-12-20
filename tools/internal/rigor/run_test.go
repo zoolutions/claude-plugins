@@ -2,12 +2,14 @@ package rigor
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
+	"github.com/zoolutions/claude-plugins/tools/internal/sys/sysfake"
 )
 
 func runInProcess(t *testing.T, stdin string, args ...string) (string, string, int) {
@@ -107,5 +109,21 @@ func TestRunWithoutAWorkingDirectoryIsCritical(t *testing.T) {
 	code := Run(goneCwd{}, []string{"--files", "-", "--config", loose, "--summary"}, strings.NewReader("docs/a.md\n"), &out, &errb)
 	if code != 0 || out.String() != "Rigor: critical — fallback: No such file or directory - getcwd\n" {
 		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
+	}
+}
+
+type brokenStdin struct{}
+
+func (brokenStdin) Read([]byte) (int, error) { return 0, errors.New("Input/output error") }
+
+func TestAFailingStdinStopsBeforeGit(t *testing.T) {
+	fake := sysfake.New()
+	var out, errb bytes.Buffer
+	code := Run(fake, []string{"--files", "-", "--summary"}, brokenStdin{}, &out, &errb)
+	if code != 0 || out.String() != "Rigor: critical — fallback: Input/output error\n" {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errb.String())
+	}
+	if len(fake.Runs) != 0 {
+		t.Errorf("ran %v before giving up on stdin", fake.Runs)
 	}
 }

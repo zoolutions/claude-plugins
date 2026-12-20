@@ -88,12 +88,6 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 	if since, ok := parsed.Strings["since"]; ok {
 		o.Since = &since
 	}
-	var rootErr error
-	if root, ok := parsed.Strings["root"]; ok {
-		o.Root = root
-	} else {
-		o.Root, rootErr = repoRoot(system)
-	}
 	var result Result
 	if hasFiles {
 		data, err := io.ReadAll(stdin)
@@ -108,9 +102,14 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 			}
 		}
 	}
-	if result.Tier == "" && rootErr != nil {
-		// rigor.rb reads stdin before it asks for the root.
-		result = fallback(rootErr.Error(), nil)
+	// rigor.rb reads stdin before it asks for the root.
+	if root, ok := parsed.Strings["root"]; ok {
+		o.Root = root
+	} else if result.Tier == "" {
+		var err error
+		if o.Root, err = repoRoot(system); err != nil {
+			result = fallback(err.Error(), nil)
+		}
 	}
 	if result.Tier == "" {
 		result = Classify(system, o)
