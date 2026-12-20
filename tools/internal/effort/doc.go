@@ -33,8 +33,8 @@
 //     transcript holding a byte that is not ASCII; the port exits 1 there
 //     too (#84).
 //   - A token count that is true, false, an Array or a Hash (Ruby raises
-//     NoMethodError on to_i) counts 0; one past int64 saturates. One JSON
-//     reads as an infinite Float (1e400) exits 1, as Ruby's
+//     NoMethodError on to_i) counts 0; one past int64 saturates. A token
+//     count of 1e400 reads as an infinite Float and exits 1, as Ruby's
 //     FloatDomainError does.
 //   - A transcript field Claude Code writes as a string or a number (a
 //     command, a model, an agent type) that holds an Array or a Hash, and a
