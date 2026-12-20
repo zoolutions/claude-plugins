@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -160,6 +161,9 @@ func TestPosixlyCorrectStopsAtTheFirstArgument(t *testing.T) {
 
 func TestAnUnreadableAgentsFileNamesTheOpen(t *testing.T) {
 	root := t.TempDir()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("mode 000 keeps only a non-root Unix process out")
+	}
 	agents := root + "/AGENTS.md"
 	if err := os.WriteFile(agents, []byte("- **Rigor:** `x.yml`\n"), 0o000); err != nil {
 		t.Fatal(err)

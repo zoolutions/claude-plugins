@@ -3,7 +3,6 @@ package rubyre
 import (
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 // The checks for the Onigmo behaviours regexp2 cannot reproduce: what a
@@ -236,15 +235,16 @@ func leadsWithDotStar(n node) bool {
 	return false
 }
 
-// Onigmo searches for one literal run of a pattern first, the "exact", and
-// tries a match a fixed distance before it, counted in the bytes of the
-// pattern's own characters. A (?i) s or k before that run is one byte in
-// the pattern and matches ſ (two bytes) or K (three), so Ruby starts the
-// match too late and misses: (?i:s)t and (?i)(?:s|a)t do not match "ſt".
-// Ruby picks the longest required run; checkFoldDistance accepts a folded
-// s or k only inside the pattern's leading run when that run is longer
-// than every run a bounded distance after it, or when nothing a bounded
-// distance after it is a literal run at all.
+// Onigmo searches for one part of a pattern first, a literal run (the
+// "exact") or a set of first bytes (the "map"), and tries a match a fixed
+// distance before it, counted in the bytes of the pattern's own characters.
+// A (?i) s or k before that part is one byte in the pattern and matches ſ
+// (two bytes) or K (three), so Ruby starts the match too late and misses:
+// (?i:s)t, (?i)(?:s|a)t and (?i:s)(?:é|😀) do not match "ſt" or "ſ😀".
+// Which part Onigmo picks depends on lengths, case, byte rarity and
+// distance, so checkFoldDistance does not model it: it accepts a (?i) s or
+// k only when nothing that could be that part follows its own run of
+// literals before an unbounded step or the end.
 
 // item is one step of a pattern read left to right, groups opened.
 type item struct {
@@ -252,13 +252,10 @@ type item struct {
 	fold     bool // a literal under (?i)
 	risky    bool // matches ſ or K for an s or k written as one byte
 	consumes bool
+	look     bool // a look-around
 	open     bool // no upper bound on its width
 	escaped  bool // a folded s or k written as an escape (\x73)
 	cooked   bool // a literal written as an escape, or a bounded repeat Onigmo writes out (x{1,2})
-	// width is the bytes of literal text the step always matches: its
-	// character's for a literal, min copies of a literal for a repeat
-	// (é{2} is 4), else 0. Onigmo weighs runs in bytes.
-	width int
 }
 
 func (p *parser) checkFoldDistance(tree node) {
@@ -271,88 +268,24 @@ func (p *parser) checkFoldDistance(tree node) {
 // checkRuns applies the rule to one sequence: the pattern, or a branch of
 // an alternation, which Onigmo also searches for on its own.
 func (p *parser) checkRuns(items []item) {
-	type run struct{ start, end int }
-	var runs []run
-	for i := 0; i < len(items); {
-		if !items[i].lit {
-			if items[i].width > 0 {
-				runs = append(runs, run{i, i + 1})
-			}
-			i++
-			continue
-		}
-		j := i
-		for j < len(items) && items[j].lit && items[j].fold == items[i].fold {
-			j++
-		}
-		runs = append(runs, run{i, j})
-		i = j
-	}
-	// weight is what Onigmo weighs a run by: its bytes, double for a
-	// case-sensitive one.
-	weight := func(r run) int {
-		n := 0
-		for _, it := range items[r.start:r.end] {
-			if it.fold {
-				n += it.width
-			} else {
-				n += 2 * it.width
-			}
-		}
-		return n
-	}
-	// lead is the run the pattern starts with, past zero-width steps.
-	lead := run{-1, -1}
-	for i, it := range items {
-		if it.consumes {
-			if it.lit {
-				for _, r := range runs {
-					if r.start == i {
-						lead = r
-					}
-				}
-			}
-			break
-		}
-	}
-	// longestAfter is the longest run that starts at or after i with no
-	// unbounded step between i and it.
-	longestAfter := func(i int) int {
-		best := 0
-		for _, r := range runs {
-			if r.start < i {
-				continue
-			}
-			for k := i; k < r.start; k++ {
-				if items[k].open {
-					return best
-				}
-			}
-			best = max(best, weight(r))
-		}
-		return best
-	}
 	for i, it := range items {
 		if !it.risky {
 			continue
 		}
-		if i >= lead.start && i < lead.end {
-			// The lead counts in characters, the runs after it in bytes,
-			// and a lead of two characters or less loses to any run (Onigmo
-			// then compares the characters' rarity): all err toward a reject.
-			if n := lead.end - lead.start; longestAfter(lead.end) >= n || n <= 2 && longestAfter(lead.end) > 0 {
-				p.reject("(?i) s or k before a longer literal")
-			}
-			continue
-		}
 		end := i + 1
-		for _, r := range runs {
-			if i >= r.start && i < r.end {
-				end = r.end
+		if it.lit {
+			for end < len(items) && items[end].lit && items[end].fold == it.fold {
+				end++
 			}
 		}
-		if longestAfter(end) > 0 {
-			p.reject("(?i) s or k before a longer literal")
+		for _, next := range items[end:] {
+			if next.open {
+				break
+			}
+			if next.consumes || next.look {
+				p.reject("(?i) s or k before more of the pattern")
+				return
+			}
 		}
 	}
 }
@@ -373,92 +306,31 @@ func flatten(n node, out *[]item) {
 		*out = append(*out, item{consumes: true, risky: hasFoldSK(n), open: unbounded(n)})
 	case groupNode:
 		if n.kind >= ahead {
-			*out = append(*out, item{risky: hasFoldSK(n.child)})
+			*out = append(*out, item{look: true, risky: hasFoldSK(n.child)})
 			return
 		}
 		flatten(n.child, out)
 	case repeatNode:
 		open := unbounded(n)
-		it := item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, cooked: !open && n.min >= 1, fold: isFold(n.child)}
-		if !open {
-			it.width = n.min * litWidth(n.child)
-		}
-		*out = append(*out, it)
+		*out = append(*out, item{consumes: true, risky: !open && hasFoldSK(n.child), open: open, cooked: !open && n.min >= 1})
 	case anchorNode:
 		*out = append(*out, item{}) // ends a literal run
 	case litNode:
 		l := n.r | 0x20
 		risky := n.fold && (l == 's' || l == 'k')
-		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw, width: utf8.RuneLen(n.r)})
+		*out = append(*out, item{lit: true, fold: n.fold, consumes: true, risky: risky, escaped: risky && !n.raw, cooked: !n.raw})
 	case classNode:
 		if l := foldLetter(n); l != 0 {
-			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k', width: 1})
+			*out = append(*out, item{lit: true, fold: true, consumes: true, risky: l == 's' || l == 'k'})
 			return
 		}
 		if !n.fold && !n.any && len(n.set) == 1 && n.set[0].lo == n.set[0].hi {
 			// Onigmo reads a one-character class as that character.
-			*out = append(*out, item{lit: true, consumes: true, width: utf8.RuneLen(n.set[0].lo)})
+			*out = append(*out, item{lit: true, consumes: true})
 			return
 		}
 		*out = append(*out, item{consumes: true, risky: hasFoldSK(n)})
 	}
-}
-
-// isFold reports whether n's literal text is case-folded, so Onigmo weighs
-// it single.
-func isFold(n node) bool {
-	switch n := n.(type) {
-	case litNode:
-		return n.fold
-	case classNode:
-		return n.fold
-	case groupNode:
-		return isFold(n.child)
-	case repeatNode:
-		return isFold(n.child)
-	case concatNode:
-		for _, c := range n {
-			if isFold(c) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// litWidth is the bytes of the literal text n always matches when it is
-// literals alone (a group of them, or a fixed repeat), else 0.
-func litWidth(n node) int {
-	switch n := n.(type) {
-	case litNode:
-		return utf8.RuneLen(n.r)
-	case classNode:
-		if foldLetter(n) != 0 {
-			return 1
-		}
-		if !n.fold && !n.any && len(n.set) == 1 && n.set[0].lo == n.set[0].hi {
-			return utf8.RuneLen(n.set[0].lo)
-		}
-	case groupNode:
-		if n.kind < ahead {
-			return litWidth(n.child)
-		}
-	case repeatNode:
-		if n.min == n.max {
-			return n.min * litWidth(n.child)
-		}
-	case concatNode:
-		total := 0
-		for _, c := range n {
-			w := litWidth(c)
-			if w == 0 {
-				return 0
-			}
-			total += w
-		}
-		return total
-	}
-	return 0
 }
 
 // hasFoldSK reports whether n holds a step that matches ſ or K under (?i)
@@ -528,7 +400,7 @@ func (p *parser) checkEscapedFolds(n node) {
 				p.checkRuns(items)
 				for i := 0; i+1 < len(items); i++ {
 					if items[i].escaped && items[i+1].lit || items[i].risky && items[i+1].cooked {
-						p.reject("(?i) s or k before a longer literal")
+						p.reject("(?i) s or k before more of the pattern")
 					}
 				}
 			}

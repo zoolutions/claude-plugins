@@ -111,7 +111,7 @@ var Unsupported = []struct{ Construct, Example, Instead string }{
 	{"\"[:\" that is not a POSIX bracket", "`[[:foo]]`", "`[:]` first or last: `[a:]`"},
 	{"class holding ß or a ligature under (?i)", "`(?i)[^a-z]`, `(?i)[\\W]` (a negated class holds them)", "`(?-i:[^a-zA-Z])`"},
 	{"case-folded pair inside a look-behind under (?i)", "`(?i)(?<=ss)b`", "`(?<=[sS][sS])b`"},
-	{"(?i) s or k before a longer literal", "`(?i:s)t`, `(?i)(?:s|a)t`, `(?i:\\w)t`, `(?i)sx{1,2}|y` (Ruby misses `ſ` and `K` there); a case-sensitive literal counts double: `(?i:kkk)\\dab`", "start the pattern with the case-folded text, more than twice as long as any case-sensitive literal after it: `(?i)st`"},
+	{"(?i) s or k before more of the pattern", "`(?i:s)t`, `(?i)(?:s|a)t`, `(?i:\\w)t`, `(?i:s)(?:é|😀)` (Ruby misses `ſ` and `K` there)", "end the pattern with the case-folded run, or follow it with an unbounded step: `(?i)st`, `(?i)s\\s*=`"},
 	{"greedy class before a (?i) literal", "`[A-Z_]+(?i:key)`, `[^a]*(?i:a)` (Ruby misses `API_KEY` and `1A`: it makes the repeat possessive)", "put the class under (?i) too, or make it lazy: `[A-Z_]+?(?i:key)`"},
 	{"(?i) s or k with \\z or \\Z", "`(?i)s\\z` (Ruby misses `ſ` and `K` there)", "`$`, or `(?-i:[sS])\\z`"},
 	{"repeat of s, t, f, i or l under (?i)", "`(?i)s{2}`, `(?i)(?:ts){2}`, `(?i)ss{1}`", "write it out: `(?i)ss`"},

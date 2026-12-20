@@ -224,9 +224,10 @@ flow-tools rigor --since <sha>                          # only this PR's own com
 
 ### Signal pattern syntax
 
-Signals are written in Ruby's regexp syntax. Until the launcher switches to the Go port (#75),
-`flow-tools rigor` runs the Ruby script, which matches them with Ruby; the port (Go, regexp2, after
-translation) matches them the same way Ruby 3.4 does, and refuses what it cannot. A signal is a regexp, not a substring: `a.b`
+Signals are written in Ruby's regexp syntax. By default `flow-tools rigor` runs the Ruby script,
+which matches them with Ruby, until a release lists `rigor` in `tools.lock` (#75); with
+`FLOW_TOOLS_DEV=1` it runs the Go port (regexp2, after translation), which matches them the same
+way Ruby 3.4 does and refuses what it cannot. A signal is a regexp, not a substring: `a.b`
 matches `axb`. The translation keeps Ruby's meaning where Go's engines differ: `\w`, `\d`, `\s` and
 `\h` are ASCII (`\s` includes `\v`), `\b` and `[[:alpha:]]`-style brackets are Unicode, `(?i)` folds
 as Ruby does (`ſ` matches `s`, `ß` matches `ss`), `^`, `$` and `.` work on lines, `a{,2}` is `a{0,2}`,
@@ -263,7 +264,7 @@ the change is critical, and the `--json` reason reads `bad signal "<pattern>": n
 | "[:" that is not a POSIX bracket | `[[:foo]]` | `[:]` first or last: `[a:]` |
 | class holding ß or a ligature under (?i) | `(?i)[^a-z]`, `(?i)[\W]` (a negated class holds them) | `(?-i:[^a-zA-Z])` |
 | case-folded pair inside a look-behind under (?i) | `(?i)(?<=ss)b` | `(?<=[sS][sS])b` |
-| (?i) s or k before a longer literal | `(?i:s)t`, `(?i)(?:s\|a)t`, `(?i:\w)t`, `(?i)sx{1,2}\|y` (Ruby misses `ſ` and `K` there); a case-sensitive literal counts double: `(?i:kkk)\dab` | start the pattern with the case-folded text, more than twice as long as any case-sensitive literal after it: `(?i)st` |
+| (?i) s or k before more of the pattern | `(?i:s)t`, `(?i)(?:s\|a)t`, `(?i:\w)t`, `(?i:s)(?:é\|😀)` (Ruby misses `ſ` and `K` there) | end the pattern with the case-folded run, or follow it with an unbounded step: `(?i)st`, `(?i)s\s*=` |
 | greedy class before a (?i) literal | `[A-Z_]+(?i:key)`, `[^a]*(?i:a)` (Ruby misses `API_KEY` and `1A`: it makes the repeat possessive) | put the class under (?i) too, or make it lazy: `[A-Z_]+?(?i:key)` |
 | (?i) s or k with \z or \Z | `(?i)s\z` (Ruby misses `ſ` and `K` there) | `$`, or `(?-i:[sS])\z` |
 | repeat of s, t, f, i or l under (?i) | `(?i)s{2}`, `(?i)(?:ts){2}`, `(?i)ss{1}` | write it out: `(?i)ss` |
