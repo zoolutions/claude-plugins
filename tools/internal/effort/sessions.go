@@ -411,7 +411,34 @@ func (e *env) expandPath(name string) (string, error) {
 	if !strings.HasPrefix(name, "/") {
 		name = e.cwd() + "/" + name
 	}
-	return filepath.Clean(name), nil
+	return cleanPath(name), nil
+}
+
+// cleanPath resolves an absolute path lexically as File.expand_path does:
+// a leading run of slashes is kept (`//a` stays `//a`) until a ".." takes
+// away the first name, which leaves a single "/".
+func cleanPath(name string) string {
+	rest := strings.TrimLeft(name, "/")
+	root := name[:len(name)-len(rest)]
+	if len(root) == 1 {
+		return filepath.Clean(name)
+	}
+	var names []string
+	for _, part := range strings.Split(rest, "/") {
+		switch part {
+		case "", ".":
+		case "..":
+			if len(names) == 1 {
+				root = "/"
+			}
+			if len(names) > 0 {
+				names = names[:len(names)-1]
+			}
+		default:
+			names = append(names, part)
+		}
+	}
+	return root + strings.Join(names, "/")
 }
 
 // cwd is Dir.pwd: getcwd(3), the physical directory as the disk spells

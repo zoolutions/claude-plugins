@@ -339,6 +339,19 @@ func TestABarePRNumberIsThePR(t *testing.T) {
 	}
 }
 
+// A time the port refuses is an invalid argument, as the issue decided.
+func TestARefusedTimeIsAnInvalidArgument(t *testing.T) {
+	e := newEnv(sysfake.New())
+	for args, want := range map[string][]string{
+		"invalid argument: --since 10:00": {"--since", "10:00"}, "invalid argument: --until=Oct 18": {"--until=Oct 18"},
+	} {
+		var parseErr *rubyish.Error
+		if _, err := e.options(want); !errors.As(err, &parseErr) || parseErr.Msg != args {
+			t.Errorf("%q: %v, want %q", want, err, args)
+		}
+	}
+}
+
 func TestTheDataCommentCannotCloseEarly(t *testing.T) {
 	data := rubyish.NewHash()
 	data.Set("branch", "a-->b")

@@ -205,11 +205,11 @@ func (e *env) estimateFor(file *string, pr *rubyish.Hash, issue any, repo *strin
 	}
 	var last *Estimate
 	for _, c := range arrayOf(data.Value("comments")) {
-		h := asHash(c)
-		if h == nil {
-			return nil, nil, errors.New("an issue comment that is not an object")
+		body, err := index(c, "body", "an issue comment")
+		if err != nil {
+			return nil, nil, err
 		}
-		if est, ok := ParseEstimate(toS(h.Value("body"))); ok {
+		if est, ok := ParseEstimate(toS(body)); ok {
 			last = &est
 		}
 	}

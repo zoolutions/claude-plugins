@@ -13,18 +13,22 @@
 //     time after a T or a space, seconds and a fraction optional, with a Z,
 //     a ±hh:mm, ±hhmm or ±hh offset, or none (local time). Any other value
 //     (`Oct 18`, `10:00`, `yesterday`) exits 1, as Ruby does on a value it
-//     cannot read.
+//     cannot read. Of the forms read, a fraction finer than a nanosecond is
+//     cut there (Ruby keeps it exactly), and second 60 in an hour a zone
+//     repeats lands in the other offset than Ruby's.
 //   - stderr: its wording differs. -h prints Ruby's banner unchanged, so it
 //     still says effort.rb.
 //   - Ruby crashes with a backtrace on an unreadable transcript, .meta.json
 //     or --estimate file, a .meta.json holding a number, true or an Array
 //     (null, false and a string it reads, and so does the port), gh output
 //     that is JSON but not an object (or holds a commit, comment or issue
-//     reference that is not one), a carried estimate it cannot render, a
-//     size that is not XS–XL; the port prints `effort: <what>` and exits 1,
-//     after the same git and gh calls. Ruby does not crash where gh's value
-//     is `false` or a JSON string: it reads no PR, no issue data, no issue,
-//     or an empty body.
+//     reference that is neither an object nor a string), a carried estimate
+//     it cannot render, a size that is not XS–XL; the port prints
+//     `effort: <what>` and exits 1, after the same git and gh calls, except
+//     that a PR's headRefName that is truthy but not a string stops it before
+//     `git rev-parse`, where Ruby stops after. Ruby does not crash where
+//     gh's value is `false` or a JSON string: it reads no PR, no issue data,
+//     no issue, or an empty body.
 //   - A --branch or --session id that is not ASCII crashes Ruby on the first
 //     transcript holding a byte that is not ASCII; the port exits 1 there
 //     too (#84).

@@ -210,6 +210,11 @@ func prs() []Stub {
 	pr11 := O{"number": 11, "url": "https://github.com/o/r/pull/11", "headRefName": "feat/other", "baseRefName": "main",
 		"createdAt": TS(1), "commits": []any{}, "additions": 1, "deletions": 1, "changedFiles": 1,
 		"body": "<!-- flow:effort {\"estimate\":{\"size\":\"XXL\"}} -->"}
+	// gh never sends a commit that is a string; Ruby reads one with String#[].
+	pr13 := O{"number": 13, "url": "https://github.com/o/r/pull/13", "headRefName": Branch, "baseRefName": "main",
+		"createdAt": TS(1), "commits": []any{"has messageBody, authoredDate and messageHeadline", "plain"}, "body": ""}
+	pr14 := O{"number": 14, "url": "https://github.com/o/r/pull/14", "headRefName": Branch, "commits": "abc", "body": "",
+		"closingIssuesReferences": []any{"issue 17", "the number"}}
 	issue42 := O{"body": "## Plan\n\n## Estimate\n\n| | Estimate |\n|---|---|\n| Size | M |\n| Active time | 2–4 h |\n",
 		"comments": []any{O{"body": "no table"}, O{"body": "## Estimate\n| Active time | 1–2 h |\n| Review rounds | 1 to 3 |\n| Size | L |"},
 			O{"body": "later, no table"}}}
@@ -220,7 +225,8 @@ func prs() []Stub {
 			return gh(out, code, append(append([]string{"pr", "view", n}, repo...), "--json", prFields)...)
 		}
 		stubs = append(stubs, view("5", JSON(pr5), 0), view("6", JSON(pr6), 0), view("7", JSON(pr7), 0),
-			view("8", "", 1), view("9", "not json", 0), view("10", JSON(pr10), 0), view("11", JSON(pr11), 0), view("12", "[1]", 0))
+			view("8", "", 1), view("9", "not json", 0), view("10", JSON(pr10), 0), view("11", JSON(pr11), 0), view("12", "[1]", 0),
+			view("13", JSON(pr13), 0), view("14", JSON(pr14), 0))
 		body := func(n, text string, code int) Stub {
 			return gh(text, code, append(append([]string{"pr", "view", n}, repo...), "--json", "body")...)
 		}
@@ -232,7 +238,9 @@ func prs() []Stub {
 		issue := func(n string, out string) Stub {
 			return gh(out, 0, append(append([]string{"issue", "view", n}, repo...), "--json", "body,comments")...)
 		}
-		stubs = append(stubs, issue("42", JSON(issue42)), issue("7", JSON(issue7)), issue("16", "{}"))
+		stubs = append(stubs, issue("42", JSON(issue42)), issue("7", JSON(issue7)), issue("16", "{}"),
+			issue("17", JSON(O{"comments": []any{O{"body": "## Estimate\n| Size | S |"}, "a body, no table"}})),
+			issue("number", JSON(O{"body": "## Estimate\n| Size | L |"})))
 	}
 	for _, n := range []string{"5", "6", "10", "11"} {
 		stubs = append(stubs, gh("abc\ndef\nabc\n", 0, "api", "--paginate", "repos/o/r/pulls/"+n+"/reviews", "--jq", ".[].commit_id"))
@@ -281,12 +289,13 @@ type treeSet struct {
 
 var argSets = [][]string{
 	{}, {"--json"}, {"--pr", "5"}, {"--pr", "5", "--json"}, {"5", "--write"}, {"#6", "--write"}, {"PR6", "--json"},
-	{"7"}, {"7", "--json"}, {"8"}, {"9"}, {"10"}, {"11"}, {"11", "--write"}, {"12"}, {"--pr", "5", "--repo", "o/r", "--json"},
+	{"7"}, {"7", "--json"}, {"8"}, {"9"}, {"10"}, {"11"}, {"11", "--write"}, {"12"}, {"13", "--json"}, {"14"}, {"--issue", "17", "--json"}, {"--pr", "5", "--repo", "o/r", "--json"},
 	{"6", "--repo", "o/r", "--write"}, {"--branch", "feat/other"}, {"--branch", "", "--json"}, {"--base", "dev", "--json"},
 	{"--issue", "42", "--json"}, {"--issue", "0x10"}, {"--issue", "7", "--pr", "5"},
 	{"--session", "e1", "--since", "2026-10-18T10:10:00Z", "--json"}, {"--session", "e1", "--json"},
 	{"--session", "e1.jsonl", "--session", "cse_01WORK"}, {"--session", "session_01ABC", "--json"},
 	{"--session", "@ROOT@/projects/-elsewhere/e1.jsonl"}, {"--session", "nope"},
+	{"--session", "@ROOT@/projects/-elsewhere/e1.jsonl", "--session", "/@ROOT@/projects/-elsewhere/e1.jsonl", "--json"},
 	{"--since", "2026-10-18T10:03:00Z", "--until", "2026-10-18T10:30:00Z", "--json"}, {"--since", "2026-10-18", "--json"},
 	{"--until", "2026-10-18 10:10", "--json"}, {"--since", "2026-10-18T12:05:00+02:00", "5", "--json"},
 	{"--since", "2026-10-18T12:05:00+0200", "--json"}, {"--until", "2026-10-18 12:20+02", "--json"},

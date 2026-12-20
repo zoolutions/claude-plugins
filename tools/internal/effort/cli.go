@@ -52,7 +52,7 @@ var errInvalid = errors.New("invalid argument")
 func (e *env) spec(utf8 bool) rubyish.Spec {
 	timeArg := func(val string) error {
 		if _, ok := ParseTimeArg(val, e.local); !ok {
-			return &rubyish.Raise{Msg: "ArgumentError: no time information in " + fmt.Sprintf("%q", val)}
+			return errInvalid // the issue's decision; Ruby raises an ArgumentError, also exit 1
 		}
 		return nil
 	}

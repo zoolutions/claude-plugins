@@ -107,3 +107,18 @@ func TestTheProjectsDirectoryFollowsDirHome(t *testing.T) {
 		t.Error(`File.expand_path("~/x") raises on a HOME that is not absolute`)
 	}
 }
+
+// File.expand_path keeps a leading run of slashes (Ruby 3.4's answers), so
+// `--session //x` and `--session /x` are two files, as in Ruby.
+func TestExpandPathKeepsLeadingSlashes(t *testing.T) {
+	e := newEnv(placed{dir: "/"})
+	for in, want := range map[string]string{
+		"//a/b": "//a/b", "///a/b": "///a/b", "////a//b/../c": "////a/c", "//a/..": "/", "//": "//", "//..": "//",
+		"//../a": "//a", "///a/./b/": "///a/b", "//a/b/..": "//a", "///x/../y": "/y", "//a/b/c/../../d": "//a/d",
+		"/a//b": "/a/b", "/a/../..": "/",
+	} {
+		if got, err := e.expandPath(in); err != nil || got != want {
+			t.Errorf("expand_path(%q) = %q %v, want %q", in, got, err, want)
+		}
+	}
+}

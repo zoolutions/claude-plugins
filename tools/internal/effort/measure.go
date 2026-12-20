@@ -73,12 +73,13 @@ func (e *env) Measure(opts Options) (*rubyish.Hash, error) {
 	var texts []string
 	var first *time.Time
 	for _, c := range commits {
-		h := asHash(c)
-		if h == nil {
-			return nil, errors.New("a commit that is not an object")
+		body, err := index(c, "messageBody", "a commit")
+		if err != nil {
+			return nil, err
 		}
-		texts = append(texts, toS(h.Value("messageBody")))
-		if at, ok := e.parseTime(h.Value("authoredDate")); ok && (first == nil || at.Before(*first)) {
+		texts = append(texts, toS(body))
+		date, _ := index(c, "authoredDate", "a commit")
+		if at, ok := e.parseTime(date); ok && (first == nil || at.Before(*first)) {
 			first = &at
 		}
 	}
@@ -122,12 +123,12 @@ func (e *env) Measure(opts Options) (*rubyish.Hash, error) {
 		issue = opts.Issue
 	} else if pr != nil {
 		for i, ref := range arrayOf(pr.Value("closingIssuesReferences")) {
-			h := asHash(ref)
-			if h == nil {
-				return nil, errors.New("a closing issue reference that is not an object")
+			number, err := index(ref, "number", "a closing issue reference")
+			if err != nil {
+				return nil, err
 			}
 			if i == 0 {
-				issue = h.Value("number")
+				issue = number
 			}
 		}
 	}
@@ -176,6 +177,22 @@ func (e *env) branchOf(opts Options, pr *rubyish.Hash) (string, error) {
 }
 
 // projectsDir is where Claude Code keeps its transcripts.
+// index is v[field] on an element of a list gh sent: a Hash's value, or
+// a String's substring (String#[]); anything else raises in Ruby, named
+// by what.
+func index(v any, field, what string) (any, error) {
+	if h := asHash(v); h != nil {
+		return h.Value(field), nil
+	}
+	if s, ok := v.(string); ok {
+		if strings.Contains(s, field) {
+			return field, nil
+		}
+		return nil, nil
+	}
+	return nil, errors.New(what + " that is not an object")
+}
+
 func (e *env) projectsDir() string {
 	if dir, ok := e.sys.Getenv("CLAUDE_PROJECTS_DIR"); ok {
 		return dir
@@ -272,7 +289,7 @@ func (e *env) report(in reportInput) (*rubyish.Hash, error) {
 	actual.Set("deletions", in.diff[2])
 	merges := int64(0)
 	for _, c := range in.commits {
-		if mergeHeadlineRe.MatchString(toS(asHash(c).Value("messageHeadline"))) {
+		if headline, _ := index(c, "messageHeadline", "a commit"); mergeHeadlineRe.MatchString(toS(headline)) {
 			merges++
 		}
 	}
