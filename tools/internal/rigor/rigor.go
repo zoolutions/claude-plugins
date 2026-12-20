@@ -256,15 +256,23 @@ func JSON(r Result) (string, error) {
 		if reason.File != nil {
 			file = *reason.File
 		}
-		reasons[i] = rubyish.Object{{Key: "tier", Value: reason.Tier}, {Key: "kind", Value: reason.Kind}, {Key: "match", Value: reason.Match}, {Key: "file", Value: file}}
+		reasons[i] = object("tier", reason.Tier, "kind", reason.Kind, "match", reason.Match, "file", file)
 	}
-	return rubyish.PrettyJSON(rubyish.Object{
-		{Key: "tier", Value: r.Tier},
-		{Key: "default", Value: optional(r.Default)},
-		{Key: "config", Value: optional(r.Config)},
-		{Key: "reasons", Value: reasons},
-		{Key: "warnings", Value: r.Warnings},
-	})
+	warnings := make([]any, len(r.Warnings))
+	for i, w := range r.Warnings {
+		warnings[i] = w
+	}
+	return rubyish.PrettyJSON(object("tier", r.Tier, "default", optional(r.Default), "config", optional(r.Config),
+		"reasons", reasons, "warnings", warnings))
+}
+
+// object is a Hash of the given keys and values, in order.
+func object(kv ...any) *rubyish.Hash {
+	h := rubyish.NewHash()
+	for i := 0; i < len(kv); i += 2 {
+		h.Set(kv[i].(string), kv[i+1])
+	}
+	return h
 }
 
 func optional(s *string) any {

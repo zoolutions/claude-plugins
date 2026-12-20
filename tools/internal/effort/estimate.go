@@ -1,7 +1,3 @@
-// Package effort is the shared part of skills/effort/effort.rb: the
-// "## Estimate" table, its range cells, the hours format and the ISO 8601
-// stamps the tools read. budget brought only what it calls; the rest of
-// effort.rb is ported into this package by its own PR.
 package effort
 
 import (
@@ -35,10 +31,21 @@ type Cell struct{ Key, Written string }
 type Range struct{ Low, High float64 }
 
 // Estimate is parse_estimate's hash: the size, and the range of every other
-// row that parses.
+// row that parses; Order is its keys in the order Ruby's Hash keeps them
+// (where each was first set).
 type Estimate struct {
 	Size   string
 	Ranges map[string]Range
+	Order  []string
+}
+
+func (e *Estimate) note(key string) {
+	for _, k := range e.Order {
+		if k == key {
+			return
+		}
+	}
+	e.Order = append(e.Order, key)
 }
 
 var (
@@ -86,11 +93,13 @@ func ParseEstimate(markdown string) (Estimate, bool) {
 		if c.Key == Size {
 			if m := sizeRe.FindStringSubmatch(rubyish.AsciiWords(c.Written)); m != nil {
 				est.Size, found = m[1], true
+				est.note(Size)
 			}
 			continue
 		}
 		if r, ok := RangeOf(c.Written, c.Key == ActiveHours); ok {
 			est.Ranges[c.Key], found = r, true
+			est.note(c.Key)
 		}
 	}
 	return est, found

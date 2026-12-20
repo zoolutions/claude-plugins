@@ -10,9 +10,10 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse and `pretty_generate`, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it, an ordered Hash, `JSON.generate` and `pretty_generate`, `Float#to_s` and `#round` |
 | `internal/rubyre` | Ruby (Onigmo) regexps translated to regexp2 with Ruby's meaning, or rejected with the construct named; the Unicode tables it needs are generated from Ruby 3.4 (`parity/gen_rubyre_classes.rb`) |
-| `internal/effort` | the shared part of `effort.rb`: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
+| `internal/effort` | `effort.rb` (`flow-tools effort`), and the part budget shares: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
+| `internal/effort/corpus` | effort's command-line corpus: synthetic transcript trees and the stub `git` and `gh` answers its parity job and golden replay run on |
 | `internal/<tool>` | one package per ported tool |
 | `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
 
@@ -55,11 +56,19 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 ```bash
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/rigor -v -count=1 -timeout 40m)
+(cd tools && go test -tags parity ./parity/effort -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/load -v -count=1)
 ```
 
-Each prints its case count and 0 mismatches. Ported: `budget`, `load`, `rigor`. `budget` differs from the
-script in three places:
+Each prints its case count and 0 mismatches. Ported: `budget`, `effort`, `load`, `rigor`.
+
+effort's job runs both on every case of `internal/effort/corpus` with a stub `git` and `gh` on
+`PATH` that log their arguments and stdin (the `--write` body included), and compares stdout, the
+exit code and that log; it also runs `parity/effort_driver.rb` on over 4,000 calls of the pure
+helpers. `-update` writes Ruby's answers to `internal/effort/testdata/golden`, which the plain
+`go test` replays without Ruby. effort's gaps are in its package comment (`internal/effort/doc.go`).
+
+budget differs from the script in three places:
 - stderr: there is no `Did you mean?` hint after an invalid option, and a warned error names Go's
   error rather than Ruby's class.
 - `--version=NAME`, where NAME is a constant Ruby has loaded (`JSON`, `Time`): Ruby prints that

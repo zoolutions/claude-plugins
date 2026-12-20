@@ -1,6 +1,8 @@
 package rubyish
 
 import (
+	"errors"
+	"fmt"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -8,14 +10,18 @@ import (
 	"unicode/utf8"
 )
 
-// Opt is one long option that takes a required argument, as
-// `o.on("--name ARG")` or `o.on("--name ARG", Integer)` declares it, or
-// none, as `o.on("--name")` does (Flag).
+// Opt is one long option, as `o.on("--name ARG")`, `o.on("--name ARG",
+// Integer)` or, for a Flag, `o.on("--name")` declares it.
 type Opt struct {
 	Name    string
 	Arg     string // the placeholder --help shows: FILE, N
 	Integer bool   // convert with OptionParser's Integer acceptor
-	Flag    bool   // takes no argument (Switch::NoArgument)
+	Flag    bool   // takes no argument (OptionParser's NoArgument)
+	Desc    string // the description --help shows beside it
+	// Check is the option's block, run on the value in argv order: an
+	// error there stops the parse as a ParseError (InvalidArgument), or
+	// as itself when it is a *Raise.
+	Check func(val string) error
 }
 
 // Spec is an OptionParser: its options, program name and banner.
@@ -26,12 +32,17 @@ type Spec struct {
 	// UTF8 is a UTF-8 locale: Ruby's ARGV is then UTF-8, and an argument
 	// that is not raises ArgumentError when OptionParser matches it.
 	UTF8 bool
+	// Posix is POSIXLY_CORRECT set (to anything): parse! then stops at the
+	// first argument that is no option and leaves it and the rest alone.
+	Posix bool
 }
 
-// Parsed is what Parse found; a later occurrence of an option wins.
+// Parsed is what Parse found; a later occurrence of an option wins in
+// Strings and Integers, Lists keeps every value of a string option.
 type Parsed struct {
 	Strings  map[string]string
 	Integers map[string]*big.Int
+	Lists    map[string][]string
 	Flags    map[string]bool
 	Order    []string // the options taken, in order, as their callbacks run
 	Rest     []string // the arguments that are no option, in order
@@ -203,31 +214,46 @@ func (p *parser) complete(name string, icase bool) (switchDef, string) {
 	return switchDef{}, "invalid option"
 }
 
-func (p *parser) take(o Opt, val string) bool {
+func (p *parser) take(o Opt, val string) (bool, error) {
 	p.parsed.Order = append(p.parsed.Order, o.Name)
+	if o.Check != nil {
+		if err := o.Check(val); err != nil {
+			var raised *Raise
+			if errors.As(err, &raised) {
+				return false, err
+			}
+			return false, nil
+		}
+	}
 	if o.Flag {
 		p.parsed.Flags[o.Name] = true
-		return true
+		return true, nil
 	}
 	if !o.Integer {
 		p.parsed.Strings[o.Name] = val
-		return true
+		p.parsed.Lists[o.Name] = append(p.parsed.Lists[o.Name], val)
+		return true, nil
 	}
 	v, ok := Integer(val)
 	if ok {
 		p.parsed.Integers[o.Name] = v
 	}
-	return ok
+	return ok, nil
 }
 
+// help is OptionParser#help: the banner, then a line per option, its
+// description at column 38 (summary_indent 4, summary_width 32).
 func (p *parser) help() string {
 	text := p.Banner + "\n"
 	for _, o := range p.Opts {
-		if o.Flag {
-			text += "        --" + o.Name + "\n"
-			continue
+		left := "    --" + o.Name
+		if !o.Flag {
+			left += " " + o.Arg
 		}
-		text += "        --" + o.Name + " " + o.Arg + "\n"
+		if o.Desc != "" {
+			left = fmt.Sprintf("%-32s %s", left, o.Desc)
+		}
+		text += "    " + left + "\n"
 	}
 	return text
 }
@@ -278,8 +304,8 @@ func (p *parser) compsys(name string) string {
 // then -x, and "-j-" is -j alone, as OptionParser re-reads the rest of the
 // word as another short option.
 func Parse(args []string, spec Spec) (*Parsed, error) {
-	args = append([]string{}, args...)
-	p := &parser{Spec: spec, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{}, Flags: map[string]bool{}}}
+	p := &parser{Spec: spec, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{},
+		Lists: map[string][]string{}, Flags: map[string]bool{}}}
 	for _, o := range spec.Opts {
 		p.lists[0] = append(p.lists[0], switchDef{o.Name, declared, o})
 	}
@@ -335,7 +361,9 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if eq {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				p.take(sw.opt, "")
+				if _, err := p.take(sw.opt, ""); err != nil {
+					return p.parsed, err
+				}
 				continue
 			}
 			fromNext := false
@@ -352,7 +380,9 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			if sw.kind == bash {
 				return nil, &Exit{Code: 0, Stdout: p.candidates(val)}
 			}
-			if !p.take(sw.opt, val) {
+			if ok, err := p.take(sw.opt, val); err != nil {
+				return p.parsed, err
+			} else if !ok {
 				if fromNext {
 					return nil, &Error{"invalid argument: " + arg + " " + val}
 				}
@@ -378,12 +408,16 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				return nil, &Exit{Code: 1, Stderr: p.Prog + ": version unknown\n"}
 			}
 			if sw.opt.Flag {
+				// The rest of the word is more short options ("-jw"), or a
+				// needless argument after "=".
 				if strings.HasPrefix(rest, "=") {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				p.take(sw.opt, "")
-				if again := "-" + strings.TrimLeft(rest, "-"); rest != "" && again != "-" {
-					args = append(args[:i], append([]string{again}, args[i:]...)...)
+				if _, err := p.take(sw.opt, ""); err != nil {
+					return p.parsed, err
+				}
+				if more := "-" + strings.TrimLeft(rest, "-"); rest != "" && more != "-" {
+					args = append(append(append([]string(nil), args[:i]...), more), args[i:]...)
 				}
 				continue
 			}
@@ -400,13 +434,19 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				}
 				val, fromNext = v, true
 			}
-			if !p.take(sw.opt, val) {
+			if ok, err := p.take(sw.opt, val); err != nil {
+				return p.parsed, err
+			} else if !ok {
 				if fromNext {
 					return nil, &Error{"invalid argument: " + arg + " " + val}
 				}
 				return nil, &Error{"invalid argument: " + arg}
 			}
 		default:
+			if p.Posix {
+				p.parsed.Rest = append(p.parsed.Rest, args[i-1:]...)
+				return p.parsed, nil
+			}
 			p.parsed.Rest = append(p.parsed.Rest, arg)
 		}
 	}
