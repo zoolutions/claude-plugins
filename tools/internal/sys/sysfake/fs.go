@@ -131,25 +131,34 @@ func pathError(op, path string, err error) error {
 	return &fs.PathError{Op: op, Path: path, Err: err}
 }
 
+// ReadFileHead is ReadFile's first n bytes, recorded as its own call.
 func (f *Fake) ReadFileHead(path string, n int64) ([]byte, error) {
-	data, err := f.ReadFile(path)
-	if int64(len(data)) > n {
-		data = data[:n]
-	}
-	return data, err
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("ReadFileHead", path)
+	return f.read(path, n)
 }
 
 func (f *Fake) ReadFile(path string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("ReadFile", path)
+	return f.read(path, -1)
+}
+
+// read copies at most n bytes of the file at path (all of it when n < 0).
+func (f *Fake) read(path string, n int64) ([]byte, error) {
 	resolved, err := f.resolve(path, true)
 	if err != nil {
 		return nil, pathError("open", path, err)
 	}
 	switch f.kindOf(resolved) {
 	case kindFile:
-		return append([]byte(nil), f.Files[resolved]...), nil
+		data := f.Files[resolved]
+		if n >= 0 && int64(len(data)) > n {
+			data = data[:n]
+		}
+		return append([]byte(nil), data...), nil
 	case kindDir:
 		return nil, pathError("read", path, errIsDir)
 	}

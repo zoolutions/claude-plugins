@@ -8,6 +8,7 @@
 #   ruby tools/parity/gen_regexp_cases.rb
 require "json"
 
+abort "gen_regexp_cases.rb: run it with Ruby 3.4 (the oracle the committed file was made with), not #{RUBY_VERSION}" unless RUBY_VERSION.start_with?("3.4.")
 OUT = File.expand_path("../internal/rubyre/testdata/signal_patterns.json", __dir__)
 
 LINES = [
@@ -64,6 +65,9 @@ PATTERNS = [
   "(?i)\\W", "(?i)[\\W]", "(?i)\\S", "(?i)\\h", "(?i)[\\h]", "(?i)\\x41", "(?i)\\u004b", "(?i)i", "(?i)[i]",
   "(?i)é", "(?i)[é]", "(?i)ß", "(?i)\\p{Lu}", "(?i)[[:upper:]]", "(?i)a\\x73s", "(?i)\\bss\\b", "(?i)(?<=ss)b",
   "(?i)with_lock", "(?i)\\.save!",
+  "(?i)[s][s]", "(?i)[s][s]s", "(?i)s[s]s", "(?i)f[f]i", "(?i)[f]fi", "(?i)[f]i", "(?i)s[t]", "(?i)[s]t",
+  "(?i)[ss]s", "(?i)\\w{2}", "(?i)[a-z]{2}", "(?i)[st]{2}", "(?i)[sS]{2}", "(?i)[s]{2}", "(?i)(?:[s]){2}",
+  "(?i)\\w+", "(?i)[a-z]{2,}", "(?i)\\w{2}s",
   # escapes
   "\\t", "\\n", "\\r", "\\f", "\\v", "\\a", "\\e", "\\x41", "\\x7", "\\x", "\\xff", "\\x{41}", "\\u00e9", "\\u0041",
   "\\ud800", "\\u{41}", "\\u{41 42}", "\\u12", "\\cA", "\\C-a", "\\M-a", "\\G", "\\K", "\\R", "\\X", "\\N", "\\O",

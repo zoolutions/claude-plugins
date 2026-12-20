@@ -60,6 +60,9 @@ func keyID(v value) string {
 	case *big.Int:
 		return "i" + v.String()
 	case float64:
+		if v == 0 {
+			v = 0 // -0.0 eql? 0.0
+		}
 		return "f" + strconv.FormatUint(math.Float64bits(v), 16)
 	case string:
 		return "s" + v
@@ -134,7 +137,7 @@ func join(list []value) string {
 }
 
 // floatToS is Float#to_s: the shortest digits that read back, fixed
-// notation for exponents from -4 to 15, ".0" on a whole number.
+// notation for exponents from -4 to 14, ".0" on a whole number.
 func floatToS(f float64) string {
 	switch {
 	case math.IsNaN(f):
@@ -158,7 +161,7 @@ func floatToS(f float64) string {
 	x, _ := strconv.Atoi(exp)
 	decpt := x + 1
 	switch {
-	case decpt > 0 && decpt <= 16:
+	case decpt > 0 && decpt <= 15:
 		if len(digits) <= decpt {
 			return sign + digits + strings.Repeat("0", decpt-len(digits)) + ".0"
 		}

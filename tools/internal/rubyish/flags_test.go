@@ -46,8 +46,10 @@ func TestParseFlags(t *testing.T) {
 		if got := strings.Join(p.Order, ","); got != tc.order || p.Strings["base"] != tc.base || strings.Join(p.Rest, " ") != strings.Join(tc.rest, " ") {
 			t.Errorf("%q: order %q base %q rest %q", tc.args, got, p.Strings["base"], p.Rest)
 		}
-		if !p.Flags["json"] && strings.Contains(tc.order, "json") {
-			t.Errorf("%q: json flag unset", tc.args)
+		for _, flag := range []string{"json", "summary"} {
+			if p.Flags[flag] != strings.Contains(tc.order, flag) {
+				t.Errorf("%q: %s flag %v", tc.args, flag, p.Flags[flag])
+			}
 		}
 	}
 }

@@ -194,6 +194,17 @@ var states = []state{
 		f.write("app/models/account.rb", "class Account\n  def x; end\nend\n")
 		f.commit("own")
 	})},
+	{name: "renames and odd names since a sha", setup: withConfig(rigorFile, func(f *fixture) {
+		f.write("spec/user_spec.rb", "describe User do\nend\n")
+		f.commit("work")
+		f.git("update-ref", "refs/tags/validated", "HEAD")
+		os.MkdirAll(filepath.Join(f.dir, "lib"), 0o755)
+		f.git("mv", "app/services/payments/charge.rb", "lib/charge.rb")
+		f.commit("rename")
+		f.write("docs/sp ace.md", "with_lock\n")
+		f.write("docs/qu\"ote.md", "x\n")
+		f.commit("odd names")
+	})},
 }
 
 type outcome struct {
@@ -267,7 +278,7 @@ func TestParity(t *testing.T) {
 		if s.name == "a stacked branch" {
 			compare(s.name, f.dir, "", s.tagged, "--base", "origin/parent", "--summary")
 		}
-		if s.name == "commits since a sha" {
+		if strings.HasSuffix(s.name, "since a sha") {
 			compare(s.name, f.dir, "", s.tagged, "--since", "validated", "--json")
 			compare(s.name, f.dir, "", s.tagged, "--since", "HEAD", "--summary")
 		}

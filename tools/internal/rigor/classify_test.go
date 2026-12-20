@@ -376,6 +376,11 @@ func TestSinceIgnoresLabels(t *testing.T) {
 	r := newRepo(t)
 	sha := r.validatedSHA()
 	wantTier(t, r.classify(Options{Since: &sha, Labels: []string{"risk:high"}}), "light")
+	// A light commit since the sha: classified, and the label still ignored.
+	r.write("docs/guide.md", "changed\n")
+	r.commit("docs")
+	wantTier(t, r.classify(Options{Since: &sha, Labels: []string{"risk:high"}}), "light")
+	wantTier(t, r.classify(Options{Labels: []string{"risk:high"}}), "critical")
 }
 
 func TestSinceAnUnknownSHAIsCritical(t *testing.T) {

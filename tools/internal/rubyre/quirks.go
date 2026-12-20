@@ -71,39 +71,42 @@ func (p *parser) width(n node) (int, bool) {
 	return 0, false
 }
 
-// checkPairs rejects a one-letter class next to a letter under (?i) where
-// the two spell a sequence Ruby folds to one character: Onigmo merges
-// "[s]s" into a string and matches ß, "s[s]" it does not.
-func (p *parser) checkPairs(seq concatNode) {
-	letter := func(n node) rune {
-		switch n := n.(type) {
-		case litNode:
-			if n.fold && n.raw {
-				return n.r | 0x20
-			}
-		case classNode:
-			if !n.fold || len(n.set) == 0 {
-				return 0
-			}
-			lo := n.set[0].lo | 0x20
-			if lo < 'a' || lo > 'z' {
-				return 0
-			}
-			var o charset
-			for _, r := range orbit(lo) {
-				o = o.add(r, r)
-			}
-			if equal(o, n.set) {
-				return lo
-			}
+// foldLetter is the lower-case ASCII letter n stands for under (?i): a raw
+// folded literal, or a folded class of that one letter ([s], [ss], [sS]).
+func foldLetter(n node) rune {
+	switch n := n.(type) {
+	case litNode:
+		if n.fold && n.raw {
+			return n.r | 0x20
 		}
-		return 0
+	case classNode:
+		if !n.fold || len(n.set) == 0 {
+			return 0
+		}
+		lo := n.set[0].lo | 0x20
+		if lo < 'a' || lo > 'z' {
+			return 0
+		}
+		var o charset
+		for _, r := range orbit(lo) {
+			o = o.add(r, r)
+		}
+		if equal(o, n.set) {
+			return lo
+		}
 	}
+	return 0
+}
+
+// checkPairs rejects a one-letter class followed by a letter under (?i)
+// where the two spell a sequence Ruby folds to one character: Onigmo merges
+// "[s]s" into a string and matches ß; "s[s]" and "[s][s]" it does not.
+func (p *parser) checkPairs(seq concatNode) {
 	for i := 0; i+1 < len(seq); i++ {
 		_, ca := seq[i].(classNode)
 		_, cb := seq[i+1].(classNode)
-		a, b := letter(seq[i]), letter(seq[i+1])
-		if (ca || cb) && a != 0 && b != 0 {
+		a, b := foldLetter(seq[i]), foldLetter(seq[i+1])
+		if ca && !cb && a != 0 && b != 0 {
 			if _, ok := multiFolds[string([]rune{a, b})]; ok {
 				p.reject("case-folded pair across a one-letter class under (?i)")
 			}
@@ -124,20 +127,16 @@ func equal(a, b charset) bool {
 }
 
 // foldsInPairs reports whether n holds a letter (?i) folds that starts or
-// ends a sequence Ruby folds to one character: s, t, f, i or l.
+// ends a sequence Ruby folds to one character: s, t, f, i or l, written as
+// itself or as a one-letter class. A wider class ([a-z], \w) Ruby repeats
+// as a class, which never matches ß.
 func foldsInPairs(n node) bool {
 	switch n := n.(type) {
 	case litNode:
 		return n.fold && strings.ContainsRune("stfilSTFIL", n.r)
 	case classNode:
-		if !n.fold {
-			return false
-		}
-		for _, r := range "stfilSTFIL" {
-			if n.set.has(r) {
-				return true
-			}
-		}
+		l := foldLetter(n)
+		return l != 0 && strings.ContainsRune("stfil", l)
 	case groupNode:
 		return foldsInPairs(n.child)
 	case repeatNode:

@@ -77,7 +77,7 @@ func TestConfigFuzz(t *testing.T) {
 		t.Logf("Ruby: %s", a.R)
 	}
 	rng := rand.New(rand.NewPCG(seed(), 3))
-	loaded, refused, failures := 0, 0, 0
+	loaded, refused, failures, stricterSyntax := 0, 0, 0, 0
 	stricter := map[string]int{}
 	for n := range scale(20000) {
 		text := cfgText(rng)
@@ -97,6 +97,16 @@ func TestConfigFuzz(t *testing.T) {
 			if !isConfig {
 				failures++
 				t.Errorf("#%d %q: Ruby: %s; Go: %v (not a ConfigError)", n, text, a.E, err)
+			} else if a.S && !ce.Syntax() && !documented(err) && !strings.Contains(err.Error(), "Alias parsing was not enabled") {
+				// Psych refuses the YAML and yaml.v3 reads it: a parser gap
+				// the configuration's own refusal would hide. (yaml.v3 meets
+				// an alias while parsing, before Psych's later syntax error.)
+				failures++
+				t.Errorf("#%d %q: Ruby: %s; Go reads the YAML: %v", n, text, a.E, err)
+			} else if !a.S && ce.Syntax() {
+				// Psych reads the YAML and yaml.v3 does not, on a file Ruby
+				// refuses anyway: the stricter YAML, with no tier at stake.
+				stricterSyntax++
 			} else if !a.S && !ce.Syntax() && err.Error() != a.E && !documented(err) && !sameBadSignal(err.Error(), a.E) &&
 				!strings.Contains(err.Error(), "Alias parsing was not enabled") {
 				// yaml.v3 refuses an unknown alias while parsing, so it is named
@@ -141,7 +151,8 @@ func TestConfigFuzz(t *testing.T) {
 	for _, k := range kinds {
 		t.Logf("refused here, loaded by Ruby: %5d × %s", stricter[k], k)
 	}
-	t.Logf("rigor files: %d loaded and equal, %d refused by both, %d refused only here", loaded, refused, total)
+	t.Logf("rigor files: %d loaded and equal, %d refused by both (%d of them a syntax error only here), %d refused only here",
+		loaded, refused, stricterSyntax, total)
 	if loaded < scale(1500) || refused < scale(1500) {
 		t.Errorf("positive control: only %d loaded and %d refused", loaded, refused)
 	}

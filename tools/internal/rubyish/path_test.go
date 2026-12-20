@@ -63,3 +63,28 @@ func TestJoinChompLines(t *testing.T) {
 		t.Error("Lines edge")
 	}
 }
+
+// TestJoin: File.join on two parts, Ruby 3.4's answers.
+func TestJoin(t *testing.T) {
+	for _, c := range [][3]string{
+		{"a", "b", "a/b"},
+		{"a/", "b", "a/b"},
+		{"a", "/b", "a/b"},
+		{"a/", "/b", "a/b"},
+		{"a//", "b", "a//b"},
+		{"a", "//b", "a//b"},
+		{"a//", "//b", "a//b"},
+		{"a/", "//b", "a//b"},
+		{"", "b", "/b"},
+		{"", "/b", "/b"},
+		{"/", "/b", "/b"},
+		{"/", "b", "/b"},
+		{"a", "", "a/"},
+		{"a/", "", "a/"},
+		{"", "", "/"},
+	} {
+		if got := Join(c[0], c[1]); got != c[2] {
+			t.Errorf("Join(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}

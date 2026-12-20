@@ -10,6 +10,7 @@
 require "json"
 
 FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB | File::FNM_DOTMATCH
+abort "gen_glob_cases.rb: run it with Ruby 3.4 (the oracle the committed file was made with), not #{RUBY_VERSION}" unless RUBY_VERSION.start_with?("3.4.")
 OUT = File.expand_path("../internal/rubyish/testdata/glob_cases.json", __dir__)
 
 hand = [

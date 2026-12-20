@@ -7,6 +7,12 @@
 # Removed with the Ruby scripts (#74); the generated file stays.
 #
 #   ruby tools/parity/gen_rubyre_classes.rb && gofmt -w tools/internal/rubyre/classes_data.go
+require "rbconfig"
+
+abort "gen_rubyre_classes.rb: run it with Ruby 3.4 (the oracle the committed file was made with), not #{RUBY_VERSION}" unless RUBY_VERSION.start_with?("3.4.")
+unless RbConfig::CONFIG["UNICODE_VERSION"] == "15.0.0"
+  abort "gen_rubyre_classes.rb: the classes are Unicode 15.0.0's, this Ruby has #{RbConfig::CONFIG["UNICODE_VERSION"]}"
+end
 OUT = File.expand_path("../internal/rubyre/classes_data.go", __dir__)
 
 POSIX = %w[alpha digit alnum upper lower space punct xdigit word blank cntrl graph print].freeze

@@ -49,8 +49,9 @@ func TestRunInProcess(t *testing.T) {
 }
 
 func TestRunWithAnUnreadableArgument(t *testing.T) {
-	t.Setenv("LC_ALL", "en_US.UTF-8")
-	t.Setenv("LANG", "en_US.UTF-8")
+	// C.UTF-8 is built into glibc and present on macOS; en_US.UTF-8 may not be installed.
+	t.Setenv("LC_ALL", "C.UTF-8")
+	t.Setenv("LANG", "C.UTF-8")
 	out, stderr, code := runInProcess(t, "", "--summary", "--base", "a\xff")
 	if code != 0 || out != "Rigor: critical — fallback: cannot read the arguments\n" ||
 		!strings.Contains(stderr, "flow-tools rigor: cannot read the arguments: invalid byte sequence in UTF-8 → critical") {

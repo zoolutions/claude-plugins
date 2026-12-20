@@ -1,9 +1,12 @@
 package rigor
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
 
 // --- fallbacks: every unknown state is critical --------------------------
@@ -290,6 +293,28 @@ func TestPlannedFilesStillReadTheWorkingTree(t *testing.T) {
 	res := r.classify(Options{Files: []string{"docs/x.md"}})
 	wantTier(t, res, "critical")
 	wantConfigReasons(t, res)
+}
+
+// noCwd is a machine whose working directory is gone.
+type noCwd struct{ sys.Real }
+
+func (noCwd) Getwd() (string, error) { return "", errors.New("getwd: no such file or directory") }
+
+// File.expand_path(path, root) needs no working directory when root and
+// the rigor file's path are absolute.
+func TestAnAbsoluteRootNeedsNoWorkingDirectory(t *testing.T) {
+	r := newRepo(t)
+	r.configure(config, agentsMD)
+	r.write(".github/review-rigor.yml", "version: 1\ndefault: standard\ncritical:\n  paths: [\"docs/**\"]\n")
+	abs := r.dir + "/.github/review-rigor.yml"
+	for _, o := range []Options{{}, {Config: &abs}} {
+		o.Root, o.Base, o.Files = r.dir, "origin/main", []string{"docs/x.md"}
+		res := Classify(noCwd{}, o)
+		if hasReason(res, func(x Reason) bool { return x.Kind == "fallback" }) ||
+			!hasReason(res, func(x Reason) bool { return x.Kind == "path" && x.Match == "docs/**" }) {
+			t.Fatalf("config %v: warnings %q reasons %+v", o.Config != nil, res.Warnings, res.Reasons)
+		}
+	}
 }
 
 func TestAnExplicitConfigIsReadFromTheWorkingTree(t *testing.T) {

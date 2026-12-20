@@ -35,10 +35,14 @@ func Cleanpath(path string) (string, error) {
 	return joined, nil
 }
 
-// Join is File.join for two parts: one "/" between them unless the first
-// already ends with one.
+// Join is File.join for two parts: a name that starts with "/" replaces the
+// slashes dir ends with; otherwise one "/" between them unless dir already
+// ends with one.
 func Join(dir, name string) string {
-	if strings.HasSuffix(dir, "/") {
+	switch {
+	case strings.HasPrefix(name, "/"):
+		return strings.TrimRight(dir, "/") + name
+	case strings.HasSuffix(dir, "/"):
 		return dir + name
 	}
 	return dir + "/" + name

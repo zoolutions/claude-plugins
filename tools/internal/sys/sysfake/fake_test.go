@@ -100,6 +100,9 @@ func TestFiles(t *testing.T) {
 	if _, err := fake.ReadFileHead("/repo/missing", 1); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("ReadFileHead of a missing file: %v", err)
 	}
+	if last := fake.Calls[len(fake.Calls)-1]; last.Name != "ReadFileHead" || last.Args[0] != "/repo/missing" {
+		t.Errorf("ReadFileHead recorded as %+v", last)
+	}
 	if _, err := fake.Stat("/loop/a"); err == nil {
 		t.Error("a link loop resolved")
 	}

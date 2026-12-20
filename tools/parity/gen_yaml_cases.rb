@@ -10,6 +10,7 @@
 require "json"
 require_relative "../../plugins/flow/skills/lfg/rigor"
 
+abort "gen_yaml_cases.rb: run it with Ruby 3.4 (the oracle the committed file was made with), not #{RUBY_VERSION}" unless RUBY_VERSION.start_with?("3.4.")
 OUT = File.expand_path("../internal/rigor/testdata/yaml_cases.json", __dir__)
 
 SCALARS = [

@@ -157,6 +157,15 @@ func envInt(key string, def int) int {
 	return def
 }
 
-func seed() uint64    { return uint64(envInt("RIGOR_FUZZ_SEED", 69)) }
-func scale(n int) int { return n * envInt("RIGOR_FUZZ_SCALE", 1) }
-func maxAtoms() int   { return envInt("RIGOR_FUZZ_ATOMS", 6) }
+func seed() uint64  { return uint64(envInt("RIGOR_FUZZ_SEED", 69)) }
+func maxAtoms() int { return envInt("RIGOR_FUZZ_ATOMS", 6) }
+
+// scale is n times RIGOR_FUZZ_SCALE; a factor past 1000 would overflow the
+// counts the positive controls compare with, so it stops the run.
+func scale(n int) int {
+	f := envInt("RIGOR_FUZZ_SCALE", 1)
+	if f > 1000 {
+		panic("RIGOR_FUZZ_SCALE above 1000")
+	}
+	return n * f
+}

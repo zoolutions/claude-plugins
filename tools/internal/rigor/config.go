@@ -74,9 +74,14 @@ func workingTreeConfig(system sys.System, root string, config *string) (string, 
 		}
 		path = line
 	}
-	cwd, err := system.Getwd()
-	if err != nil {
-		return "", rules{}, err
+	// File.expand_path reads the working directory only for a path that is
+	// relative all the way up.
+	cwd := ""
+	if relative := func(p string) bool { return !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~") }; relative(path) && (root == "" || relative(root)) {
+		var err error
+		if cwd, err = system.Getwd(); err != nil {
+			return "", rules{}, err
+		}
 	}
 	full, err := rubyish.ExpandPath(path, root, cwd, system.Getenv)
 	if err != nil {

@@ -38,7 +38,7 @@ func rubyEnv(t *testing.T) []string {
 	env := []string{"GEM_HOME=" + t.TempDir(), "GEM_PATH=" + string(out), "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8"}
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "GEM_") && !strings.HasPrefix(kv, "LANG=") && !strings.HasPrefix(kv, "LC_ALL=") &&
-			!strings.HasPrefix(kv, "RUBYOPT=") && !strings.HasPrefix(kv, "BUNDLE") {
+			!strings.HasPrefix(kv, "RUBYOPT=") && !strings.HasPrefix(kv, "RUBYLIB=") && !strings.HasPrefix(kv, "BUNDLE") {
 			env = append(env, kv)
 		}
 	}
