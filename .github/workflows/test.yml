@@ -115,6 +115,11 @@ jobs:
       - name: effort
         working-directory: tools
         run: go test -tags parity ./parity/effort -v -count=1 -timeout 40m
+      # Function level on both runners, the command line (stub sysctl, iostat
+      # and df) on macOS: Linux's CPU sample reads the live /proc/stat.
+      - name: load
+        working-directory: tools
+        run: go test -tags parity ./parity/load -v -count=1 -timeout 20m
 
   # The machine plugin's committed binaries, their dispatcher, the process name
   # they run under, and their parity with machine.rb while it exists.

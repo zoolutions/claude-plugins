@@ -17,4 +17,11 @@
 // PrettyJSON, JSONFloat), Float#to_s and Float#round (FloatToS, Round,
 // RoundToInteger), and OptionParser's flags, descriptions, per-value checks
 // and repeated options (Opt.Flag, Opt.Desc, Opt.Check, Parsed.Lists).
+//
+// load brought: Kernel#Float and Kernel#Integer on a String (KernelFloat,
+// KernelInteger), Integer#to_f (ToF), String#inspect (Inspect, with Onigmo's
+// Print table in printRanges), ARGV's encoding (ArgvEncoding) and the
+// composed path Dir.pwd returns on macOS (NormalizeOSPath, the one use of
+// golang.org/x/text: CoreFoundation's NFC differs for Hangul, three Tibetan
+// marks and the newest compositions, as ospath.go lists).
 package rubyish
