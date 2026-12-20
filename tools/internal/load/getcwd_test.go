@@ -146,7 +146,12 @@ func TestGetwdOnTheRealMachineReturnsWhenTheClimbFails(t *testing.T) {
 			t.Fatal(err)
 		}
 		if i == 600 {
-			if err := os.Chmod(".", 0o311); err != nil {
+			dir, err := os.Open(".") // a handle gives it back its read bit, however the test ends
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { dir.Chmod(0o755); dir.Close() })
+			if err := dir.Chmod(0o311); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -162,10 +167,6 @@ func TestGetwdOnTheRealMachineReturnsWhenTheClimbFails(t *testing.T) {
 	if after, err := os.Stat("."); err != nil || !os.SameFile(before, after) {
 		t.Errorf("the working directory moved: %v", err)
 	}
-	for range 1100 - 602 { // to just under the 311 directory, to give it back its read bit
-		syscall.Chdir("..")
-	}
-	os.Chmod("..", 0o755)
 }
 
 // A working directory without read or search permission for its owner:
