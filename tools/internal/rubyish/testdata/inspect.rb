@@ -2,6 +2,7 @@
 # curated and random strings in UTF-8 and BINARY, and the code
 # points a UTF-8 inspect leaves as they are, as ranges.
 abort "#{$0}: Ruby #{RUBY_VERSION}; the committed fixture is Ruby 3.4.11's, run it there" unless RUBY_VERSION == "3.4.11"
+abort "#{$0}: default external #{Encoding.default_external}; run it under a UTF-8 locale" unless Encoding.default_external == Encoding::UTF_8
 out = ARGV.fetch(0)
 lines = []
 raw = []
