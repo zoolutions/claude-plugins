@@ -224,9 +224,9 @@ flow-tools rigor --since <sha>                          # only this PR's own com
 
 ### Signal pattern syntax
 
-Signals are written in Ruby's regexp syntax. `rigor.rb` matches them with Ruby until the launcher
-switches to the Go port (#75); `flow-tools rigor` (Go, regexp2, after translation) matches them
-the same way Ruby 3.4 does, and refuses what it cannot. A signal is a regexp, not a substring: `a.b`
+Signals are written in Ruby's regexp syntax. Until the launcher switches to the Go port (#75),
+`flow-tools rigor` runs the Ruby script, which matches them with Ruby; the port (Go, regexp2, after
+translation) matches them the same way Ruby 3.4 does, and refuses what it cannot. A signal is a regexp, not a substring: `a.b`
 matches `axb`. The translation keeps Ruby's meaning where Go's engines differ: `\w`, `\d`, `\s` and
 `\h` are ASCII (`\s` includes `\v`), `\b` and `[[:alpha:]]`-style brackets are Unicode, `(?i)` folds
 as Ruby does (`ſ` matches `s`, `ß` matches `ss`), `^`, `$` and `.` work on lines, `a{,2}` is `a{0,2}`,
