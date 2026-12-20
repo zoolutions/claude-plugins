@@ -2,6 +2,7 @@ package rigor
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -162,9 +163,13 @@ func (s *source) blank(i int) bool {
 }
 
 // properties reads a node's anchor and tag as written, from its mark, and
-// returns the tag ("" without one) and where the content starts.
+// returns the tag ("" without one) and where the content starts: past the
+// blanks, line breaks and comments that may follow a property.
 func (s *source) properties(i int) (tag string, content int) {
-	for i >= 0 && i < len(s.text) && (s.text[i] == '&' || s.text[i] == '!') {
+	if i < 0 {
+		return "", -1
+	}
+	for i < len(s.text) && (s.text[i] == '&' || s.text[i] == '!') {
 		start := i
 		for !s.blank(i) {
 			i++
@@ -172,11 +177,40 @@ func (s *source) properties(i int) (tag string, content int) {
 		if s.text[start] == '!' {
 			tag = string(s.text[start:i])
 		}
-		for i < len(s.text) && s.blank(i) {
-			i++
-		}
+		i = s.skipSpace(i)
 	}
 	return tag, i
+}
+
+// skipSpace skips blanks, line breaks and comments.
+func (s *source) skipSpace(i int) int {
+	for i < len(s.text) {
+		switch {
+		case s.blank(i):
+			i++
+		case s.text[i] == '#':
+			for i < len(s.text) && !strings.ContainsRune(lineBreaks, s.text[i]) {
+				i++
+			}
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+// nonSpecific reports whether a written tag is "!", also spelled "!<!>"
+// or with the "!" %-escaped inside the brackets, as libyaml decodes it.
+func nonSpecific(tag string) bool {
+	if tag == "!" {
+		return true
+	}
+	inner, ok := strings.CutPrefix(tag, "!<")
+	if inner, ok = strings.CutSuffix(inner, ">"); !ok {
+		return false
+	}
+	decoded, err := url.PathUnescape(inner)
+	return err == nil && decoded == "!"
 }
 
 // guardNodes refuses what yaml.v3 parsed and libyaml does not, reading the
@@ -189,7 +223,7 @@ func (s *source) properties(i int) (tag string, content int) {
 //     may follow; refused here too).
 //   - a double-quoted scalar with the escape "\'", which libyaml does not know.
 //
-// A scalar tagged with the non-specific "!" (or "!<!>") gets that tag back:
+// A scalar tagged with the non-specific "!" (or "!<!>", "!<%21>") gets that tag back:
 // yaml.v3 drops it, and Psych resolves the value as if unquoted.
 func guardNodes(n *yaml.Node, inFlow bool, src *source) error {
 	tag, content := src.properties(src.at(n.Line, n.Column))
@@ -197,15 +231,21 @@ func guardNodes(n *yaml.Node, inFlow bool, src *source) error {
 		!strings.HasPrefix(tag, "!<") && strings.ContainsAny(tag, ",[]{}") {
 		return &psychError{msg: fmt.Sprintf("line %d: did not find expected whitespace or line break", n.Line), syntax: true}
 	}
-	if n.Kind == yaml.ScalarNode && (tag == "!" || tag == "!<!>") {
+	if n.Kind == yaml.ScalarNode && nonSpecific(tag) {
 		n.Tag, n.Style = "!", n.Style|yaml.TaggedStyle
 	}
 	quoted := yaml.DoubleQuotedStyle | yaml.SingleQuotedStyle | yaml.LiteralStyle | yaml.FoldedStyle
 	if n.Kind == yaml.ScalarNode && inFlow && n.Style&quoted == 0 && strings.HasSuffix(n.Value, ":") {
 		return &psychError{msg: fmt.Sprintf("line %d: found unexpected ':'", n.Line), syntax: true}
 	}
-	if n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0 && src.quotedEscape(content, '\'') {
-		return &psychError{msg: fmt.Sprintf("line %d: found unknown escape character", n.Line), syntax: true}
+	if n.Kind == yaml.ScalarNode && n.Style&yaml.DoubleQuotedStyle != 0 {
+		if content < 0 || content >= len(src.text) || src.text[content] != '"' {
+			// The marks and the source disagree: refuse rather than guess.
+			return &psychError{msg: fmt.Sprintf("line %d: cannot find this quoted scalar (flow-tools rigor)", n.Line), syntax: true}
+		}
+		if src.quotedEscape(content, '\'') {
+			return &psychError{msg: fmt.Sprintf("line %d: found unknown escape character", n.Line), syntax: true}
+		}
 	}
 	flow := inFlow || n.Style&yaml.FlowStyle != 0 && (n.Kind == yaml.SequenceNode || n.Kind == yaml.MappingNode)
 	for _, c := range n.Content {

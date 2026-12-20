@@ -145,7 +145,14 @@ def tag_cases
    "#{base}critical:\n  labels: [! \"~\"]\n", "#{base}critical:\n  labels: [! '']\n", "#{base}light: ! {paths: [a]}\n",
    "#{base}light:\n  paths: ! [a]\n", "#{base}light: !<!> {paths: [a]}\n", "#{base}light:\n  paths: [!<!> \"1\"]\n",
    "#{base}light:\n  paths: [!<tag:yaml.org,2002:str> 1]\n", "#{base}light:\n  paths: [!<a,b> x]\n", "#{base}light:\n  paths: [!<a> x]\n",
-   "#{base}light:\n  paths: [!a!b x]\n", "#{base}light:\n  paths: [! a]\n", "#{base}light:\n  paths: [!\"a\"]\n"]
+   "#{base}light:\n  paths: [!a!b x]\n", "#{base}light:\n  paths: [! a]\n", "#{base}light:\n  paths: [!\"a\"]\n",
+   "#{base}critical:\n  labels:\n    - &a # c\n      \"it\\'s\"\n", "#{base}critical:\n  labels:\n    - !!str # c\n      \"it\\'s\"\n",
+   "#{base}critical:\n  labels:\n    - &a\n      # c\n      \"it\\'s\"\n", "#{base}critical:\n  labels: [&a #c\n   \"it\\'s\"]\n",
+   "#{base}critical:\n  labels: [!!str &a # c\n    \"it\\'s\"]\n", "#{base}critical:\n  labels:\n    - &a # c\n      \"ok\"\n",
+   "#{base}critical:\n  labels: [!<%21> \"1\"]\n", "#{base}light:\n  paths: [!<%21> 'true']\n", "version: !<%21> '1'\ndefault: light\n",
+   "#{base}critical:\n  labels: [!<%21%21> \"1\"]\n", "#{base}critical:\n  labels: [!%21 \"1\"]\n", "#{base}critical:\n  labels: [!<%2> \"1\"]\n",
+   "#{base}critical:\n  labels: [!<tag:yaml.org,2002:%73tr> 1]\n", "#{base}critical:\n  labels: [!!%73tr 1]\n",
+   "#{base}critical:\n  labels: [&a, ! \"1\"]\n", "#{base}critical:\n  labels: [!, \"1\"]\n"]
 end
 
 def random_cases(count)

@@ -3615,6 +3615,156 @@
     "syntax": true
   },
   {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels:\n    - &a # c\n      \"it\\'s\"\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 6 column 7",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels:\n    - !!str # c\n      \"it\\'s\"\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 6 column 7",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels:\n    - &a\n      # c\n      \"it\\'s\"\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 7 column 7",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [&a #c\n   \"it\\'s\"]\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 5 column 4",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!!str &a # c\n    \"it\\'s\"]\n",
+    "error": "cfg.yml: (<unknown>): found unknown escape character while parsing a quoted scalar at line 5 column 5",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels:\n    - &a # c\n      \"ok\"\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [
+          "ok"
+        ],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!<%21> \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\nlight:\n  paths: [!<%21> 'true']\n",
+    "error": "cfg.yml: light.paths must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: !<%21> '1'\ndefault: light\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!<%21%21> \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!%21 \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!<%2> \"1\"]\n",
+    "error": "cfg.yml: (<unknown>): did not find URI escaped octet while parsing a tag at line 4 column 12",
+    "syntax": true
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!<tag:yaml.org,2002:%73tr> 1]\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [
+          "1"
+        ],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!!%73tr 1]\n",
+    "rules": {
+      "light": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "standard": {
+        "paths": [],
+        "labels": [],
+        "signals": []
+      },
+      "critical": {
+        "paths": [],
+        "labels": [
+          "1"
+        ],
+        "signals": []
+      },
+      "default": "light"
+    }
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [&a, ! \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
+    "yaml": "version: 1\ndefault: light\ncritical:\n  labels: [!, \"1\"]\n",
+    "error": "cfg.yml: critical.labels must be a list of non-empty strings",
+    "syntax": false
+  },
+  {
     "yaml": "version: 1\ndefault: 1\n",
     "error": "cfg.yml: default 1 is not one of light, standard, critical",
     "syntax": false

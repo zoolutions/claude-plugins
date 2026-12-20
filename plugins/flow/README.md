@@ -286,6 +286,7 @@ too, so they are critical:
   with spaces;
 - `!!binary`, `!!omap`, a `!ruby/...` tag (`!ruby/object:Hash` too), and a mapping tagged `!!str`
   with keys besides `str`.
+- a tag followed directly by a `,` in a flow collection (`[!a,b]`): put a space after the tag.
 
 A syntax error is worded by yaml.v3, not libyaml. When a file holds both an unknown alias and an
 earlier error, the alias error is reported.
