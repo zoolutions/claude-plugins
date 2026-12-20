@@ -112,6 +112,9 @@ jobs:
       - name: budget
         working-directory: tools
         run: go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m
+      - name: effort
+        working-directory: tools
+        run: go test -tags parity ./parity/effort -v -count=1 -timeout 40m
       # Function level on both runners, the command line (stub sysctl, iostat
       # and df) on macOS: Linux's CPU sample reads the live /proc/stat.
       - name: load

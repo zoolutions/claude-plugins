@@ -11,6 +11,13 @@
 // Unicode-aware \b), the locale that decides ARGV's encoding (UTF8Locale),
 // and Time.local with TZ as the C library reads it (LocalZone, Zone.Unix).
 //
+// effort brought: a Hash that keeps insertion order (Hash, NewHash) and
+// JSON.parse into it (ParseJSONHash, NumberValue), JSON.generate and
+// pretty_generate with the json gem 3.3's float digits (GenerateJSON,
+// PrettyJSON, JSONFloat), Float#to_s and Float#round (FloatToS, Round,
+// RoundToInteger), and OptionParser's flags, descriptions, per-value checks
+// and repeated options (Opt.Flag, Opt.Desc, Opt.Check, Parsed.Lists).
+//
 // load brought: Kernel#Float and Kernel#Integer on a String (KernelFloat,
 // KernelInteger), Integer#to_f (ToF), String#inspect (Inspect, with Onigmo's
 // Print table in printRanges), ARGV's encoding (ArgvEncoding) and the
