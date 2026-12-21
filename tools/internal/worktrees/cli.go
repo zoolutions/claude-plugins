@@ -29,7 +29,14 @@ var options = []rubyish.Opt{
 // Run is worktrees.rb's CLI, a cli.Tool: exit 0 with the report, 2 for a
 // usage error or a path that is no git repository, 1 for anything the
 // script would end with a backtrace on.
-func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer) (code int) {
+func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer) int {
+	return run(system, Machine(system), args, stdout, stderr)
+}
+
+// run takes the machine twice: as sys.System for the working directory,
+// the environment and the locale, and as System for the scan, which tests
+// replace.
+func run(system sys.System, machine System, args []string, stdout, stderr io.Writer) (code int) {
 	defer func() {
 		if p := recover(); p != nil {
 			c, ok := p.(crash)
@@ -82,7 +89,6 @@ func Run(system sys.System, args []string, _ io.Reader, stdout, stderr io.Writer
 	}
 	opts := Options{Cwd: c.path(cwdArg), Size: !parsed.Flags["no-size"], Launcher: launcher,
 		LauncherBytes: !utf8Locale(system)}
-	machine := Machine(system)
 	var scan *Scan
 	if all {
 		if !hasRoot {
