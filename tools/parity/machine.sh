@@ -28,6 +28,8 @@ repo=$(cd -P -- "$here/../.." && pwd -P) || exit 1
 script=$repo/plugins/machine/skills/reap/machine.rb
 tools=${MACHINE_TOOLS:-$repo/plugins/machine/bin/machine-tools}
 ruby=${RUBY:-ruby}
+# shellcheck source=diff.sh source-path=SCRIPTDIR
+. "$here/diff.sh"
 uid=$(id -u)
 other=$((uid + 1))
 
@@ -173,13 +175,7 @@ run() {
 compare() {
   label=$1
   shift
-  for f in "$@"; do
-    if ! cmp -s "$work/ruby/$f" "$work/go/$f"; then
-      diffs=$((diffs + 1))
-      echo "DIFF $label ($f):"
-      diff "$work/ruby/$f" "$work/go/$f" | sed 's/^/  /'
-    fi
-  done
+  parity_diff "$label" "$work/ruby" "$work/go" "$@" || diffs=$((diffs + parity_differing))
 }
 
 # Normalised copies of the files a command leaves, each implementation's own.
