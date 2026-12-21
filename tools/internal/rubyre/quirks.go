@@ -181,6 +181,12 @@ func (p *parser) checkDotStar(seq concatNode) {
 // asserts something other than \A or ^.
 func zeroWidth(n node) (zero, assert bool) {
 	switch n := n.(type) {
+	case repeatNode:
+		if n.max != 0 && canConsume(n.child) {
+			return false, false
+		}
+		_, assert = zeroWidth(n.child)
+		return true, assert
 	case anchorNode:
 		return true, n.kind != 'A' && n.kind != '^'
 	case groupNode:
@@ -328,7 +334,7 @@ func flatten(n node, out *[]item) {
 			*out = append(*out, item{})
 			return
 		}
-		if !canConsume(n.child) {
+		if n.max == 0 || !canConsume(n.child) {
 			// It consumes nothing however often it repeats: (?i:s)(?:\B)*t
 			// misses "ſt".
 			*out = append(*out, item{})
@@ -402,7 +408,7 @@ func hasFoldSK(n node) bool {
 func unbounded(n node) bool {
 	switch n := n.(type) {
 	case repeatNode:
-		return n.max == -1 || unbounded(n.child)
+		return n.max != 0 && (n.max == -1 || unbounded(n.child))
 	case groupNode:
 		return n.kind < ahead && unbounded(n.child)
 	case concatNode:
