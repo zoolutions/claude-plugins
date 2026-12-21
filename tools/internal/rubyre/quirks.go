@@ -182,7 +182,10 @@ func (p *parser) checkDotStar(seq concatNode) {
 func zeroWidth(n node) (zero, assert bool) {
 	switch n := n.(type) {
 	case repeatNode:
-		if n.max != 0 && canConsume(n.child) {
+		if n.max == 0 {
+			return true, false // Onigmo drops it: (?:\B){0}.+x matches "_ax"
+		}
+		if canConsume(n.child) {
 			return false, false
 		}
 		_, assert = zeroWidth(n.child)
