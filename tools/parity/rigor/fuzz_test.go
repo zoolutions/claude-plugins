@@ -110,7 +110,9 @@ var globAtoms = []string{"*", "**", "**/", "?", "[a-c]", "[!a]", "[^b]", "[]a]",
 var segAtoms = []string{"a", "b", "c", "x", ".a", "x.md", "é", "*", "{a}", "[", "a]b", "-", "ab", "abc", "a.md", ",", "", "ü", "?"}
 
 // TestGlobFuzz: rubyish.FNMatch against File.fnmatch? on random patterns
-// and paths; rigor's three rewrites are applied the same on both sides.
+// and paths. rigor's three rewrites of a pattern ("**", a trailing "/" and
+// "/**") are not fuzzed here: TestParity's CLI cases and classify_test.go
+// cover them.
 func TestGlobFuzz(t *testing.T) {
 	o := startOracle(t)
 	rng := rand.New(rand.NewPCG(seed(), 2))

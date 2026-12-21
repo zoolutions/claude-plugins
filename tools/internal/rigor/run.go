@@ -12,7 +12,8 @@ import (
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
 
-// warnPrefix starts every line on stderr; the banner keeps rigor.rb's name,
+// warnPrefix starts every message on stderr. The usage banner after a usage
+// error is printed bare, as rigor.rb prints it, and keeps rigor.rb's name,
 // which the parity job compares.
 const warnPrefix = "flow-tools rigor: "
 

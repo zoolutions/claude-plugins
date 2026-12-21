@@ -268,7 +268,7 @@ the change is critical, and the `--json` reason reads `bad signal "<pattern>": n
 | repeat of two or more copies that can match empty | `(?:\B\|x){3}`, `(?:x?){2}` (Ruby leaves the loop after an empty copy: `(?:\B\|x){3}$` misses `xx`) | repeat the part that consumes, with the bounds you mean: `(?:x?){2}` is `x{0,2}` |
 | greedy class before a (?i) literal | `[A-Z_]+(?i:key)`, `[^a]*(?i:a)` (Ruby misses `API_KEY` and `1A`: it makes the repeat possessive) | make the repeat lazy: `[A-Z_]+?(?i:key)` (a look-ahead, `(?:x+)?` and `(?i)\W+` count too) |
 | (?i) s or k with \z or \Z | `(?i)s\z` (Ruby misses `ſ` and `K` there) | `$`, or `(?-i:[sS])\z` |
-| repeat of s, t, f, i or l under (?i) | `(?i)s{2}`, `(?i)(?:ts){2}`, `(?i)ss{1}` | write it out: `(?i)ss` |
+| repeat of s, t, f, i or l under (?i) | `(?i)s{2}`, `(?i)(?:ts){2}`, `(?i)ss{1}` | write it out: `(?i)ss`, `(?i)tsts` |
 | ".*" after an anchor or look-around | `\B.+x`, `(?m)\z.*` | `[^\n]*`, or put the anchor after it |
 | isolated (?x) or (?-x) inside a group | `(?:a(?x) b)` | `(?x:...)` or `(?x)` at the start |
 | quantified anchor or look-around | `^*`, `\b+`, `(?=a)*` | drop the quantifier |

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -77,6 +78,7 @@ func keyID(v value) string {
 		for i, k := range v.keys {
 			parts[i] = keyID(k) + "\x01" + keyID(v.vals[i])
 		}
+		sort.Strings(parts) // Hash#eql? ignores order: {a: 1, b: 2} is {b: 2, a: 1}
 		return "h{" + strings.Join(parts, "\x00") + "}"
 	}
 	return fmt.Sprintf("?%p", v)

@@ -60,7 +60,7 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 (cd tools && go test -tags parity ./parity/load -v -count=1)
 ```
 
-Each prints its case count and 0 mismatches. Ported: `budget`, `effort`, `load`, `rigor`.
+budget, effort and load print their case count and 0 mismatches; rigor logs its case counts and fails on any difference. Ported: `budget`, `effort`, `load`, `rigor`.
 
 effort's job runs both on every case of `internal/effort/corpus` with a stub `git` and `gh` on
 `PATH` that log their arguments and stdin (the `--write` body included), and compares stdout, the
@@ -117,7 +117,7 @@ written by its `parity/gen_*.rb` with Ruby 3.4's default gems. Rigor differs fro
   loads are refused (`plugins/flow/README.md` lists them). `TestConfigFuzz` checks both directions
   and logs the libyaml version Ruby links, which can differ between machines.
 - Error text: a YAML syntax error is yaml.v3's, not libyaml's, and a pattern both refuse may be worded
-  differently than Onigmo words it. stderr lines start with `flow-tools rigor:`.
+  differently than Onigmo words it. stderr messages start with `flow-tools rigor:`; the usage banner after a usage error is printed bare, as the script prints it.
 - A non-UTF-8 locale: Ruby fails on a non-ASCII path from stdin or a non-ASCII `--config` name
   (critical); the port reads them as UTF-8 bytes and classifies them. A non-ASCII `--labels` value
   there matches the same label in the rigor file, which Ruby's differing encodings never match.

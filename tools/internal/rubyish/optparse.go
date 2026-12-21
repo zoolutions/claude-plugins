@@ -361,8 +361,10 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if eq {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				if _, err := p.take(sw.opt, ""); err != nil {
+				if ok, err := p.take(sw.opt, ""); err != nil {
 					return p.parsed, err
+				} else if !ok {
+					return nil, &Error{"invalid argument: " + arg}
 				}
 				continue
 			}
@@ -413,8 +415,10 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if strings.HasPrefix(rest, "=") {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				if _, err := p.take(sw.opt, ""); err != nil {
+				if ok, err := p.take(sw.opt, ""); err != nil {
 					return p.parsed, err
+				} else if !ok {
+					return nil, &Error{"invalid argument: " + arg}
 				}
 				if more := "-" + strings.TrimLeft(rest, "-"); rest != "" && more != "-" {
 					args = append(append(append([]string(nil), args[:i]...), more), args[i:]...)

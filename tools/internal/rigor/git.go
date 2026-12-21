@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
@@ -35,7 +36,7 @@ func run(system sys.System, argv, args []string) ([]byte, error) {
 	res := system.Run(sys.RunOpts{Argv: argv})
 	switch {
 	case res.StartErr != nil:
-		return nil, errors.New("No such file or directory - git") // Errno::ENOENT from Open3
+		return nil, startError(res.StartErr)
 	case !res.OK():
 		return nil, &GitError{"git " + strings.Join(args, " ") + ": " + rubyish.Strip(string(res.Stderr))}
 	}
@@ -201,4 +202,16 @@ func untrackedLines(system sys.System, full string) ([]string, bool, error) {
 		lines = append(lines, rubyish.Chomp(line))
 	}
 	return lines, false, nil
+}
+
+// startError is the SystemCallError Open3 raises when git cannot start:
+// Errno::ENOENT when it is not found, else the errno exec failed with
+// ("Permission denied - git").
+func startError(err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) && errno != syscall.ENOENT {
+		msg := errno.Error()
+		return errors.New(strings.ToUpper(msg[:1]) + msg[1:] + " - git")
+	}
+	return errors.New("No such file or directory - git")
 }

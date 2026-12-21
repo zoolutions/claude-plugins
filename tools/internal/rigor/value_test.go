@@ -58,3 +58,14 @@ func TestCompositeKeysDoNotCollide(t *testing.T) {
 		t.Error("equal lists differ")
 	}
 }
+
+func TestHashKeysIgnoreOrder(t *testing.T) {
+	ab, ba := newHash(), newHash()
+	ab.set("a", "1")
+	ab.set("b", "2")
+	ba.set("b", "2")
+	ba.set("a", "1")
+	if keyID(ab) != keyID(ba) {
+		t.Error("{a: 1, b: 2} and {b: 2, a: 1} are two keys; Psych makes them one")
+	}
+}
