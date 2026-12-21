@@ -303,7 +303,7 @@ func TestFakeWritable(t *testing.T) {
 	fake := sysfake.New()
 	fake.Dirs["/tmp"] = true
 	fake.Dirs["/ro"] = true
-	fake.ReadOnly = map[string]bool{"/ro": true}
+	fake.ReadOnly["/ro"] = true
 	fake.Files["/tmp/file"] = nil
 	for path, want := range map[string]bool{"/tmp": true, "/tmp/file": true, "/ro": false, "/missing": false} {
 		if got := fake.Writable(path); got != want {

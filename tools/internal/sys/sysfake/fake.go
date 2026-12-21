@@ -53,6 +53,7 @@ func New() *Fake {
 		Files:    map[string][]byte{},
 		Dirs:     map[string]bool{},
 		Links:    map[string]string{},
+		ReadOnly: map[string]bool{},
 		Env:      map[string]string{},
 		Clock:    time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		Cwd:      "/",

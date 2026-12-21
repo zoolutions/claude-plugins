@@ -175,7 +175,7 @@ func TestMktmpdirAsksTheSystem(t *testing.T) {
 	fake := sysfake.New()
 	fake.Dirs["/tmp"] = true
 	fake.Dirs["/ro"] = true
-	fake.ReadOnly = map[string]bool{"/ro": true}
+	fake.ReadOnly["/ro"] = true
 	fake.Env["TMPDIR"] = "/missing"
 	fake.Env["TMP"] = "/ro"
 	dir, err := mktmpdir(fake)
