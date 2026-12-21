@@ -19,6 +19,10 @@
 //   - With FLOW_TOOLS_LAUNCHER unset or empty, the prune line names
 //     `flow-tools`, where the script names its own plugin's launcher.
 //   - A pid or a size past 2^63 saturates, where Ruby makes a Bignum.
+//   - --help prints OptionParser's banner as Ruby 3.4's bundled optparse
+//     writes it, "Usage: worktrees [options]"; optparse 0.7 and later,
+//     installed as a gem, strip only executable extensions and print
+//     "worktrees.rb".
 //   - A directory that cannot be opened is resolved by name on macOS and
 //     only its folder asked of the kernel, so its own name keeps the case it
 //     was asked in, where realpath(3) gives the stored case.

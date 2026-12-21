@@ -50,3 +50,22 @@ func TestRealpathSpellsNamesAsStored(t *testing.T) {
 		}
 	}
 }
+
+// realpath(3) walks the path a name at a time, so a firmlink keeps the
+// path it was asked by: /System/Volumes/Data/private/tmp is not /private/tmp.
+// The volume root keeps its own name.
+func TestRealpathKeepsAFirmlinkPath(t *testing.T) {
+	if _, err := os.Stat("/System/Volumes/Data/private/tmp"); err != nil {
+		t.Skip("no data volume firmlinks")
+	}
+	for asked, want := range map[string]string{
+		"/system/volumes/data/private/tmp": "/System/Volumes/Data/private/tmp",
+		"/system/volumes/data":             "/System/Volumes/Data",
+		"/tmp":                             "/private/tmp",
+		"/":                                "/",
+	} {
+		if got, err := (Real{}).Realpath(asked); err != nil || got != want {
+			t.Errorf("Realpath(%q) = %q, %v; want %q", asked, got, err, want)
+		}
+	}
+}

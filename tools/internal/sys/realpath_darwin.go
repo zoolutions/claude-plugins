@@ -6,31 +6,42 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
 
-// realpath asks the kernel for the path of the open file (fcntl F_GETPATH),
-// which spells every name as stored, as realpath(3) does: a case-insensitive
-// volume opens "foo" for a folder named "Foo", and APFS opens a composed
-// "é" for a decomposed one. golang.org/x/sys/unix is for this call alone:
-// syscall has no fcntl that takes a buffer.
+// realpath spells every name of the path as stored, as realpath(3) does:
+// a case-insensitive volume opens "foo" for a folder named "Foo", and APFS
+// opens a composed "é" for a decomposed one. Like realpath(3) it walks the
+// path a name at a time, so a firmlink keeps the path it was asked by
+// (/System/Volumes/Data/private/tmp stays so): symlinks are resolved first,
+// then each name is the last name of the kernel's path for it (fcntl
+// F_GETPATH). golang.org/x/sys/unix is for this call alone: syscall has no
+// fcntl that takes a buffer.
 //
-// A path that exists but cannot be opened (no read permission) is resolved
-// by name, and only its folder asked of the kernel.
+// A name that cannot be opened (no read permission), or whose kernel path is
+// the root (a volume's own root), keeps its spelling as asked.
 func realpath(path string) (string, error) {
-	if got, err := getpath(path); err == nil {
-		return got, nil
-	}
 	resolved, err := evalSymlinks(path)
 	if err != nil {
 		return "", err
 	}
-	if dir, err := getpath(filepath.Dir(resolved)); err == nil {
-		return filepath.Join(dir, filepath.Base(resolved)), nil
+	out := ""
+	for _, name := range strings.Split(strings.TrimPrefix(resolved, "/"), "/") {
+		if name == "" {
+			continue
+		}
+		if got, err := getpath(out + "/" + name); err == nil && got != "/" {
+			name = filepath.Base(got)
+		}
+		out += "/" + name
 	}
-	return resolved, nil
+	if out == "" {
+		return "/", nil
+	}
+	return out, nil
 }
 
 func getpath(path string) (string, error) {

@@ -349,6 +349,14 @@ func TestParity(t *testing.T) {
 		{args: []string{"--all"}, env: []string{"HOME="}},
 		{args: []string{"--all", "--root", "~nouser-here/x"}},
 	}
+	if data := "/System/Volumes/Data"; runtime.GOOS == "darwin" {
+		if _, err := os.Stat(data + f.app); err == nil {
+			// A firmlink keeps the path it was asked by, as realpath(3) walks it.
+			more = append(more, probe{args: []string{"--repo", f.app, "--cwd", data + filepath.Join(f.trees, "merged")}},
+				probe{args: []string{"--repo", data + f.app, "--json"}},
+				probe{args: []string{"--all", "--root", data + f.root}})
+		}
+	}
 	for _, p := range more {
 		p.env = append(append([]string{}, gh...), p.env...)
 		probes = append(probes, p)
