@@ -112,7 +112,12 @@ func (Real) Lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
 
 func (Real) Stat(path string) (fs.FileInfo, error) { return os.Stat(path) }
 
-func (Real) Realpath(path string) (string, error) {
+// Realpath is realpath(3): on macOS each name as the disk spells it (its
+// case and its Unicode form), where a path asked in another case or form
+// still opens; elsewhere filepath.EvalSymlinks.
+func (Real) Realpath(path string) (string, error) { return realpath(path) }
+
+func evalSymlinks(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err

@@ -59,9 +59,10 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 (cd tools && go test -tags parity ./parity/effort -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/load -v -count=1)
 (cd tools && go test -tags parity ./parity/snapshot -v -count=1 -timeout 40m)
+(cd tools && go test -tags parity ./parity/worktrees -v -count=1 -timeout 40m)
 ```
 
-budget, effort and load print their case count and 0 mismatches; rigor and snapshot log their case counts and fail on any difference. Ported: `budget`, `effort`, `load`, `rigor`, `snapshot`.
+budget, effort and load print their case count and 0 mismatches; rigor, snapshot and worktrees log their case counts and fail on any difference. Ported: `budget`, `effort`, `load`, `rigor`, `snapshot`, `worktrees`.
 
 effort's job runs both on every case of `internal/effort/corpus` with a stub `git` and `gh` on
 `PATH` that log their arguments and stdin (the `--write` body included), and compares stdout, the
@@ -132,3 +133,15 @@ removed working directory. snapshot differs from the script on stderr only: mess
 `flow-tools snapshot:`, and where Ruby dies with a backtrace (git cannot start, the working
 directory is gone, an argument or a git message invalid in the locale's encoding) the port prints
 one line, both exiting 1; a locale whose codeset is neither UTF-8 nor ASCII is read as C.
+
+`parity/worktrees` builds one root of clones, one of them with a worktree in every state (merged,
+squashed, ahead, dirty, locked, prunable, mid-merge, holding an ignored `.env`, named with a space,
+a glob character or a newline), dangling folders and links beside them, and runs both sides on it:
+`--repo` and `--all`, text and `--json`, under ten `gh` and `lsof` answers from stubs on `PATH`
+(`lsof` names its caller first), a C locale, launchers with spaces and non-ASCII bytes, and the
+option parser's abbreviations and errors. Every time it shows is fixed, so idle is 0 on both sides.
+worktrees differs from the script on stderr (`flow-tools worktrees:` and one line where Ruby prints
+a backtrace), on the prune line when `FLOW_TOOLS_LAUNCHER` is unset, and in the cases its package
+comment (`internal/worktrees/doc.go`) lists. `sys.Real.Realpath` asks the kernel on macOS
+(`F_GETPATH`, from `golang.org/x/sys/unix`), so a name comes back as the disk spells it, as Ruby's
+`File.realpath` gives it.
