@@ -174,6 +174,10 @@ func repoRoot(system sys.System) (string, error) {
 	return getwd(system)
 }
 
+// Getwd is Dir.pwd as getwd answers it, for a port that defaults a
+// directory to the working one (snapshot's --root).
+func Getwd(system sys.System) (string, error) { return getwd(system) }
+
 // getwd is Dir.pwd: getcwd(3) fails in a removed directory, where Go's
 // Getwd on macOS still answers with the old path, so a working directory
 // whose path no longer names it fails too.
