@@ -466,7 +466,7 @@ func hx(c string) string { return strings.Repeat(c, 40) }
 // working directory and the environment.
 func cliRun(f *fake, env map[string]string, args ...string) (int, string, string) {
 	system := sysfake.New()
-	system.Env["LANG"] = "en_US.UTF-8"
+	system.Env["LANG"] = "C.UTF-8"
 	for k, v := range env {
 		system.Env[k] = v
 	}
