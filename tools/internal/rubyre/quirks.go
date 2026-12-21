@@ -216,13 +216,28 @@ func zeroWidth(n node) (zero, assert bool) {
 	return false, false
 }
 
+// dotBody reports whether n is "." or what Onigmo reduces to it under an
+// unbounded repeat: (?:.?)* and .{1}* are .*, (.?)* and (?:.??)* are not.
+func dotBody(n node) bool {
+	switch n := n.(type) {
+	case classNode:
+		return n.any
+	case groupNode:
+		return n.kind == nonCapture && dotBody(n.child)
+	case concatNode:
+		return len(n) == 1 && dotBody(n[0])
+	case repeatNode:
+		return !n.lazy && n.max == 1 && dotBody(n.child)
+	}
+	return false
+}
+
 // leadsWithDotStar reports whether n can begin with a greedy unbounded
 // repeat of ".".
 func leadsWithDotStar(n node) bool {
 	switch n := n.(type) {
 	case repeatNode:
-		c, ok := n.child.(classNode)
-		return ok && c.any && n.max == -1 && !n.lazy || leadsWithDotStar(n.child)
+		return n.max == -1 && !n.lazy && dotBody(n.child) || leadsWithDotStar(n.child)
 	case groupNode:
 		return n.kind < ahead && leadsWithDotStar(n.child)
 	case concatNode:
@@ -408,7 +423,7 @@ func hasFoldSK(n node) bool {
 func unbounded(n node) bool {
 	switch n := n.(type) {
 	case repeatNode:
-		return n.max != 0 && (n.max == -1 || unbounded(n.child))
+		return n.max != 0 && canConsume(n.child) && (n.max == -1 || unbounded(n.child))
 	case groupNode:
 		return n.kind < ahead && unbounded(n.child)
 	case concatNode:
