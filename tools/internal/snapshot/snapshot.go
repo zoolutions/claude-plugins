@@ -35,8 +35,13 @@ var tierLine = regexp.MustCompile(`(?m)^Flow-Tier: ([^ \t\n\v\f\r]+)$`)
 var identity = []string{"GIT_AUTHOR_NAME=flow", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=flow", "GIT_COMMITTER_EMAIL="}
 
 // Error is FlowSnapshot::Error: check turns it into a full decision,
-// record and prune let it reach the command line (exit 1).
-type Error struct{ Msg string }
+// record and prune let it reach the command line (exit 1). args are the
+// first two arguments of the git command that failed, which its message
+// names.
+type Error struct {
+	Msg  string
+	args []string
+}
 
 func (e *Error) Error() string { return e.Msg }
 
@@ -64,6 +69,10 @@ type Change struct{ Status, Path string }
 type Decision struct {
 	Mode, Reason, Since, Now string
 	Changes                  []Change
+	// argv: the reason carries the bytes of --branch or --base (the
+	// snapshot ref, or a git command naming one), past ASCII, which Ruby
+	// cannot render under a locale that is not UTF-8.
+	argv bool
 }
 
 // Record snapshots the working tree under the branch's ref, after pruning
@@ -140,9 +149,26 @@ func Prune(system sys.System, root string) ([]string, error) {
 func Check(system sys.System, o Options) (Decision, error) {
 	d, err := check(system, o)
 	if e, ok := err.(*Error); ok {
-		return full("git error: " + e.Msg), nil
+		d = full("git error: " + e.Msg)
+		d.argv = namesArgument(e.args, o)
+		return d, nil
 	}
 	return d, err
+}
+
+// namesArgument is whether a git command's first two arguments, which its
+// error names, hold --base or a ref built from --branch, past ASCII.
+func namesArgument(args []string, o Options) bool {
+	if len(args) < 2 {
+		return false
+	}
+	switch args[0] {
+	case "merge-base":
+		return highBytes(o.Base)
+	case "check-ref-format":
+		return o.Branch != nil && highBytes(*o.Branch)
+	}
+	return false
 }
 
 func check(system sys.System, o Options) (Decision, error) {
@@ -154,12 +180,17 @@ func check(system sys.System, o Options) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
+	refArg := o.Branch != nil && highBytes(*o.Branch)
 	if _, ok, err := try(system, top, "rev-parse", "--verify", "--quiet", ref); err != nil || !ok {
-		return full("no validated snapshot at " + ref), err
+		d := full("no validated snapshot at " + ref)
+		d.argv = refArg
+		return d, err
 	}
 	since, ok, err := try(system, top, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil || !ok {
-		return full(ref + " is not a readable commit"), err
+		d := full(ref + " is not a readable commit")
+		d.argv = refArg
+		return d, err
 	}
 	reason, err := historyReason(system, top, since, o.Base)
 	if err == nil && reason == "" {

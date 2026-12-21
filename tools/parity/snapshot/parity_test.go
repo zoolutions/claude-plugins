@@ -176,6 +176,37 @@ func ptr(s string) *string { return &s }
 // tail ends every scenario: prune and record mutate, so they come last.
 var tail = []step{cmd("prune"), cmd("record", "--tier", "standard"), cmd("check", "--tier", "standard"), cmd("record"), cmd("check"), cmd("prune")}
 
+var cLocale = []string{"LC_ALL=C", "LANG=C"}
+
+// tmpDirs are TMPDIR values Dir.tmpdir passes over, made by TestParity: a
+// file, a directory that is not writable, one world-writable without the
+// sticky bit.
+var tmpDirs []string
+
+func makeTmpDirs(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "file")
+	locked := filepath.Join(root, "locked")
+	open := filepath.Join(root, "open")
+	os.WriteFile(file, nil, 0o644)
+	os.Mkdir(locked, 0o555)
+	os.Mkdir(open, 0o755)
+	os.Chmod(open, 0o777)
+	tmpDirs = []string{"/nonexistent/tmp", "relative/missing", "~/nonexistent", file, locked, open, ""}
+}
+
+func tmpdirSteps() []step {
+	steps := []step{write("app/new.rb", "seen\n")}
+	for _, dir := range tmpDirs {
+		env := []string{"TMPDIR=" + dir, "TMP=/nonexistent/too", "TEMP="}
+		steps = append(steps,
+			step{args: []string{"record", "--tier", "standard"}, root: true, env: env},
+			step{args: []string{"check", "--tier", "standard"}, root: true, env: env},
+			step{args: []string{"check"}, env: env})
+	}
+	return steps
+}
+
 func scenarios() []scenario {
 	seen := write("app/new.rb", "seen\n")
 	fixed := write("app/new.rb", "fixed\n")
@@ -253,6 +284,14 @@ func scenarios() []scenario {
 			f.git("update-ref", "refs/flow/validated/work", sha)
 		})}},
 		{name: "outside a repository", bare: true},
+		{name: "temporary directories", steps: tmpdirSteps()},
+		{name: "a path that holds the branch's bytes", steps: []step{
+			{args: []string{"record", "--branch", "é"}, root: true, env: cLocale},
+			write("app/é.rb", "x\n"),
+			{args: []string{"check", "--branch", "é"}, root: true, env: cLocale},
+			{args: []string{"check", "--branch", "é", "--base", "origin/é"}, root: true, env: cLocale},
+			{args: []string{"check", "--branch", "é"}, root: true},
+		}},
 		{name: "locales", steps: []step{seen, cmd("record"), fixed,
 			{args: []string{"check", "--branch", "café"}, root: true, env: []string{"LC_ALL=C", "LANG=C"}},
 			{args: []string{"check", "--branch", "café"}, root: true},
@@ -324,6 +363,7 @@ func TestParity(t *testing.T) {
 		t.Fatalf("build: %s", out)
 	}
 	env := baseEnv(t)
+	makeTmpDirs(t)
 	var cases atomic.Int64
 
 	for _, s := range scenarios() {

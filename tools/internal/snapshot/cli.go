@@ -94,7 +94,7 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 	case "check":
 		d, err := Check(system, o)
 		if err == nil && d.Mode == "full" {
-			err = mixedEncodings(system, d.Reason, o)
+			err = mixedEncodings(system, d)
 		}
 		if err != nil {
 			return die(stderr, err)
@@ -118,15 +118,9 @@ func Run(system sys.System, args []string, stdin io.Reader, stdout, stderr io.Wr
 // reason carries an argument's bytes past ASCII under a locale that is not
 // UTF-8: ARGV is then BINARY (US-ASCII on Linux), which does not join the
 // "—" of the rendered line.
-func mixedEncodings(system sys.System, reason string, o Options) error {
-	values := []string{o.Base}
-	if o.Branch != nil {
-		values = append(values, *o.Branch)
-	}
-	for _, v := range values {
-		if highBytes(v) && strings.Contains(reason, v) && !utf8Locale(system) {
-			return &crash{"incompatible character encodings"}
-		}
+func mixedEncodings(system sys.System, d Decision) error {
+	if d.argv && !utf8Locale(system) {
+		return &crash{"incompatible character encodings"}
 	}
 	return nil
 }

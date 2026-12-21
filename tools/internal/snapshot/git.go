@@ -11,9 +11,9 @@ import (
 // tree is the working tree as a tree object, built in a copy of the index
 // so the stat cache is reused and the real index is left alone.
 func tree(system sys.System, top string) (string, error) {
-	dir, err := system.MkdirTemp("", "flow-snapshot")
+	dir, err := mktmpdir(system)
 	if err != nil {
-		return "", &crash{err.Error()}
+		return "", err
 	}
 	defer system.RemoveAll(dir)
 	index := rubyish.Join(dir, "index")
@@ -52,7 +52,7 @@ func refFor(system sys.System, top string, branch *string) (string, error) {
 		name = strip(out)
 	}
 	if name == "" {
-		return "", &Error{"no branch (detached HEAD)"}
+		return "", &Error{Msg: "no branch (detached HEAD)"}
 	}
 	ref := refPrefix + name
 	if _, err := git(system, top, "check-ref-format", ref); err != nil {
@@ -96,7 +96,7 @@ func gitEnv(system sys.System, dir string, env []string, args ...string) (string
 		if len(first) > 2 {
 			first = first[:2]
 		}
-		return "", &Error{"git " + strings.Join(first, " ") + ": " + strip(string(res.Stderr))}
+		return "", &Error{Msg: "git " + strings.Join(first, " ") + ": " + strip(string(res.Stderr)), args: first}
 	}
 	return rubyish.Scrub(res.Stdout), nil
 }

@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -90,5 +91,53 @@ func TestRenderWithNoChanges(t *testing.T) {
 	want := "Validator mode: delta since aaaaaaa\nsince: " + since + "\nnow: " + now + "\nread: git diff " + since + " " + now + " -- <path>\nchanged:\n(nothing)"
 	if got := Render(Decision{Mode: "delta", Since: since, Now: now}); got != want {
 		t.Errorf("render = %q", got)
+	}
+}
+
+// Dir.mktmpdir skips a TMPDIR that is missing, not a directory, not
+// writable or world-writable without the sticky bit, for TMP, TEMP, the
+// system's temporary directory, /tmp and ".".
+func TestATemporaryDirectoryIsFoundAsDirTmpdirFindsIt(t *testing.T) {
+	r := newRepo(t)
+	r.write("app/new.rb", "seen\n")
+	file := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(file, nil, 0o644)
+	locked := filepath.Join(t.TempDir(), "locked")
+	os.Mkdir(locked, 0o555)
+	open := filepath.Join(t.TempDir(), "open")
+	os.Mkdir(open, 0o777)
+	os.Chmod(open, 0o777)
+	for _, tmp := range []string{"/nonexistent/tmp", "relative/missing", file, locked, open, ""} {
+		t.Setenv("TMPDIR", tmp)
+		t.Setenv("TMP", "/nonexistent/too")
+		sha := r.record()
+		if !matches(`\A[0-9a-f]{40}\z`, sha) {
+			t.Errorf("TMPDIR=%q: record = %q", tmp, sha)
+		}
+		if d := r.check(); d.Mode != "delta" {
+			t.Errorf("TMPDIR=%q: check = %+v", tmp, d)
+		}
+		if entries, _ := os.ReadDir(open); len(entries) != 0 {
+			t.Errorf("TMPDIR=%q: a world-writable directory was used", tmp)
+		}
+	}
+}
+
+// The reason names a git path that holds --branch's bytes, but does not
+// carry the argument: Ruby renders it under C.
+func TestAReasonThatOnlyResemblesAnArgumentRendersUnderC(t *testing.T) {
+	r := newRepo(t)
+	env := []string{"LC_ALL=C", "LANG=C"}
+	if _, errs, code := cli(t, r.dir, env, "record", "--branch", "é"); code != 0 {
+		t.Fatalf("record = %d %s", code, errs)
+	}
+	r.write("app/é.rb", "x\n")
+	out, errs, code := cli(t, r.dir, env, "check", "--branch", "é")
+	if code != 0 || out != "Validator mode: full — app/é.rb: a rigor-critical path the earlier passes did not see\n" {
+		t.Errorf("check = %d %q %s", code, out, errs)
+	}
+	out, _, code = cli(t, r.dir, env, "check", "--branch", "é", "--base", "origin/é")
+	if code != 1 || out != "" {
+		t.Errorf("a base past ASCII in a git error = %d %q", code, out)
 	}
 }
