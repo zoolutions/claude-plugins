@@ -79,7 +79,15 @@ func (e *emitter) node(n node) bool {
 		}
 		return e.write(open) && e.node(n.child) && e.write(")")
 	case repeatNode:
-		if !e.write("(?:") || !e.node(n.child) || !e.write(")") {
+		// regexp2 multiplies a repeat of a repeat into one loop, which
+		// backtracks in another order than Onigmo's two: inside an atomic
+		// group (?>(?:[ab]{2,4})+)b would miss "aaaab". An empty look-ahead
+		// between them keeps the loops apart.
+		sep := ""
+		if _, ok := loopBody(n.child).(repeatNode); ok {
+			sep = "(?=)"
+		}
+		if !e.write("(?:") || !e.node(n.child) || !e.write(sep+")") {
 			return false
 		}
 		q := ""
@@ -218,4 +226,24 @@ func pairAt(seq concatNode, i int) int {
 		}
 	}
 	return 0
+}
+
+// loopBody is n without the groups regexp2 drops when it reduces a loop.
+func loopBody(n node) node {
+	for {
+		switch g := n.(type) {
+		case groupNode:
+			if g.kind == atomic || g.kind >= ahead {
+				return n
+			}
+			n = g.child
+		case concatNode:
+			if len(g) != 1 {
+				return n
+			}
+			n = g[0]
+		default:
+			return n
+		}
+	}
 }
