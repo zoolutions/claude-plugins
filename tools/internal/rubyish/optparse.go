@@ -18,6 +18,11 @@ type Opt struct {
 	Integer bool   // convert with OptionParser's Integer acceptor
 	Flag    bool   // takes no argument (OptionParser's NoArgument)
 	Desc    string // the description --help shows beside it
+	// Enum is an Array acceptor (`o.on("--tier TIER", %w[light ...])`): the
+	// value is completed against it, case-sensitively, as option names are
+	// completed, and stored completed; no match is an invalid argument,
+	// more than one an ambiguous argument.
+	Enum []string
 	// Check is the option's block, run on the value in argv order: an
 	// error there stops the parse as a ParseError (InvalidArgument), or
 	// as itself when it is a *Raise.
@@ -214,31 +219,75 @@ func (p *parser) complete(name string, icase bool) (switchDef, string) {
 	return switchDef{}, "invalid option"
 }
 
-func (p *parser) take(o Opt, val string) (bool, error) {
+// take runs the option's acceptor and block on val. It returns the
+// ParseError's kind when val is refused ("invalid argument", "ambiguous
+// argument"), "" when it is taken.
+func (p *parser) take(o Opt, val string) (string, error) {
+	if o.Enum != nil {
+		completed, why := p.completeEnum(o.Enum, val)
+		if why != "" {
+			return why, nil
+		}
+		val = completed
+	}
 	p.parsed.Order = append(p.parsed.Order, o.Name)
 	if o.Check != nil {
 		if err := o.Check(val); err != nil {
 			var raised *Raise
 			if errors.As(err, &raised) {
-				return false, err
+				return "", err
 			}
-			return false, nil
+			return "invalid argument", nil
 		}
 	}
 	if o.Flag {
 		p.parsed.Flags[o.Name] = true
-		return true, nil
+		return "", nil
 	}
 	if !o.Integer {
 		p.parsed.Strings[o.Name] = val
 		p.parsed.Lists[o.Name] = append(p.parsed.Lists[o.Name], val)
-		return true, nil
+		return "", nil
 	}
 	v, ok := Integer(val)
-	if ok {
-		p.parsed.Integers[o.Name] = v
+	if !ok {
+		return "invalid argument", nil
 	}
-	return ok, nil
+	p.parsed.Integers[o.Name] = v
+	return "", nil
+}
+
+// completeEnum is OptionParser::CompletingHash#match: an exact value first,
+// then the values the completion pattern matches (case-sensitive); one, or
+// one that is a prefix of all the others, wins.
+func (p *parser) completeEnum(values []string, val string) (string, string) {
+	for _, v := range values {
+		if v == val {
+			return v, ""
+		}
+	}
+	pattern := completionPattern(val, false, p.UTF8)
+	var hits []string
+	for _, v := range values {
+		if pattern.MatchString(v) {
+			hits = append(hits, v)
+		}
+	}
+	if len(hits) == 0 {
+		return "", "invalid argument"
+	}
+	canon := hits[0]
+	for _, hit := range hits[1:] {
+		if len(hit) < len(canon) {
+			canon = hit
+		}
+	}
+	for _, hit := range hits {
+		if !strings.HasPrefix(hit, canon) {
+			return "", "ambiguous argument"
+		}
+	}
+	return canon, ""
 }
 
 // help is OptionParser#help: the banner, then a line per option, its
@@ -361,10 +410,10 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if eq {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				if ok, err := p.take(sw.opt, ""); err != nil {
+				if why, err := p.take(sw.opt, ""); err != nil {
 					return p.parsed, err
-				} else if !ok {
-					return nil, &Error{"invalid argument: " + arg}
+				} else if why != "" {
+					return nil, &Error{why + ": " + arg}
 				}
 				continue
 			}
@@ -382,13 +431,13 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			if sw.kind == bash {
 				return nil, &Exit{Code: 0, Stdout: p.candidates(val)}
 			}
-			if ok, err := p.take(sw.opt, val); err != nil {
+			if why, err := p.take(sw.opt, val); err != nil {
 				return p.parsed, err
-			} else if !ok {
+			} else if why != "" {
 				if fromNext {
-					return nil, &Error{"invalid argument: " + arg + " " + val}
+					return nil, &Error{why + ": " + arg + " " + val}
 				}
-				return nil, &Error{"invalid argument: " + arg}
+				return nil, &Error{why + ": " + arg}
 			}
 		case len(arg) > 1 && arg[0] == '-':
 			r, size := utf8.DecodeRuneInString(arg[1:])
@@ -415,10 +464,10 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if strings.HasPrefix(rest, "=") {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				if ok, err := p.take(sw.opt, ""); err != nil {
+				if why, err := p.take(sw.opt, ""); err != nil {
 					return p.parsed, err
-				} else if !ok {
-					return nil, &Error{"invalid argument: " + arg}
+				} else if why != "" {
+					return nil, &Error{why + ": " + arg}
 				}
 				if more := "-" + strings.TrimLeft(rest, "-"); rest != "" && more != "-" {
 					args = append(append(append([]string(nil), args[:i]...), more), args[i:]...)
@@ -438,13 +487,13 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				}
 				val, fromNext = v, true
 			}
-			if ok, err := p.take(sw.opt, val); err != nil {
+			if why, err := p.take(sw.opt, val); err != nil {
 				return p.parsed, err
-			} else if !ok {
+			} else if why != "" {
 				if fromNext {
-					return nil, &Error{"invalid argument: " + arg + " " + val}
+					return nil, &Error{why + ": " + arg + " " + val}
 				}
-				return nil, &Error{"invalid argument: " + arg}
+				return nil, &Error{why + ": " + arg}
 			}
 		default:
 			if p.Posix {

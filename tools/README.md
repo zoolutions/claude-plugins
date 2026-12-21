@@ -10,7 +10,7 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it, an ordered Hash, `JSON.generate` and `pretty_generate`, `Float#to_s` and `#round` |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument, an Array acceptor), the json gem's strict parse, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it, an ordered Hash, `JSON.generate` and `pretty_generate`, `Float#to_s` and `#round` |
 | `internal/rubyre` | Ruby (Onigmo) regexps translated to regexp2 with Ruby's meaning, or rejected with the construct named; the Unicode tables it needs are generated from Ruby 3.4 (`parity/gen_rubyre_classes.rb`) |
 | `internal/effort` | `effort.rb` (`flow-tools effort`), and the part budget shares: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/effort/corpus` | effort's command-line corpus: synthetic transcript trees and the stub `git` and `gh` answers its parity job and golden replay run on |
@@ -58,9 +58,10 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 (cd tools && go test -tags parity ./parity/rigor -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/effort -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/load -v -count=1)
+(cd tools && go test -tags parity ./parity/snapshot -v -count=1 -timeout 40m)
 ```
 
-budget, effort and load print their case count and 0 mismatches; rigor logs its case counts and fails on any difference. Ported: `budget`, `effort`, `load`, `rigor`.
+budget, effort and load print their case count and 0 mismatches; rigor and snapshot log their case counts and fail on any difference. Ported: `budget`, `effort`, `load`, `rigor`, `snapshot`.
 
 effort's job runs both on every case of `internal/effort/corpus` with a stub `git` and `gh` on
 `PATH` that log their arguments and stdin (the `--write` body included), and compares stdout, the
@@ -123,3 +124,11 @@ written by its `parity/gen_*.rb` with Ruby 3.4's default gems. Rigor differs fro
   there matches the same label in the rigor file, which Ruby's differing encodings never match.
 - `sort_by(&:path)` is stable here and not stable in Ruby. With `--since`, the reasons for one path
   changed in two commits may come in a different order.
+
+`parity/snapshot` builds each repository state twice, one copy per side, with the commit dates
+fixed so a snapshot recorded on either side has the same sha, and compares every command of the
+scenario byte for byte (paths aside), under UTF-8, C and `POSIXLY_CORRECT`, without git and in a
+removed working directory. snapshot differs from the script on stderr only: messages start with
+`flow-tools snapshot:`, and where Ruby dies with a backtrace (git cannot start, the working
+directory is gone, an argument or a git message invalid in the locale's encoding) the port prints
+one line, both exiting 1; a locale whose codeset is neither UTF-8 nor ASCII is read as C.

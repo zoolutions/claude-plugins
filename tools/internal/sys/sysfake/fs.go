@@ -212,6 +212,18 @@ func (f *Fake) Stat(path string) (fs.FileInfo, error) {
 	return nil, pathError("stat", path, fs.ErrNotExist)
 }
 
+// Writable is true for a path that exists and is not marked ReadOnly.
+func (f *Fake) Writable(path string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("Writable", path)
+	resolved, err := f.resolve(path, true)
+	if err != nil || f.kindOf(resolved) == kindMissing {
+		return false
+	}
+	return !f.ReadOnly[resolved]
+}
+
 func (f *Fake) Readlink(path string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

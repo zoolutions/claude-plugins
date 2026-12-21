@@ -298,3 +298,16 @@ func TestMkdirTempFollowsLinksAndNeverReuses(t *testing.T) {
 		t.Errorf("MkdirTemp reused an existing path: %q, %v", got, err)
 	}
 }
+
+func TestFakeWritable(t *testing.T) {
+	fake := sysfake.New()
+	fake.Dirs["/tmp"] = true
+	fake.Dirs["/ro"] = true
+	fake.ReadOnly["/ro"] = true
+	fake.Files["/tmp/file"] = nil
+	for path, want := range map[string]bool{"/tmp": true, "/tmp/file": true, "/ro": false, "/missing": false} {
+		if got := fake.Writable(path); got != want {
+			t.Errorf("Writable(%s) = %v, want %v", path, got, want)
+		}
+	}
+}
