@@ -82,10 +82,12 @@ func (e *emitter) node(n node) bool {
 		// regexp2 multiplies a repeat of a repeat into one loop, which
 		// backtracks in another order than Onigmo's two: inside an atomic
 		// group (?>(?:[ab]{2,4})+)b would miss "aaaab". An empty look-ahead
-		// between them keeps the loops apart.
-		sep := ""
-		if _, ok := loopBody(n.child).(repeatNode); ok {
-			sep = "(?=)"
+		// after any body that is not one character keeps the loops apart,
+		// whatever regexp2 strips around the inner one ((?:)X+, X+x{0}).
+		sep := "(?=)"
+		switch loopBody(n.child).(type) {
+		case litNode, classNode:
+			sep = ""
 		}
 		if !e.write("(?:") || !e.node(n.child) || !e.write(sep+")") {
 			return false
