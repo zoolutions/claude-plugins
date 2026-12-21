@@ -100,6 +100,15 @@ func TestRealFiles(t *testing.T) {
 	if _, err := real.ReadFile(filepath.Join(dir, "missing")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("ReadFile of a missing file: %v", err)
 	}
+	if got, err := real.ReadFileHead(link, 4); err != nil || string(got) != "cont" {
+		t.Errorf("ReadFileHead(4) = %q, %v", got, err)
+	}
+	if got, err := real.ReadFileHead(file, 100); err != nil || string(got) != "content" {
+		t.Errorf("ReadFileHead(100) = %q, %v", got, err)
+	}
+	if _, err := real.ReadFileHead(filepath.Join(dir, "missing"), 1); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("ReadFileHead of a missing file: %v", err)
+	}
 	if info, err := real.Lstat(link); err != nil || info.Mode()&fs.ModeSymlink == 0 {
 		t.Errorf("Lstat(link) = %v, %v", info, err)
 	}

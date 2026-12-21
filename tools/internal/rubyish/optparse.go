@@ -44,6 +44,7 @@ type Parsed struct {
 	Integers map[string]*big.Int
 	Lists    map[string][]string
 	Flags    map[string]bool
+	Order    []string // the options taken, in order, as their callbacks run
 	Rest     []string // the arguments that are no option, in order
 }
 
@@ -214,6 +215,7 @@ func (p *parser) complete(name string, icase bool) (switchDef, string) {
 }
 
 func (p *parser) take(o Opt, val string) (bool, error) {
+	p.parsed.Order = append(p.parsed.Order, o.Name)
 	if o.Check != nil {
 		if err := o.Check(val); err != nil {
 			var raised *Raise
@@ -222,6 +224,10 @@ func (p *parser) take(o Opt, val string) (bool, error) {
 			}
 			return false, nil
 		}
+	}
+	if o.Flag {
+		p.parsed.Flags[o.Name] = true
+		return true, nil
 	}
 	if !o.Integer {
 		p.parsed.Strings[o.Name] = val
@@ -290,8 +296,13 @@ func (p *parser) compsys(name string) string {
 // long one's name from its first letter and takes the rest of its word, "="
 // included (-v=3 is "=3"), else the next word; "--" ends the options. It
 // returns *Exit for a built-in that exits, *Error for a ParseError and
-// *Raise for an ArgumentError. --version=NAME, where Ruby would look NAME
+// *Raise for an ArgumentError, with what was parsed before it (the
+// callbacks that already ran). --version=NAME, where Ruby would look NAME
 // up as a constant and print its VERSION, always reports no version.
+//
+// A Flag takes no argument: "--json=x" is a needless argument; "-jx" is -j
+// then -x, and "-j-" is -j alone, as OptionParser re-reads the rest of the
+// word as another short option.
 func Parse(args []string, spec Spec) (*Parsed, error) {
 	p := &parser{Spec: spec, parsed: &Parsed{Strings: map[string]string{}, Integers: map[string]*big.Int{},
 		Lists: map[string][]string{}, Flags: map[string]bool{}}}
@@ -320,7 +331,7 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			return p.parsed, nil
 		}
 		if p.UTF8 && !utf8.ValidString(arg) {
-			return nil, errInvalidUTF8
+			return p.parsed, errInvalidUTF8
 		}
 		switch {
 		case strings.HasPrefix(arg, "--"):
@@ -350,14 +361,18 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if eq {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				p.parsed.Flags[sw.opt.Name] = true
+				if ok, err := p.take(sw.opt, ""); err != nil {
+					return p.parsed, err
+				} else if !ok {
+					return nil, &Error{"invalid argument: " + arg}
+				}
 				continue
 			}
 			fromNext := false
 			if !eq {
 				v, ok, err := next(&i)
 				if err != nil {
-					return nil, err
+					return p.parsed, err
 				}
 				if !ok {
 					return nil, &Error{"missing argument: " + arg}
@@ -368,7 +383,7 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				return nil, &Exit{Code: 0, Stdout: p.candidates(val)}
 			}
 			if ok, err := p.take(sw.opt, val); err != nil {
-				return nil, err
+				return p.parsed, err
 			} else if !ok {
 				if fromNext {
 					return nil, &Error{"invalid argument: " + arg + " " + val}
@@ -400,7 +415,11 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				if strings.HasPrefix(rest, "=") {
 					return nil, &Error{"needless argument: " + arg}
 				}
-				p.parsed.Flags[sw.opt.Name] = true
+				if ok, err := p.take(sw.opt, ""); err != nil {
+					return p.parsed, err
+				} else if !ok {
+					return nil, &Error{"invalid argument: " + arg}
+				}
 				if more := "-" + strings.TrimLeft(rest, "-"); rest != "" && more != "-" {
 					args = append(append(append([]string(nil), args[:i]...), more), args[i:]...)
 				}
@@ -412,7 +431,7 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 			if rest == "" {
 				v, ok, err := next(&i)
 				if err != nil {
-					return nil, err
+					return p.parsed, err
 				}
 				if !ok {
 					return nil, &Error{"missing argument: " + arg}
@@ -420,7 +439,7 @@ func Parse(args []string, spec Spec) (*Parsed, error) {
 				val, fromNext = v, true
 			}
 			if ok, err := p.take(sw.opt, val); err != nil {
-				return nil, err
+				return p.parsed, err
 			} else if !ok {
 				if fromNext {
 					return nil, &Error{"invalid argument: " + arg + " " + val}

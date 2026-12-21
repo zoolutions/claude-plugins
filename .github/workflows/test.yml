@@ -112,6 +112,9 @@ jobs:
       - name: budget
         working-directory: tools
         run: go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m
+      - name: rigor
+        working-directory: tools
+        run: go test -tags parity ./parity/rigor -v -count=1 -timeout 40m
       - name: effort
         working-directory: tools
         run: go test -tags parity ./parity/effort -v -count=1 -timeout 40m

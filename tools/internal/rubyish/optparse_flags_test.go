@@ -103,3 +103,16 @@ func TestHelpPrintsDescriptionsAtColumn38(t *testing.T) {
 		t.Errorf("-h --pr x: %v", err)
 	}
 }
+
+func TestAFlagWhoseCheckFailsIsAnInvalidArgument(t *testing.T) {
+	spec := Spec{Prog: "t", Banner: "Usage: t", UTF8: true, Opts: []Opt{
+		{Name: "json", Flag: true, Check: func(string) error { return errors.New("no") }},
+	}}
+	for _, args := range [][]string{{"--json"}, {"-j"}} {
+		_, err := Parse(args, spec)
+		var pe *Error
+		if !errors.As(err, &pe) || pe.Msg != "invalid argument: "+args[0] {
+			t.Errorf("Parse(%q) = %v", args, err)
+		}
+	}
+}

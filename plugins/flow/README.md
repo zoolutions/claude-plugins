@@ -181,7 +181,7 @@ version: 1
 default: standard                    # a file no rule matches gets this tier
 critical:
   paths:   ["app/services/payments/", "db/migrate/**"]
-  signals:                           # Ruby regexps on ADDED lines only
+  signals:                           # regular expressions (Ruby syntax; see below) on ADDED lines only
     - "with_lock"                    # any file
     - { pattern: "_cents\\b", paths: ["app/**"] }   # only added lines in these files
   labels:  ["risk:high"]
@@ -194,8 +194,8 @@ The rules:
   line, or a PR label.
 - Renames match on both paths, and a deleted file counts too.
 - Signals and labels only ever raise the tier.
-- Globs are `File.fnmatch` with `FNM_PATHNAME | FNM_EXTGLOB | FNM_DOTMATCH`. `dir/` and `dir/**` mean
-  everything under `dir`.
+- Globs have `File.fnmatch` semantics (`FNM_PATHNAME | FNM_EXTGLOB | FNM_DOTMATCH`), implemented in
+  Go. `dir/` and `dir/**` mean everything under `dir`.
 - The configuration comes from the base, so a change never chooses its own gate. `--base` reads
   AGENTS.md and the rigor file at `git merge-base <base> HEAD`; `--since <sha>` reads them at that
   sha. `--files -` (planning, no diff yet) and an explicit `--config <path>` read the working tree.
@@ -221,3 +221,78 @@ flow-tools rigor --base origin/main [--summary | --json] [--labels a,b]
 printf '%s\n' <paths> | flow-tools rigor --files -     # planned files, no diff yet
 flow-tools rigor --since <sha>                          # only this PR's own commits since <sha>
 ```
+
+### Signal pattern syntax
+
+Signals are written in Ruby's regexp syntax. By default `flow-tools rigor` runs the Ruby script,
+which matches them with Ruby, until a release lists `rigor` in `tools.lock` (#75); with
+`FLOW_TOOLS_DEV=1` it runs the Go port (regexp2, after translation), which matches them the same
+way Ruby 3.4 does and refuses what it cannot. A signal is a regexp, not a substring: `a.b`
+matches `axb`. The translation keeps Ruby's meaning where Go's engines differ: `\w`, `\d`, `\s` and
+`\h` are ASCII (`\s` includes `\v`), `\b` and `[[:alpha:]]`-style brackets are Unicode, `(?i)` folds
+as Ruby does (`ſ` matches `s`, `ß` matches `ss`), `^`, `$` and `.` work on lines, `a{,2}` is `a{0,2}`,
+`a{2}?` is optional and `(?i)` in the middle of a group applies to the rest of it, later branches
+included.
+
+A construct Ruby accepts but the port cannot match exactly is rejected: the rigor file is invalid,
+the change is critical, and the `--json` reason reads `bad signal "<pattern>": not supported:
+<construct>`. A pattern Ruby itself rejects is a bad signal too. Matching one line stops after 2 s
+(Ruby has no limit); a timeout is critical as well.
+
+| Rejected construct | Example | Write instead |
+|---|---|---|
+| possessive quantifier | `a++`, `a*+`, `a?+` | an atomic group: `(?>a+)` |
+| subexpression call | `\g<name>` | — |
+| keep | `\K` | a look-behind: `(?<=a)b` |
+| linebreak, grapheme, \N or \O escape | `\R`, `\X`, `\N`, `\O` | — |
+| search-start anchor | `\G` | — |
+| absence operator | `(?~abc)` | — |
+| conditional group | `(?(1)a\|b)` | — |
+| class intersection | `[a-z&&[^aeiou]]` | list the characters |
+| property name | `\p{Alpha}` spelled otherwise, scripts such as `\p{Greek}` | a listed name: `\p{L}`, `\p{Alpha}`, `[[:alpha:]]` |
+| property without braces | `\pL` | `\p{L}` |
+| \u{...} escape | `\u{1F600}` | `\uXXXX` or the character itself |
+| octal escape or multi-digit backreference | `\0`, `\012`, `\10` | the same byte as `\xNN`: `\x00` for `\0`, `\x0A` for `\012`, `\x08` for `\10` (after ten groups `\10` is a backreference, which has no replacement) |
+| control or meta escape | `\cA`, `\C-a` (Ruby itself refuses `\M-a` in a UTF-8 pattern) | `\x01` for `\cA` and `\C-a` |
+| escaped letter, digit or non-ASCII character Ruby reads as itself | `\y`, `\é`, `[\A]` | the character itself |
+| charset option | `(?a)`, `(?d)`, `(?u)` | — |
+| backreference | `(a)\1`, `\k<name>` | spell the text out |
+| duplicate or non-ASCII group name | `(?<a>x)(?<a>y)`, `(?<é>x)` | distinct ASCII names |
+| non-ASCII literal under (?i) | `(?i)é` | a class: `[éÉ]` |
+| non-ASCII class member, property or POSIX bracket under (?i) | `(?i)[é]`, `(?i)\p{Lu}` | drop `(?i)` for that part: `(?-i:[éÉ])` |
+| case-folded pair across a one-letter class under (?i) | `(?i)[s]s` | write the letters plainly: `(?i)ss` |
+| "[:" that is not a POSIX bracket | `[[:foo]]` | `[:]` first or last: `[a:]` |
+| class holding ß or a ligature under (?i) | `(?i)[^a-z]`, `(?i)[\W]` (a negated class holds them) | `(?-i:[^a-zA-Z])` |
+| case-folded pair inside a look-behind under (?i) | `(?i)(?<=ss)b` | `(?<=[sS][sS])b` |
+| (?i) s or k before more of the pattern | `(?i:s)t`, `(?i)(?:s\|a)t`, `(?i:\w)t`, `(?i:s)(?:é\|😀)` (Ruby misses `ſ` and `K` there) | end the pattern with the case-folded run (a group or an option splits it), or follow the run with `*` or `+`: `(?i)st`, `(?i)secret\s*=` |
+| repeat of two or more copies that can match empty | `(?:\B\|x){3}`, `(?:x?){2}` (Ruby leaves the loop after an empty copy: `(?:\B\|x){3}$` misses `xx`) | repeat the part that consumes, with the bounds you mean: `(?:x?){2}` is `x{0,2}` |
+| greedy class before a (?i) literal | `[A-Z_]+(?i:key)`, `[^a]*(?i:a)` (Ruby misses `API_KEY` and `1A`: it makes the repeat possessive) | make the repeat lazy: `[A-Z_]+?(?i:key)` (a look-ahead, `(?:x+)?` and `(?i)\W+` count too) |
+| (?i) s or k with \z or \Z | `(?i)s\z` (Ruby misses `ſ` and `K` there) | `$`, or `(?-i:[sS])\z` |
+| repeat of s, t, f, i or l under (?i) | `(?i)s{2}`, `(?i)(?:ts){2}`, `(?i)ss{1}` | write it out: `(?i)ss`, `(?i)tsts` |
+| ".*" after an anchor or look-around | `\B.+x`, `(?m)\z.*` | `[^\n]*`, or put the anchor after it |
+| isolated (?x) or (?-x) inside a group | `(?:a(?x) b)` | `(?x:...)` or `(?x)` at the start |
+| quantified anchor or look-around | `^*`, `\b+`, `(?=a)*` | drop the quantifier |
+| capture or look-behind inside a look-behind | `(?<=(a))b`, `(?<=(?<=a)b)c` | `(?<=(?:a))b` |
+| invalid interval under (?x) | `(?x)a{1, 2}` | `a{1,2}`, or `\{` for a brace |
+| "-" before a nested class | `[a-[y]]`, `[a[x]-[y]]` | `[a\-[y]]` |
+| comment then "?" after an opening parenthesis | `((?#c)?a)` | drop the comment |
+| comment with a backslash | `(?#a\)b)` | — |
+| nesting deeper than 200 | — | — |
+| case-folding expansion too large | `(?i)` and a long run of `s`, `f` | — |
+
+The YAML is read as Psych's `safe_load` reads it (Ruby 3.4, psych 5.2): only the first document, no
+aliases, no Ruby classes (a symbol, a date or `!ruby/object` is an error), `yes`/`no`/`on`/`off` are
+booleans while `y` and `n` are strings, `<<` merges, a duplicate key keeps its last value and a
+leading BOM counts as a column. A file Psych refuses is refused. Some files Psych loads are refused
+too, so they are critical:
+- a `?` inside an unquoted flow scalar (`[app/pay?.rb]`): quote it, `["app/pay?.rb"]`;
+- the `\/` escape in a double-quoted scalar: write `/`;
+- a tab in a line's leading white space (a blank line's too), even where YAML allows one: indent
+  with spaces;
+- `!!binary`, `!!omap`, a `!ruby/...` tag (`!ruby/object:Hash` too), and a mapping tagged `!!str`
+  with keys besides `str`.
+- a tag followed directly by a `,` in a flow collection (`[!a,b]`, `[!a, b]`): quote the value
+  instead of tagging an empty one.
+
+A syntax error is worded by yaml.v3, not libyaml. When a file holds both an unknown alias and an
+earlier error, the alias error is reported.

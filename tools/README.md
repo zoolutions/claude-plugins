@@ -10,7 +10,8 @@ plugin cache copies only the plugin directories, so users get the released binar
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
-| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser, the json gem's strict parse, `scrub`, `strip`, `split`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it, an ordered Hash, `JSON.generate` and `pretty_generate`, `Float#to_s` and `#round` |
+| `internal/rubyish` | the Ruby-compatible helpers a port needs for parity: OptionParser (switches with and without an argument), the json gem's strict parse, `scrub`, `strip`, `split`, `chomp`, `each_line`, `downcase`, `format("%.1f")`, `Float()` and `Integer()` as `Kernel` parses a string, `Integer#to_f`, `String#inspect`, `File.fnmatch`, `File.expand_path`, `File.join`, `Pathname#cleanpath`, `Dir.pwd`'s composed path on macOS, the locale that sets ARGV's encoding, `Time.local` with `TZ` as the C library reads it, an ordered Hash, `JSON.generate` and `pretty_generate`, `Float#to_s` and `#round` |
+| `internal/rubyre` | Ruby (Onigmo) regexps translated to regexp2 with Ruby's meaning, or rejected with the construct named; the Unicode tables it needs are generated from Ruby 3.4 (`parity/gen_rubyre_classes.rb`) |
 | `internal/effort` | `effort.rb` (`flow-tools effort`), and the part budget shares: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/effort/corpus` | effort's command-line corpus: synthetic transcript trees and the stub `git` and `gh` answers its parity job and golden replay run on |
 | `internal/<tool>` | one package per ported tool |
@@ -54,11 +55,12 @@ The parity job runs them with Ruby 3.4 and the json gem 3.3.0 (`gem install json
 
 ```bash
 (cd tools && go test -tags parity ./parity/budget -run TestParity -v -count=1 -timeout 40m)
+(cd tools && go test -tags parity ./parity/rigor -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/effort -v -count=1 -timeout 40m)
 (cd tools && go test -tags parity ./parity/load -v -count=1)
 ```
 
-Each prints its case count and 0 mismatches. Ported: `budget`, `effort`, `load`.
+budget, effort and load print their case count and 0 mismatches; rigor logs its case counts and fails on any difference. Ported: `budget`, `effort`, `load`, `rigor`.
 
 effort's job runs both on every case of `internal/effort/corpus` with a stub `git` and `gh` on
 `PATH` that log their arguments and stdin (the `--write` body included), and compares stdout, the
@@ -97,3 +99,27 @@ locale with arguments past ASCII and compares which runs raise. It differs from 
 stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a
 process), then once on the live process table, and prints `parity: identical`. `RUBY=/usr/bin/ruby`
 checks it against the Ruby the machine's schedules run today.
+
+`parity/rigor` runs `rigor.rb` and `flow-tools rigor` in the same git repositories (`TestParity`), and
+fuzzes the two pieces Ruby lends it against a Ruby oracle (`oracle.rb`): random signal patterns on
+random lines (`TestRegexpFuzz`), random globs on random paths (`TestGlobFuzz`) and random rigor files
+(`TestConfigFuzz`).
+`RIGOR_FUZZ_SEED`, `RIGOR_FUZZ_SCALE` and `RIGOR_FUZZ_ATOMS` widen a local run. Fixed corpora from Ruby
+run in `go test ./...`: `internal/rubyre/testdata/signal_patterns.json`,
+`internal/rubyish/testdata/glob_cases.json` and `internal/rigor/testdata/yaml_cases.json`, each
+written by its `parity/gen_*.rb` with Ruby 3.4's default gems. Rigor differs from the script here:
+- A signal pattern regexp2 cannot match as Onigmo does is rejected (`not supported: <construct>`;
+  `plugins/flow/README.md` lists them), so a rigor file Ruby reads may be critical here, never the
+  reverse. Matching stops after 2 s per line. A pattern Ruby crashes on (Onigmo aborts on some
+  `\k<name>` after an empty branch) is rejected too.
+- YAML: the rigor file goes through yaml.v3, with guards (`internal/rigor/yamlguard.go`) for what
+  libyaml refuses and yaml.v3 does not, so a file Psych refuses is never loaded. A few files Psych
+  loads are refused (`plugins/flow/README.md` lists them). `TestConfigFuzz` checks both directions
+  and logs the libyaml version Ruby links, which can differ between machines.
+- Error text: a YAML syntax error is yaml.v3's, not libyaml's, and a pattern both refuse may be worded
+  differently than Onigmo words it. stderr messages start with `flow-tools rigor:`; the usage banner after a usage error is printed bare, as the script prints it.
+- A non-UTF-8 locale: Ruby fails on a non-ASCII path from stdin or a non-ASCII `--config` name
+  (critical); the port reads them as UTF-8 bytes and classifies them. A non-ASCII `--labels` value
+  there matches the same label in the rigor file, which Ruby's differing encodings never match.
+- `sort_by(&:path)` is stable here and not stable in Ruby. With `--since`, the reasons for one path
+  changed in two commits may come in a different order.

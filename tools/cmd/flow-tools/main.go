@@ -9,6 +9,7 @@ import (
 	"github.com/zoolutions/claude-plugins/tools/internal/cli"
 	"github.com/zoolutions/claude-plugins/tools/internal/effort"
 	"github.com/zoolutions/claude-plugins/tools/internal/load"
+	"github.com/zoolutions/claude-plugins/tools/internal/rigor"
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
 
@@ -20,6 +21,7 @@ func program() cli.Program {
 		"budget": budget.Run,
 		"effort": effort.Run,
 		"load":   load.Run,
+		"rigor":  rigor.Run,
 	}}
 }
 
