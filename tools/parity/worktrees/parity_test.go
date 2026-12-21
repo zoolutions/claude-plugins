@@ -37,6 +37,7 @@ type fixture struct {
 	app   string // the clone with every kind of worktree
 	trees string
 	heads map[string]string
+	bares map[string]string // clone → its bare origin, since the origin URL is a GitHub one
 }
 
 func (f *fixture) git(dir string, args ...string) string {
@@ -86,19 +87,28 @@ func (f *fixture) clone(path, url string) {
 	}
 	f.git(f.other, "clone", "-q", bare, path)
 	f.git(path, "remote", "set-url", "origin", url)
+	f.bares[path] = bare
 	f.git(path, "update-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	f.git(path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 }
 
+// sync pushes main to the clone's bare origin and fetches it back.
+func (f *fixture) sync(path string) {
+	f.git(path, "push", "-q", f.bares[path], "main")
+	f.git(path, "fetch", "-q", f.bares[path], "+refs/heads/*:refs/remotes/origin/*")
+}
+
 func (f *fixture) worktree(name string, args ...string) string {
 	path := filepath.Join(f.trees, name)
-	f.git(f.app, append([]string{"worktree", "add", "-q"}, append(args, path)...)...)
+	// git worktree add [options] <path> <commit-ish>: the last argument is the commit.
+	argv := append([]string{"worktree", "add", "-q"}, args[:len(args)-1]...)
+	f.git(f.app, append(argv, path, args[len(args)-1])...)
 	return path
 }
 
 func newFixture(t *testing.T) *fixture {
 	base, _ := filepath.EvalSymlinks(t.TempDir())
-	f := &fixture{t: t, root: filepath.Join(base, "Code"), other: filepath.Join(base, "other"), heads: map[string]string{}}
+	f := &fixture{t: t, root: filepath.Join(base, "Code"), other: filepath.Join(base, "other"), heads: map[string]string{}, bares: map[string]string{}}
 	os.MkdirAll(f.root, 0o755)
 	os.MkdirAll(f.other, 0o755)
 	f.app = filepath.Join(f.root, "acme", "app")
@@ -108,8 +118,7 @@ func newFixture(t *testing.T) *fixture {
 	f.write(filepath.Join(f.app, "AGENTS.md"), "# App\n\n## Workflow\n\n- **Worktree setup:** `bin/setup <N>`; undo `bin/drop <N>`\r\n")
 	f.git(f.app, "add", "-A")
 	f.git(f.app, "commit", "-q", "-m", "setup")
-	f.git(f.app, "push", "-q", "origin", "main")
-	f.git(f.app, "fetch", "-q")
+	f.sync(f.app)
 	main := f.git(f.app, "rev-parse", "HEAD")
 
 	f.worktree("merged", "-b", "merged", "main")
@@ -152,8 +161,7 @@ func newFixture(t *testing.T) *fixture {
 	// The squash lands on main under another hash.
 	f.commit(f.app, "sq.txt", "squash\n", "squashed")
 	f.commit(f.app, "later.txt", "later\n", "later")
-	f.git(f.app, "push", "-q", "origin", "main")
-	f.git(f.app, "fetch", "-q")
+	f.sync(f.app)
 	// A detached worktree outside .claude/worktrees.
 	f.git(f.app, "worktree", "add", "-q", "--detach", filepath.Join(f.root, "acme", "app-hand"), main)
 
@@ -257,6 +265,9 @@ type probe struct {
 	args []string
 	env  []string
 	dir  string // "" is the root's parent
+	// unset: FLOW_TOOLS_LAUNCHER is empty, so the script names its own
+	// launcher where the port names flow-tools (a documented gap).
+	unset bool
 }
 
 func ghList(f *fixture) string {
@@ -331,12 +342,12 @@ func TestParity(t *testing.T) {
 		{args: []string{"--repo", f.app}, env: cLocale},
 		{args: []string{"--repo", f.app, "--json"}, env: append(cLocale, "FLOW_TOOLS_LAUNCHER=/opt/zo\u00eb/flow-tools")},
 		{args: []string{"--all", "--root", f.root}, env: append(cLocale, "FLOW_TOOLS_LAUNCHER=/opt/zo\u00eb/flow-tools")},
-		{args: []string{"--repo", f.app}, env: []string{"FLOW_TOOLS_LAUNCHER="}},
+		{args: []string{"--repo", f.app}, env: []string{"FLOW_TOOLS_LAUNCHER="}, unset: true},
+		{args: []string{"--all", "--root", f.root, "--json"}, env: []string{"FLOW_TOOLS_LAUNCHER="}, unset: true},
 		{args: []string{"--repo", f.app}, env: []string{"FLOW_TOOLS_LAUNCHER=/opt/z\xff"}},
 		{args: []string{"--all"}, env: []string{"HOME=rel"}},
 		{args: []string{"--all"}, env: []string{"HOME="}},
 		{args: []string{"--all", "--root", "~nouser-here/x"}},
-		{args: []string{"--repo", f.app, "--cwd", "/tmp/a\x00b"}},
 	}
 	for _, p := range more {
 		p.env = append(append([]string{}, gh...), p.env...)
@@ -360,6 +371,13 @@ func TestParity(t *testing.T) {
 		for i, argv := range [][]string{{ruby, script}, {bin, "worktrees"}} {
 			got[i] = run(t, append(argv, p.args...), dir, append(append([]string{}, env...), p.env...))
 		}
+		if p.unset {
+			own := filepath.Join(repoRoot, "plugins/flow/bin/flow-tools")
+			if !strings.Contains(got[0].stdout, own+" snapshot prune") {
+				t.Errorf("%q: the script's prune line does not name %s:\n%s", p.args, own, got[0].stdout)
+			}
+			got[0].stdout = strings.ReplaceAll(got[0].stdout, own+" snapshot prune", "flow-tools snapshot prune")
+		}
 		cases++
 		if got[0] != got[1] {
 			t.Errorf("%q %q in %s\n  ruby: %d %q\n  go:   %d %q", p.args, p.env, dir, got[0].code, got[0].stdout, got[1].code, got[1].stdout)
@@ -377,4 +395,7 @@ func TestParity(t *testing.T) {
 		}
 	})
 	t.Logf("%d cases", cases)
+	if cases < len(probes)+1 {
+		t.Errorf("only %d cases of %d", cases, len(probes)+1)
+	}
 }

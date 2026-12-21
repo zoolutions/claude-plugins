@@ -110,7 +110,7 @@ func TestCommandLine(t *testing.T) {
 	t.Run("help_prints_the_option_summary", func(t *testing.T) {
 		code, out, _ := cliRun(newFake(t), nil, "--help")
 		eq(t, code, 0)
-		eq(t, out, "Usage: worktrees.rb [options]\n        --repo PATH\n        --all\n        --root DIR\n        --cwd DIR\n        --json\n        --no-size\n")
+		eq(t, out, "Usage: worktrees [options]\n        --repo PATH\n        --all\n        --root DIR\n        --cwd DIR\n        --json\n        --no-size\n")
 	})
 	t.Run("cli_paths_are_tagged_utf8", func(t *testing.T) {
 		c := &cliPaths{system: sysfake.New()}

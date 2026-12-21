@@ -48,9 +48,10 @@ func run(system sys.System, machine System, args []string, stdout, stderr io.Wri
 		}
 	}()
 	// Arguments are tagged UTF-8 whatever the locale, so OptionParser
-	// raises on one that is not.
+	// raises on one that is not. The banner is OptionParser's default, the
+	// program name without its extension.
 	parsed, err := rubyish.Parse(args, rubyish.Spec{Opts: options, Prog: "worktrees.rb",
-		Banner: "Usage: worktrees.rb [options]", UTF8: true})
+		Banner: "Usage: worktrees [options]", UTF8: true})
 	var exit *rubyish.Exit
 	var usage *rubyish.Error
 	var raised *rubyish.Raise
