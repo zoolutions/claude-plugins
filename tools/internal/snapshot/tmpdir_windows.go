@@ -1,3 +1,3 @@
 package snapshot
 
-func isReadOnly(error) bool { return false }
+func writable(string) bool { return true }

@@ -1,9 +1,7 @@
 package snapshot
 
 import (
-	"errors"
 	"io/fs"
-	"os"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/rigor"
 	"github.com/zoolutions/claude-plugins/tools/internal/rubyish"
@@ -12,9 +10,10 @@ import (
 
 // mktmpdir is Dir.mktmpdir("flow-snapshot"): a new directory in the first
 // of TMPDIR, TMP, TEMP, the system's temporary directory, /tmp and "."
-// (each expanded) that is a directory, writable, and not world-writable
-// unless sticky, as Dir.tmpdir picks it. A candidate where the directory
-// cannot be made for lack of permission is one that is not writable.
+// (each expanded) that is a directory, writable (access(2) W_OK, as
+// File.writable? asks), and not world-writable unless sticky, as
+// Dir.tmpdir picks it. Making the directory in the one picked may still
+// fail (writable but not searchable): that ends the command, as in Ruby.
 func mktmpdir(system sys.System) (string, error) {
 	var candidates []string
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
@@ -39,13 +38,10 @@ func mktmpdir(system sys.System) (string, error) {
 			return "", &crash{err.Error()}
 		}
 		info, err := system.Stat(dir)
-		if err != nil || !info.IsDir() || info.Mode()&0o002 != 0 && info.Mode()&fs.ModeSticky == 0 {
+		if err != nil || !info.IsDir() || !writable(dir) || info.Mode()&0o002 != 0 && info.Mode()&fs.ModeSticky == 0 {
 			continue
 		}
 		made, err := system.MkdirTemp(dir, "flow-snapshot")
-		if errors.Is(err, fs.ErrPermission) || errors.Is(err, os.ErrPermission) || isReadOnly(err) {
-			continue
-		}
 		if err != nil {
 			return "", &crash{err.Error()}
 		}

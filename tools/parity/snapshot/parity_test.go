@@ -180,7 +180,7 @@ var cLocale = []string{"LC_ALL=C", "LANG=C"}
 
 // tmpDirs are TMPDIR values Dir.tmpdir passes over, made by TestParity: a
 // file, a directory that is not writable, one world-writable without the
-// sticky bit.
+// sticky bit; and directories it picks where mkdir then fails.
 var tmpDirs []string
 
 func makeTmpDirs(t *testing.T) {
@@ -193,6 +193,16 @@ func makeTmpDirs(t *testing.T) {
 	os.Mkdir(open, 0o755)
 	os.Chmod(open, 0o777)
 	tmpDirs = []string{"/nonexistent/tmp", "relative/missing", "~/nonexistent", file, locked, open, ""}
+	if os.Geteuid() != 0 {
+		// Writable but not searchable: Ruby picks it and dies at mkdir.
+		for _, mode := range []os.FileMode{0o600, 0o200} {
+			dir := filepath.Join(root, "mode"+mode.String())
+			os.Mkdir(dir, 0o755)
+			os.Chmod(dir, mode)
+			t.Cleanup(func() { os.Chmod(dir, 0o755) })
+			tmpDirs = append(tmpDirs, dir)
+		}
+	}
 }
 
 func tmpdirSteps() []step {

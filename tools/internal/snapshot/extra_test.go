@@ -141,3 +141,28 @@ func TestAReasonThatOnlyResemblesAnArgumentRendersUnderC(t *testing.T) {
 		t.Errorf("a base past ASCII in a git error = %d %q", code, out)
 	}
 }
+
+// Dir.tmpdir asks access(W_OK), which a directory that is writable but not
+// searchable passes: Ruby picks it, mkdir fails there, and the command dies.
+func TestAWritableUnsearchableTemporaryDirectoryExits1(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root searches any directory")
+	}
+	r := newRepo(t)
+	r.write("app/new.rb", "seen\n")
+	r.record() // so check reaches the working tree's tree
+	for _, mode := range []os.FileMode{0o600, 0o200} {
+		dir := filepath.Join(t.TempDir(), "d")
+		os.Mkdir(dir, 0o755)
+		os.Chmod(dir, mode)
+		t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		for _, env := range [][]string{{"TMPDIR=" + dir}, {"TMPDIR=", "TMP=" + dir}} {
+			for _, args := range [][]string{{"record"}, {"check"}} {
+				out, _, code := cli(t, r.dir, env, append(args, "--root", r.dir)...)
+				if code != 1 || out != "" {
+					t.Errorf("%o %q %q = %d %q", mode, env, args, code, out)
+				}
+			}
+		}
+	}
+}
