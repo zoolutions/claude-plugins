@@ -14,6 +14,7 @@ package snapshot
 
 import (
 	"bytes"
+	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -244,6 +245,7 @@ func scenarios() []scenario {
 		})}},
 		{name: "a snapshot without a parent", setup: func(f *fixture) {
 			f.git("switch", "-q", "--orphan", "fresh")
+			f.write("app/first.rb", "first\n")
 		}, steps: []step{cmd("record", "--tier", "standard"), edit(func(f *fixture) { f.commit("first") })}},
 		{name: "a tier line the script did not write", steps: []step{edit(func(f *fixture) {
 			tree := strings.TrimSpace(f.git("write-tree"))
@@ -389,7 +391,7 @@ func TestParity(t *testing.T) {
 	})
 	t.Cleanup(func() {
 		t.Logf("%d cases", cases.Load())
-		if cases.Load() < 1000 {
+		if flag.Lookup("test.run").Value.String() == "" && cases.Load() < 1000 {
 			t.Errorf("only %d cases", cases.Load())
 		}
 	})
