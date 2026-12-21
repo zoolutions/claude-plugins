@@ -52,6 +52,7 @@ type System interface {
 	Lstat(path string) (fs.FileInfo, error)
 	Stat(path string) (fs.FileInfo, error) // follows symlinks, as Ruby's File.file? does
 	Realpath(path string) (string, error)  // absolute, every symlink resolved; the path must exist
+	Writable(path string) bool             // access(2) W_OK, as Ruby's File.writable? asks
 	MkdirTemp(dir, pattern string) (string, error)
 	RemoveAll(path string) error
 	Getwd() (string, error)

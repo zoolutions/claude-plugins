@@ -353,7 +353,7 @@ func normal(o outcome, dir string) outcome {
 func baseEnv(t *testing.T) []string {
 	env := append([]string{"LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8"}, dates...)
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "LANG=") && !strings.HasPrefix(kv, "LC_") && !strings.HasPrefix(kv, "RUBYOPT=") &&
+		if !strings.HasPrefix(kv, "LANG=") && !strings.HasPrefix(kv, "LC_") && !strings.HasPrefix(kv, "RUBYOPT=") && !strings.HasPrefix(kv, "RUBYLIB=") &&
 			!strings.HasPrefix(kv, "POSIXLY_CORRECT=") && !strings.HasPrefix(kv, "GIT_") {
 			env = append(env, kv)
 		}

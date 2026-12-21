@@ -38,7 +38,7 @@ func mktmpdir(system sys.System) (string, error) {
 			return "", &crash{err.Error()}
 		}
 		info, err := system.Stat(dir)
-		if err != nil || !info.IsDir() || !writable(dir) || info.Mode()&0o002 != 0 && info.Mode()&fs.ModeSticky == 0 {
+		if err != nil || !info.IsDir() || !system.Writable(dir) || info.Mode()&0o002 != 0 && info.Mode()&fs.ModeSticky == 0 {
 			continue
 		}
 		made, err := system.MkdirTemp(dir, "flow-snapshot")

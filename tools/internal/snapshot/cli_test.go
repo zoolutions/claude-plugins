@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,16 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// utf8Env is a UTF-8 locale the machine has: glibc builds C.UTF-8 in,
+// macOS ships en_US.UTF-8.
+func utf8Env() []string {
+	name := "en_US.UTF-8"
+	if runtime.GOOS == "linux" {
+		name = "C.UTF-8"
+	}
+	return []string{"LC_ALL=" + name, "LANG=" + name}
 }
 
 // cli runs `flow-tools snapshot args...` in dir with env added.
@@ -206,7 +217,7 @@ func TestCliAGitMessageBrokenInTheLocaleExits1(t *testing.T) {
 	if code != 1 || out != "" {
 		t.Errorf("under C = %d %q", code, out)
 	}
-	out, _, code = cli(t, r.dir, []string{"LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8"}, "check", "--root", gone)
+	out, _, code = cli(t, r.dir, utf8Env(), "check", "--root", gone)
 	if code != 0 || !strings.HasPrefix(out, "Validator mode: full — git error: git rev-parse --show-toplevel: fatal: ") {
 		t.Errorf("under UTF-8 = %d %q", code, out)
 	}
@@ -220,11 +231,11 @@ func TestCliABranchPastASCIIUnderC(t *testing.T) {
 	if code != 1 || out != "" {
 		t.Errorf("under C = %d %q", code, out)
 	}
-	out, _, code = cli(t, r.dir, []string{"LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8"}, "check", "--branch", "café")
+	out, _, code = cli(t, r.dir, utf8Env(), "check", "--branch", "café")
 	if code != 0 || out != "Validator mode: full — no validated snapshot at refs/flow/validated/café\n" {
 		t.Errorf("under UTF-8 = %d %q", code, out)
 	}
-	out, _, code = cli(t, r.dir, []string{"LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8"}, "check", "--branch", "caf\xe9")
+	out, _, code = cli(t, r.dir, utf8Env(), "check", "--branch", "caf\xe9")
 	if code != 1 || out != "" {
 		t.Errorf("an argument that is not UTF-8 = %d %q", code, out)
 	}

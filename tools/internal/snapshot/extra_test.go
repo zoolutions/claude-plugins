@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
+	"github.com/zoolutions/claude-plugins/tools/internal/sys/sysfake"
 )
 
 // What the port adds to test/snapshot_test.rb: the places Go and Ruby
@@ -164,5 +165,26 @@ func TestAWritableUnsearchableTemporaryDirectoryExits1(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// mktmpdir asks the System, so a fake machine decides: a missing TMPDIR and
+// a read-only TMP are passed over for /tmp; with no candidate left, the
+// command ends.
+func TestMktmpdirAsksTheSystem(t *testing.T) {
+	fake := sysfake.New()
+	fake.Dirs["/tmp"] = true
+	fake.Dirs["/ro"] = true
+	fake.ReadOnly = map[string]bool{"/ro": true}
+	fake.Env["TMPDIR"] = "/missing"
+	fake.Env["TMP"] = "/ro"
+	dir, err := mktmpdir(fake)
+	if err != nil || !strings.HasPrefix(dir, "/tmp/") {
+		t.Errorf("mktmpdir = %q, %v; want one under /tmp", dir, err)
+	}
+	fake.ReadOnly["/tmp"] = true
+	fake.ReadOnly["/"] = true
+	if dir, err := mktmpdir(fake); err == nil {
+		t.Errorf("mktmpdir with nothing writable = %q", dir)
 	}
 }

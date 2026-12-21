@@ -33,6 +33,8 @@ type Fake struct {
 	Files map[string][]byte // absolute path → content; parent directories exist implicitly
 	Dirs  map[string]bool   // directories with nothing in them
 	Links map[string]string // absolute path → symlink target, relative to the link's directory or absolute
+	// ReadOnly marks paths Writable refuses; any other path that exists is writable.
+	ReadOnly map[string]bool
 
 	Env   map[string]string
 	Clock time.Time
