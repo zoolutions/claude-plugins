@@ -13,6 +13,10 @@ unset CDPATH PARITY_RUBY PARITY_PLUGINS PARITY_ROOTS PARITY_TOOLS PARITY_ALLOW_S
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 real=$here/real.sh
 
+if command -v go >/dev/null 2>&1; then
+  modcache=$(go env GOMODCACHE)
+  gopath=$(go env GOPATH)
+fi
 t=$(mktemp -d) || exit 1
 t=$(cd -P -- "$t" && pwd -P)
 trap '[ -n "${REAL_TEST_KEEP:-}" ] || rm -rf "$t"' EXIT
@@ -257,6 +261,23 @@ t_a_prebuilt_binary_is_named() {
   result "a prebuilt Go binary is named in the header"
 }
 
+# The build path: modules come from the caller's module cache, even one the
+# caller exported, with no network (GOPROXY=off).
+t_it_builds_from_an_exported_module_cache_offline() {
+  if ! command -v go >/dev/null 2>&1; then
+    printf 'ok - %s # SKIP no go\n' "the build reads an exported module cache"
+    return
+  fi
+  mkdir -p "$t/build-home"
+  real PARITY_TOOLS=load PARITY_LOAD_RUNS=1 PARITY_FLOW_TOOLS= GOPROXY=off GOTOOLCHAIN=local \
+    GOMODCACHE="$modcache" GOPATH="$gopath" HOME="$t/build-home"
+  check "built" grep -q '^go: go.*, built from ' "$out"
+  check "the module cache is not written" is "$(find "$modcache" -newer "$t/fix/prs.json" | head -n 1)" ""
+  check "go's telemetry stays out of HOME but for the settings it is asked" is \
+    "$(find "$t/build-home" -type f ! -path '*/go/telemetry/*' | head -n 1)" ""
+  result "the build reads the caller's module cache, exported or not, and writes nothing there"
+}
+
 t_a_moving_input_is_retried() {
   real STUB_MODE=drift PARITY_TOOLS=budget
   check "exit 0" is "$status" 0
@@ -330,7 +351,7 @@ t_worktrees_runs_outside_every_clone() {
 
 for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_byte_of_stdout_differs \
   t_only_the_exit_code_differs t_one_json_value_differs t_a_number_formatted_otherwise_differs \
-  t_both_sides_failing_silently_is_not_parity t_a_prebuilt_binary_is_named t_a_moving_input_is_retried \
+  t_both_sides_failing_silently_is_not_parity t_a_prebuilt_binary_is_named t_it_builds_from_an_exported_module_cache_offline t_a_moving_input_is_retried \
   t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
   t_an_unknown_tool_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"
