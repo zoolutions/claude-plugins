@@ -112,12 +112,14 @@ process table and load. It compares stdout, the exit code and the parsed JSON (s
 port's documented gap), prints `ok` or `DIFF` per case and ends `parity: <n> cases, <m> differences`.
 Fields that move between two runs are masked on both sides, and the run lists them: `age_seconds`,
 `idle_seconds` (and the Active column of `worktrees --all`'s table, which takes a minute to print),
+the age column of `machine report`'s text,
 effort's `measured_at`, `load`'s figures, and `machine status`'s counts. A case
 whose Ruby answer moves between runs is retried; one that moves on every try (`moving`) runs again
 after the rest, `PARITY_SETTLE` seconds later, and is `unsettled` if it still does. A missing input is
 a `skip`, and a case both sides fail with no output is `empty`: each fails the run, an unsettled one
 too, unless `PARITY_ALLOW_SKIP` names a skipped tool. It is read-only and writes only under its temp
-directory. `tools/parity/diff.sh` is the diff helper it shares with `machine.sh`.
+directory, apart from go's telemetry counters, which its `go env` reads may bump in the user's
+config directory. `tools/parity/diff.sh` is the diff helper it shares with `machine.sh`.
 
 `parity/rigor` runs `rigor.rb` and `flow-tools rigor` in the same git repositories (`TestParity`), and
 fuzzes the two pieces Ruby lends it against a Ruby oracle (`oracle.rb`): random signal patterns on

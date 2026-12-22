@@ -3,8 +3,10 @@
 
 # Superseded by `machine-tools` (plugins/machine/bin, built from
 # tools/cmd/machine-tools), which the README's schedules, SessionStart line and
-# /machine:reap call. This script stays only as the parity oracle
-# (tools/parity/machine.sh, tools/parity/real.sh) and goes with the other Ruby
+# /machine:reap call. This script stays as the parity oracle
+# (tools/parity/machine.sh, tools/parity/real.sh), and still runs every job a
+# machine wired before the binary loaded (README: migration) until it is
+# re-wired: keep it while any such job may exist. It goes with the other Ruby
 # scripts.
 #
 # The processes agent sessions leave behind, found and reaped, and test runs

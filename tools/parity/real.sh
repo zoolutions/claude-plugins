@@ -156,6 +156,7 @@ flow=${flow:-$work/bin/flow-tools}
 machine=${machine:-$work/bin/machine-tools}
 echo "normalised on both sides before the diff (each moves between two runs by nature):"
 echo "  machine report --json: age_seconds (a process ages between the runs)"
+echo "  machine report (text): each row's age column (the same clock, printed as 45s, 3m, 2h or 1d)"
 echo "  worktrees --json: idle_seconds (seconds since a worktree's last activity)"
 echo "  effort: measured_at (the clock when it ran), in its text and its --json"
 echo "  load: every run of digits (CPU, memory, disk and load are sampled live); their format, its words and exit code are compared"
@@ -232,6 +233,7 @@ norm() {
         { echo "(not JSON)" && cat "$2/out"; } >"$2/stdout"
       ;;
     shape) sed -E 's/[0-9]+/N/g' "$2/out" >"$2/stdout" ;;
+    report) sed -E 's/^([^ ]+ +[0-9]+ +)[0-9]+[smhd]  /\1<age>  /' "$2/out" >"$2/stdout" ;;
     table) sed -E 's/ (yes|no|\?) +([0-9]+d|\?) +[0-9]+[mhd] / \1 \2 <active> /; s/  +/ /g' "$2/out" >"$2/stdout" ;;
     presence) if [ -s "$2/out" ]; then echo "printed" >"$2/stdout"; else echo "printed nothing" >"$2/stdout"; fi ;;
   esac
@@ -319,6 +321,7 @@ pair() {
 
 gh_ok=
 gh_why=
+prs_why=
 gh_repo=
 if uses effort || uses budget || uses rigor || uses snapshot; then
   if ! command -v gh >/dev/null 2>&1; then
@@ -328,19 +331,23 @@ if uses effort || uses budget || uses rigor || uses snapshot; then
   elif ! gh_repo=${PARITY_REPO:-$(cd "$git_repo" && gh repo view --json nameWithOwner | jq -r .nameWithOwner)} ||
     [ -z "$gh_repo" ]; then
     gh_why="gh repo view failed in $git_repo"
-  elif ! gh pr list --repo "$gh_repo" --state merged --limit "$prs" --json number,mergeCommit,files >"$work/prs.json" ||
-    ! jq -e 'length > 0' "$work/prs.json" >/dev/null; then
-    gh_why="no merged PRs in $gh_repo"
   else
     gh_ok=1
+  fi
+fi
+# budget needs issues only; effort, rigor and snapshot need merged PRs.
+if [ -n "$gh_ok" ] && { uses effort || uses rigor || uses snapshot; }; then
+  if ! gh pr list --repo "$gh_repo" --state merged --limit "$prs" --json number,mergeCommit,files >"$work/prs.json" ||
+    ! jq -e 'length > 0' "$work/prs.json" >/dev/null; then
+    prs_why="no merged PRs in $gh_repo"
   fi
 fi
 cd "$git_repo"
 
 # --- machine ---------------------------------------------------------------
 if uses machine; then
-  pair text machine report
-  pair text machine report --older-than 0
+  pair report machine report
+  pair report machine report --older-than 0
   pair json machine report --json --older-than 0
   pair presence machine status
 fi
@@ -380,8 +387,8 @@ fi
 
 # --- effort ----------------------------------------------------------------
 if uses effort; then
-  if [ -z "$gh_ok" ]; then
-    skip effort "$gh_why"
+  if [ -z "$gh_ok" ] || [ -n "$prs_why" ]; then
+    skip effort "${gh_why:-$prs_why}"
   else
     for n in $(jq -r '.[].number' "$work/prs.json"); do
       pair text effort "$n"
@@ -407,8 +414,8 @@ light:
   paths: ["**/*.md", "docs/**", "**/testdata/**"]
 EOF
 if uses rigor; then
-  if [ -z "$gh_ok" ]; then
-    skip rigor "$gh_why"
+  if [ -z "$gh_ok" ] || [ -n "$prs_why" ]; then
+    skip rigor "${gh_why:-$prs_why}"
   else
     for n in $(jq -r '.[].number' "$work/prs.json"); do
       jq -r --argjson n "$n" '.[] | select(.number == $n) | .files[].path' "$work/prs.json" >"$work/files"
@@ -465,8 +472,8 @@ snap_steps() {
 }
 
 if uses snapshot; then
-  if [ -z "$gh_ok" ]; then
-    skip snapshot "$gh_why"
+  if [ -z "$gh_ok" ] || [ -n "$prs_why" ]; then
+    skip snapshot "${gh_why:-$prs_why}"
   else
     GIT_AUTHOR_DATE="2026-01-01T00:00:00Z"
     GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"

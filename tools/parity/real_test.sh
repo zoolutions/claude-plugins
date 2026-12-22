@@ -9,7 +9,7 @@
 
 unset CDPATH PARITY_RUBY PARITY_PLUGINS PARITY_ROOTS PARITY_TOOLS PARITY_ALLOW_SKIP PARITY_TRIES \
   PARITY_FLOW_TOOLS PARITY_MACHINE_TOOLS PARITY_GIT_REPO PARITY_REPO PARITY_PRS PARITY_ISSUES \
-  PARITY_LOAD_RUNS PARITY_SETTLE STUB_MODE STUB_GH_FAIL STUB_LOG STUB_COUNT
+  PARITY_LOAD_RUNS PARITY_SETTLE STUB_MODE STUB_GH_FAIL STUB_GH_NO_PRS STUB_LOG STUB_COUNT
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 real=$here/real.sh
 
@@ -49,7 +49,7 @@ printf 'gh' >>"\$STUB_LOG"; printf ' [%s]' "\$@" >>"\$STUB_LOG"; echo >>"\$STUB_
 case "\$1 \$2" in
   "auth status") exit 0 ;;
   "repo view") echo '{"nameWithOwner":"o/r"}' ;;
-  "pr list") cat '$t/fix/prs.json' ;;
+  "pr list") if [ -n "\${STUB_GH_NO_PRS:-}" ]; then echo '[]'; else cat '$t/fix/prs.json'; fi ;;
   "issue list") cat '$t/fix/issues.json' ;;
   *) exit 1 ;;
 esac
@@ -113,7 +113,8 @@ case $tool in
            if [ "$side" = ruby ]; then printf '{"a":%s,"b":{"c":[1,2]},"age_seconds":%s}\n' "$a" "$age"
            else printf '{\n  "b": {"c": [1, 2]},\n  "age_seconds": %s,\n  "a": %s\n}\n' "$age" "$a"; fi
          else
-           echo "machine $1 says $word"
+           # A report row: its age (%4s) ticks between the runs, as a live process's does.
+           printf '%-15s %7d %4s  %s  %s\n' idle-session 25734 "${age}s" - "machine $1 says $word"
          fi ;;
     esac ;;
   *) if [ -n "$json" ]; then
@@ -226,6 +227,8 @@ t_normalisations_are_listed_and_applied() {
   check "worktrees --all's Active listed" grep -q '^  worktrees --all (text): ' "$out"
   check "worktrees --all ok despite its Active cell" grep -q '^ok worktrees --all --root [^ ]*$' "$out"
   check "machine report --json ok despite its age_seconds" grep -q '^ok machine report --json' "$out"
+  check "machine report's age column listed" grep -q '^  machine report (text): ' "$out"
+  check "machine report ok despite its age column" grep -q '^ok machine report$' "$out"
   result "documented normalisations (age_seconds, load figures, ...) are dropped on both sides and listed"
 }
 
@@ -294,6 +297,7 @@ t_it_builds_from_an_exported_module_cache_offline() {
   mkdir -p "$t/build-home" "$t/build-config"
   # A tracked file whose stat changed makes a plain `git status` rewrite the
   # index; the run must leave it as it found it.
+  touch -r "$here/../go.mod" "$t/go.mod.stamp"
   touch "$here/../go.mod"
   index=$(cd "$here/.." && git rev-parse --path-format=absolute --git-path index)
   index_before=$(cksum <"$index")
@@ -301,6 +305,7 @@ t_it_builds_from_an_exported_module_cache_offline() {
     GOMODCACHE="$modcache" GOPATH="$gopath" HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config"
   check "built" grep -q '^go: go.*, built from ' "$out"
   check "the checkout's index untouched" is "$(cksum <"$index")" "$index_before"
+  touch -r "$t/go.mod.stamp" "$here/../go.mod"
   # The header says "uncommitted changes under tools/" exactly when tools/ has
   # some, as git sees it with the same HOME and config dir as the run.
   if [ -n "$(HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config" git -C "$here/.." --no-optional-locks status --porcelain -- .)" ]; then
@@ -308,6 +313,8 @@ t_it_builds_from_an_exported_module_cache_offline() {
   else
     check "no uncommitted changes under tools/" lacks "$out" "with uncommitted changes"
   fi
+  check "go.mod's mtime put back" test ! "$here/../go.mod" -nt "$t/go.mod.stamp"
+  check "go.mod's mtime put back, both ways" test ! "$t/go.mod.stamp" -nt "$here/../go.mod"
   # The three `go env` reads of the caller's settings may count in go's telemetry.
   check "nothing in HOME but go's telemetry" is \
     "$(find "$t/build-home" "$t/build-config" -type f ! -path '*/go/telemetry/*' | head -n 1)" ""
@@ -356,6 +363,14 @@ t_missing_input_is_a_skip_that_fails() {
   check "skip worktrees" grep -q '^skip worktrees: ' "$out"
   check "counted" last_matches '^parity: [0-9]+ cases, 0 differences, 1 skipped$'
   result "no clones: skip worktrees, and the run fails"
+}
+
+t_budget_needs_issues_not_merged_prs() {
+  real STUB_GH_NO_PRS=1 PARITY_TOOLS="effort budget"
+  check "exit 1" is "$status" 1
+  check "effort skipped for want of PRs" grep -q '^skip effort: no merged PRs in o/r' "$out"
+  check "budget still ran" grep -q '^ok budget --issue 3 ' "$out"
+  result "a repository with issues but no merged PRs skips what needs PRs and still runs budget"
 }
 
 t_no_gh_login_skips_what_needs_it() {
@@ -441,7 +456,7 @@ for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_by
   t_both_sides_failing_silently_is_not_parity t_a_prebuilt_binary_is_named t_it_builds_from_an_exported_module_cache_offline t_a_moving_input_is_retried \
   t_an_input_moving_on_every_try_is_retried_at_the_end t_an_input_that_never_holds_still_fails \
   t_a_difference_after_a_moving_case_is_a_difference \
-  t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
+  t_missing_input_is_a_skip_that_fails t_budget_needs_issues_not_merged_prs t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
   t_an_unknown_tool_is_a_usage_error t_a_count_that_is_not_a_number_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"
 done
