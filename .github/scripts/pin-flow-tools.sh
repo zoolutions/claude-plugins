@@ -131,9 +131,10 @@ trap 'exit 143' TERM
 cp -p "$lock" "$saved/tools.lock" || die 1 "cannot save $lock"
 index=$(git -C "$lock_dir" rev-parse --path-format=absolute --git-path index) ||
   die 1 "$lock_dir is not in a git repository"
-# A git older than 2.31 echoes the unknown option instead of failing.
+# A git older than 2.31 echoes the unknown option (`--path-format=…`) first
+# instead of failing; an absolute path may itself hold a newline.
 case $index in
-  /*"$nl"* | *"$nl"* | '' | [!/]*) die 1 "cannot find the index of $lock_dir (git 2.31 or newer is needed)" ;;
+  '' | [!/]*) die 1 "cannot find the index of $lock_dir (git 2.31 or newer is needed)" ;;
 esac
 if [ -f "$index" ]; then
   cp -p "$index" "$saved/index" || die 1 "cannot save $index"
