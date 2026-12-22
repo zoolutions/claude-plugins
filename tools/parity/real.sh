@@ -91,17 +91,19 @@ issues=${PARITY_ISSUES:-30}
 loads=${PARITY_LOAD_RUNS:-10}
 for count in "PARITY_TRIES=$tries" "PARITY_SETTLE=$settle" "PARITY_PRS=$prs" "PARITY_ISSUES=$issues" \
   "PARITY_LOAD_RUNS=$loads"; do
+  # A whole number of at most six digits; only PARITY_SETTLE may be 0.
   case ${count#*=} in
-    '' | *[!0-9]*)
-      echo "real.sh: ${count%%=*} wants a whole number, not \"${count#*=}\"" >&2
-      exit 2
-      ;;
+    '' | *[!0-9]* | ???????*) count_ok= ;;
+    *) count_ok=1 ;;
   esac
+  if [ -n "$count_ok" ] && [ "${count%%=*}" != PARITY_SETTLE ] && [ "${count#*=}" -lt 1 ]; then
+    count_ok=
+  fi
+  if [ -z "$count_ok" ]; then
+    echo "real.sh: ${count%%=*} wants a whole number from 1 to 999999 (PARITY_SETTLE from 0), not \"${count#*=}\"" >&2
+    exit 2
+  fi
 done
-if [ "$tries" -lt 1 ]; then
-  echo "real.sh: PARITY_TRIES wants at least 1" >&2
-  exit 2
-fi
 
 LANG=en_US.UTF-8
 LC_ALL=en_US.UTF-8

@@ -388,9 +388,15 @@ t_a_count_that_is_not_a_number_is_a_usage_error() {
     check "$var=x exits 2" is "$status" 2
     check "$var=x is named" has "$out" "$var"
   done
-  real PARITY_TOOLS=budget PARITY_TRIES=0
-  check "PARITY_TRIES=0 exits 2" is "$status" 2
-  result "a count in PARITY_TRIES, PARITY_SETTLE, PARITY_PRS, PARITY_ISSUES or PARITY_LOAD_RUNS that is not a number (or no try at all) exits 2"
+  for var in PARITY_TRIES PARITY_PRS PARITY_ISSUES PARITY_LOAD_RUNS; do
+    real PARITY_TOOLS=load "$var=0"
+    check "$var=0 exits 2" is "$status" 2
+  done
+  real PARITY_TOOLS=load PARITY_LOAD_RUNS=99999999999999999999
+  check "a count too big for test(1) exits 2" is "$status" 2
+  real PARITY_TOOLS=load PARITY_SETTLE=0
+  check "PARITY_SETTLE=0 is fine" is "$status" 0
+  result "a count that is not a whole number from 1 to 999999 (PARITY_SETTLE: from 0) exits 2"
 }
 
 t_read_only() {
