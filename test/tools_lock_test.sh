@@ -763,6 +763,30 @@ EOF
   result "pin stopped by a signal while staging puts the index back as it was"
 }
 
+t_pin_refuses_a_git_without_path_format() {
+  setup_pin
+  state >"$case_dir/before"
+  # git before 2.31 echoes --path-format=absolute and prints a relative path.
+  real_git=$(command -v git)
+  mkdir -p "$case_dir/shim"
+  cat >"$case_dir/shim/git" <<EOF
+#!/bin/sh
+if [ "\$3" = rev-parse ]; then
+  printf '%s\n.git/index\n' --path-format=absolute
+  exit 0
+fi
+exec "$real_git" "\$@"
+EOF
+  chmod 755 "$case_dir/shim/git"
+  (cd "$repo_dir" && PATH="$case_dir/shim:$PATH" sh .github/scripts/pin-flow-tools.sh 0.2.0 "$rel" "budget") >"$out" 2>"$err"
+  status=$?
+  check "exit 1" is "$status" 1
+  check "asks for git 2.31" has "$err" "git 2.31 or newer"
+  state >"$case_dir/after"
+  check "nothing changed" same "$case_dir/before" "$case_dir/after"
+  result "pin refuses a git too old for --path-format before changing anything"
+}
+
 t_pin_rejects_bad_arguments() {
   setup_pin
   state >"$case_dir/before"
@@ -799,6 +823,7 @@ for t in \
   t_pin_tampered_asset_leaves_everything t_pin_missing_asset_leaves_everything \
   t_pin_failing_check_restores_the_previous_pin t_pin_failing_backup_changes_nothing \
   t_pin_failing_git_add_restores_the_index t_pin_signal_while_staging_restores_the_index \
+  t_pin_refuses_a_git_without_path_format \
   t_pin_rejects_bad_arguments; do
   "$t"
 done
