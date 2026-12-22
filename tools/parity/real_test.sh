@@ -62,7 +62,7 @@ EOF
 # exits 1), value (one JSON value differs), drift (the Ruby side's first run
 # differs from its later ones, which match Go).
 cat >"$t/behave.sh" <<'EOF'
-printf '%s %s' "$side" "$tool" >>"$STUB_LOG"; printf ' [%s]' "$@" >>"$STUB_LOG"; echo >>"$STUB_LOG"
+printf '%s %s' "$side" "$tool" >>"$STUB_LOG"; printf ' [%s]' "$@" >>"$STUB_LOG"; printf ' cwd=%s\n' "$PWD" >>"$STUB_LOG"
 mode=${STUB_MODE:-same}
 json=
 for a in "$@"; do [ "$a" = --json ] && json=1; done
@@ -287,10 +287,20 @@ t_read_only() {
   result "writes only under its temp dir, and runs no removal, prune or kill"
 }
 
+# A worktrees run lists the processes working in each worktree: run from a
+# clone, it would list its own lsof, whose pid differs every run.
+t_worktrees_runs_outside_every_clone() {
+  real PARITY_TOOLS=worktrees
+  check "exit 0" is "$status" 0
+  check "ran" grep -q '^ruby worktrees ' "$log"
+  check "every worktrees run is in the temp dir" is "$(grep ' worktrees ' "$log" | grep -c -v " cwd=$t/tmp/")" 0
+  result "worktrees runs from the temp dir, so it never lists its own processes"
+}
+
 for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_byte_of_stdout_differs \
   t_only_the_exit_code_differs t_one_json_value_differs t_a_moving_input_is_retried \
   t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
-  t_an_unknown_tool_is_a_usage_error t_read_only; do
+  t_an_unknown_tool_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"
 done
 

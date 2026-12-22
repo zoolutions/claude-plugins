@@ -83,7 +83,7 @@ LC_ALL=en_US.UTF-8
 FLOW_TOOLS_LAUNCHER=$plugins/flow/bin/flow-tools
 export LANG LC_ALL FLOW_TOOLS_LAUNCHER
 
-work=$(mktemp -d)
+work=$(mktemp -d "${TMPDIR:-/tmp}/parity-real.XXXXXX")
 work=$(cd -P -- "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -425,7 +425,10 @@ if uses snapshot; then
 fi
 
 # --- worktrees -------------------------------------------------------------
+# From the temp dir: run from a worktree, it would list its own lsof among the
+# processes working there, and that pid differs every run.
 if uses worktrees; then
+  cd "$work"
   found=
   old_ifs=$IFS
   IFS=:
