@@ -27,6 +27,7 @@ sh test/launcher_test.sh                      # the launcher
 sh test/tools_lock_test.sh                    # the release's tools.lock scripts
 sh test/machine_dispatcher_test.sh            # plugins/machine/bin/machine-tools
 sh test/machine_procname_test.sh              # ps names the binary `machine <command>`
+sh tools/parity/real_test.sh                  # real.sh's own diffing, on stub tools
 .github/scripts/build-machine-tools.sh --check   # the committed machine binaries equal a rebuild
 ```
 
@@ -101,6 +102,24 @@ locale with arguments past ASCII and compares which runs raise. It differs from 
 stubbed `ps`, `lsof`, `sysctl` and friends (fixture pids from 5,000,000 up, so no signal reaches a
 process), then once on the live process table, and prints `parity: identical`. `RUBY=/usr/bin/ruby`
 checks it against the Ruby the machine's schedules run today.
+
+### Real data
+
+`sh tools/parity/real.sh` runs every Ruby script and the binaries it builds from this checkout on
+this machine's own inputs: every clone under `PARITY_ROOTS` (default `~/Code`), the last 20 merged
+PRs and 30 issues of this repository through `gh`, each PR's diff in a scratch clone, and the live
+process table and load. It compares stdout, the exit code and the parsed JSON (stderr wording is each
+port's documented gap), prints `ok` or `DIFF` per case and ends `parity: <n> cases, <m> differences`.
+Fields that move between two runs are masked on both sides, and the run lists them: `age_seconds`,
+`idle_seconds` (and the Active column of `worktrees --all`'s table, which takes a minute to print),
+the age column of `machine report`'s text,
+effort's `measured_at`, `load`'s figures, and `machine status`'s counts. A case
+whose Ruby answer moves between runs is retried; one that moves on every try (`moving`) runs again
+after the rest, `PARITY_SETTLE` seconds later, and is `unsettled` if it still does. A missing input is
+a `skip`, and a case both sides fail with no output is `empty`: each fails the run, an unsettled one
+too, unless `PARITY_ALLOW_SKIP` names a skipped tool. It is read-only and writes only under its temp
+directory, apart from go's telemetry counters, which its `go env` reads may bump in the user's
+config directory. `tools/parity/diff.sh` is the diff helper it shares with `machine.sh`.
 
 `parity/rigor` runs `rigor.rb` and `flow-tools rigor` in the same git repositories (`TestParity`), and
 fuzzes the two pieces Ruby lends it against a Ruby oracle (`oracle.rb`): random signal patterns on

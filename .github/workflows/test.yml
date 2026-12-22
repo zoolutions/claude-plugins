@@ -38,6 +38,11 @@ jobs:
         run: |
           GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/flow-tools
           GOOS=linux GOARCH=arm64 go build ./...
+      - name: shellcheck (real-data parity)
+        if: runner.os == 'Linux'
+        run: shellcheck -s sh -x parity/real.sh parity/real_test.sh parity/diff.sh
+      - name: real.sh's own diffing, on stub tools
+        run: sh parity/real_test.sh
 
   ruby:
     name: ruby (${{ matrix.os }})
@@ -156,8 +161,8 @@ jobs:
       - name: shellcheck
         if: runner.os == 'Linux'
         run: >-
-          shellcheck -s sh plugins/machine/bin/machine-tools .github/scripts/build-machine-tools.sh
-          test/machine_dispatcher_test.sh test/machine_procname_test.sh tools/parity/machine.sh
+          shellcheck -s sh -x plugins/machine/bin/machine-tools .github/scripts/build-machine-tools.sh
+          test/machine_dispatcher_test.sh test/machine_procname_test.sh tools/parity/machine.sh tools/parity/diff.sh
       - name: the committed binaries equal a rebuild
         run: .github/scripts/build-machine-tools.sh --check
       - name: dispatcher

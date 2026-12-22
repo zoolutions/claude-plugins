@@ -1,6 +1,14 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+# Superseded by `machine-tools` (plugins/machine/bin, built from
+# tools/cmd/machine-tools), which the README's schedules, SessionStart line and
+# /machine:reap call. This script stays as the parity oracle
+# (tools/parity/machine.sh, tools/parity/real.sh), and still runs every job a
+# machine wired before the binary loaded (README: migration) until it is
+# re-wired: keep it while any such job may exist. It goes with the other Ruby
+# scripts.
+#
 # The processes agent sessions leave behind, found and reaped, and test runs
 # kept at background priority. Reads `ps` and the working directories of the
 # few processes whose class depends on one (`lsof` on macOS, /proc on Linux).

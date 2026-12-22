@@ -1,6 +1,6 @@
 {
   "name": "machine",
-  "description": "Care for the machine agents run on: /machine:reap reports and reaps the processes agent sessions leave behind (orphaned scripts, stale wait loops, runners in removed worktrees, headless or long-idle claude sessions) and keeps test runs at background priority. Its script is stdlib Ruby; the schedule and the SessionStart line are wired per machine from the README. No hooks.",
+  "description": "Care for the machine agents run on: /machine:reap reports and reaps the processes agent sessions leave behind (orphaned scripts, stale wait loops, runners in removed worktrees, headless or long-idle claude sessions) and keeps test runs at background priority. Its tool is a Go binary committed per platform (macOS and Linux, arm64 and amd64); the schedule and the SessionStart line are wired per machine from the README. No hooks.",
   "author": {
     "name": "Zoolutions"
   },

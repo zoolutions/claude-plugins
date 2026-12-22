@@ -142,6 +142,7 @@ has() { grep -F -e "$2" "$1" >/dev/null 2>&1; }
 lacks() { ! has "$1" "$2"; }
 is() { [ "$1" = "$2" ]; }
 empty() { [ ! -s "$1" ]; }
+has_word() { case " $1 " in *" $2 "*) return 0 ;; *) return 1 ;; esac }
 no_temp_files() {
   [ -z "$(find "$cache_home" -name '.flow-tools*' 2>/dev/null)" ]
 }
@@ -257,7 +258,7 @@ t_no_download_env() {
 
 t_unwritable_cache() {
   if [ "$(id -u)" = 0 ]; then
-    skipped "an unwritable cache falls back to Ruby" "root writes anywhere"
+    skipped "a ported tool with an unwritable cache runs its Ruby script and exits 0" "root writes anywhere"
     return
   fi
   setup
@@ -265,9 +266,11 @@ t_unwritable_cache() {
   chmod 555 "$cache_home"
   run -- budget x
   chmod 755 "$cache_home"
+  check "exit 0" is "$status" 0
   check "ruby ran" has "$out" "ruby-fallback:budget:[x]"
   check "names the cache" has "$err" "$cache_home"
-  result "an unwritable cache falls back to Ruby"
+  check "nothing cached" test ! -e "$(cached_dir 1.2.3)"
+  result "a ported tool with an unwritable cache runs its Ruby script and exits 0"
 }
 
 t_concurrent_cold_launches() {
@@ -387,15 +390,28 @@ t_empty_or_missing_lock_runs_ruby() {
   result "a missing or empty lock, version or sha256 means not ported"
 }
 
-t_shipped_lock_ports_nothing() {
+# Whatever the shipped lock ports (nothing before the cut-over, all six after
+# its bump PR): a ported tool goes to the pinned binary, here refused a
+# download so the case needs no network, and any other runs Ruby quietly.
+t_shipped_lock_runs_what_it_ports() {
   setup
   cp "$repo/plugins/flow/tools.lock" "$root/tools.lock"
-  for tool in $tools; do
-    run -- "$tool" q
-    check "$tool runs Ruby" has "$out" "ruby-fallback:$tool:[q]"
+  ported=$(sed -n 's/^ported=//p' "$root/tools.lock" | tail -n 1)
+  for tool in $ported; do
+    check "$tool is a flow tool" has_word "$tools" "$tool"
   done
-  check "quiet" empty "$err"
-  result "the shipped tools.lock ports no tool"
+  for tool in $tools; do
+    if has_word "$ported" "$tool"; then
+      run FLOW_TOOLS_NO_DOWNLOAD=1 -- "$tool" q
+      check "$tool goes to the pinned binary" has "$err" "no $tool binary (FLOW_TOOLS_NO_DOWNLOAD=1)"
+    else
+      run -- "$tool" q
+      check "$tool runs Ruby quietly" empty "$err"
+    fi
+    check "$tool: Ruby ran (no binary here)" has "$out" "ruby-fallback:$tool:[q]"
+    check "$tool: exit 0" is "$status" 0
+  done
+  result "the shipped tools.lock: a tool it ports goes to the pinned binary, any other runs Ruby"
 }
 
 t_invalid_lock_values_run_ruby() {
@@ -707,7 +723,7 @@ for t in \
   t_no_download_env t_unwritable_cache t_concurrent_cold_launches \
   t_symlinks_resolve_to_the_plugin_root t_launcher_env_direct t_relative_invocation \
   t_unknown_tool_exits_2 t_no_argument_exits_2 t_help_forms_exit_0 \
-  t_unsupported_platform_runs_ruby t_empty_or_missing_lock_runs_ruby t_shipped_lock_ports_nothing \
+  t_unsupported_platform_runs_ruby t_empty_or_missing_lock_runs_ruby t_shipped_lock_runs_what_it_ports \
   t_invalid_lock_values_run_ruby t_last_duplicate_key_wins t_only_listed_tools_are_ported \
   t_no_ruby_exits_127 t_no_home_runs_ruby t_relative_xdg_cache_home_is_ignored \
   t_dev_builds_and_runs_go t_dev_without_tools_dir t_dev_without_go \
