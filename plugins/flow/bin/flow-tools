@@ -103,7 +103,7 @@ esac
 
 run_ruby() {
   command -v ruby >/dev/null 2>&1 ||
-    die 127 "$tool runs its Ruby script ($root/$script) until a release carries it, and there is no ruby on PATH"
+    die 127 "$tool runs its Ruby script ($root/$script), and there is no ruby on PATH"
   exec ruby "$root/$script" "$@"
 }
 

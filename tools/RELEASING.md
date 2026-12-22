@@ -83,6 +83,7 @@ gh release download tools-vX.Y.Z -p checksums.txt -p 'flow-tools-darwin-*' -p 'f
 chmod +x /tmp/rel/flow-tools-*
 .github/scripts/pin-flow-tools.sh X.Y.Z /tmp/rel "$(/tmp/rel/flow-tools-<this os>-<arch> --tools)"
 git switch -c tools-lock/X.Y.Z && git commit -m "chore(flow): pin flow-tools X.Y.Z"
+git push -u origin tools-lock/X.Y.Z   # then open its PR as above
 ```
 
 ## Verify

@@ -489,6 +489,13 @@ t_no_ruby_exits_127() {
   check "exit 127" is "$status" 127
   check "names the tool" has "$err" "budget"
   check "names ruby" has "$err" "ruby"
+  write_lock "budget"
+  rm -f "$binary"
+  (exec env HOME="$home" PATH="$minbin" "$launcher" budget x) >"$out" 2>"$err"
+  status=$?
+  check "ported, no binary, no ruby: exit 127" is "$status" 127
+  check "ported: the fallback line first" has "$err" "$(fallback_line budget)"
+  check "ported: no promise of a release" lacks "$err" "until a release"
   result "no ruby on PATH exits 127 naming the tool"
 }
 

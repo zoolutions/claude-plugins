@@ -382,7 +382,7 @@ t_check_last_duplicate_key_wins() {
   bump 0.1.0 "$sums" ""
   printf 'sha256.linux-amd64=%s\n' "$H_M" >>"$lock"
   check_lock "$sums"
-  check "exit 1: the later wrong hash is the one the launcher reads" is "$status" 1
+  check "exit 1: the later wrong hash is the one that counts" is "$status" 1
   check "names linux-amd64" has "$err" "linux-amd64"
   result "check reads the last of a repeated key, as the launcher does"
 }
@@ -390,13 +390,13 @@ t_check_last_duplicate_key_wins() {
 t_check_rejects_a_hash_with_an_embedded_tab() {
   setup
   bump 0.1.0 "$sums" ""
-  # The launcher reads "<hash><TAB>junk" whole and rejects it as not hex.
+  # "<hash><TAB>junk", read whole, is not 64 hex digits.
   awk -v h="$H_LA" '/^sha256.linux-amd64=/ { print "sha256.linux-amd64=" h "\tjunk"; next } { print }' "$lock" >"$case_dir/lock" &&
     mv "$case_dir/lock" "$lock"
   check_lock "$sums"
   check "exit 1" is "$status" 1
   check "names linux-amd64" has "$err" "linux-amd64"
-  result "check fails a hash with an embedded tab, which the launcher rejects"
+  result "check fails a hash with an embedded tab, which is no hash"
 }
 
 t_check_rejects_a_version_with_an_embedded_tab() {
@@ -406,7 +406,7 @@ t_check_rejects_a_version_with_an_embedded_tab() {
   check_lock "$sums"
   check "exit 1" is "$status" 1
   check "names version" has "$err" "version"
-  result "check fails a version with an embedded tab, which the launcher rejects"
+  result "check fails a version with an embedded tab, which is not X.Y.Z"
 }
 
 t_bump_keeps_the_lock_mode() {
@@ -687,6 +687,32 @@ t_pin_failing_check_restores_the_previous_pin() {
   result "pin restores the lock and the binaries when a check fails after the copy"
 }
 
+t_pin_failing_backup_changes_nothing() {
+  setup_pin
+  pin 0.2.0 "$rel" "budget"
+  commit_all pinned
+  state >"$case_dir/before"
+  # A cp that fails on its second call: the backup of the first binary.
+  real_cp=$(command -v cp)
+  mkdir -p "$case_dir/shim"
+  cat >"$case_dir/shim/cp" <<EOF
+#!/bin/sh
+n=\$(cat "$case_dir/cp-calls" 2>/dev/null || echo 0)
+n=\$((n + 1))
+echo "\$n" >"$case_dir/cp-calls"
+[ "\$n" -eq 2 ] && exit 1
+exec "$real_cp" "\$@"
+EOF
+  chmod 755 "$case_dir/shim/cp"
+  (cd "$repo_dir" && PATH="$case_dir/shim:$PATH" sh .github/scripts/pin-flow-tools.sh 0.2.0 "$rel" "budget") >"$out" 2>"$err"
+  status=$?
+  check "exit 1" is "$status" 1
+  check "says the save failed" has "$err" "cannot save"
+  state >"$case_dir/after"
+  check "lock, binaries and index untouched" same "$case_dir/before" "$case_dir/after"
+  result "pin that cannot back up the binaries changes nothing"
+}
+
 t_pin_rejects_bad_arguments() {
   setup_pin
   state >"$case_dir/before"
@@ -721,7 +747,8 @@ for t in \
   t_binaries_last_duplicate_key_wins \
   t_pin_writes_the_lock_the_binaries_and_the_index t_pin_twice_is_a_no_op \
   t_pin_tampered_asset_leaves_everything t_pin_missing_asset_leaves_everything \
-  t_pin_failing_check_restores_the_previous_pin t_pin_rejects_bad_arguments; do
+  t_pin_failing_check_restores_the_previous_pin t_pin_failing_backup_changes_nothing \
+  t_pin_rejects_bad_arguments; do
   "$t"
 done
 

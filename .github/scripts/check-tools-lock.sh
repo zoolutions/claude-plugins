@@ -35,7 +35,7 @@ here=$(cd -P -- "$(dirname -- "$0")" && pwd -P)
 lock=${TOOLS_LOCK:-$(dirname -- "$(dirname -- "$here")")/plugins/flow/tools.lock}
 [ -f "$lock" ] && [ -r "$lock" ] || die 1 "cannot read $lock"
 
-# The lock as the launcher sees it: "version<TAB>v", "ported<TAB>p", then
+# The lock, its keys read as the launcher reads them: "version<TAB>v", "ported<TAB>p", then
 # "sha256<TAB><os>-<arch><TAB>hash" per platform, in the order first listed.
 parsed=$(awk '
   { sub(/\r$/, "") }
@@ -61,7 +61,7 @@ parsed=$(awk '
   }
 ' "$lock")
 tab=$(printf '\t')
-# The whole value, a tab in it included, as the launcher reads it.
+# The whole value, a tab in it included.
 version=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "version" { sub(/^[^\t]*\t/, ""); print }')
 ported=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "ported" { print $2 }')
 platforms=$(printf '%s\n' "$parsed" | awk -F "$tab" '$1 == "sha256" { print $2 }')
@@ -79,7 +79,7 @@ case $version in
   *[!0-9.]* | .* | *. | *..*) die 1 "version \"$version\" in $lock is not X.Y.Z" ;;
 esac
 [ "$(printf '%s' "$version" | tr -cd . | wc -c | tr -d ' ')" -eq 2 ] || die 1 "version \"$version\" in $lock is not X.Y.Z"
-# Each platform the launcher runs on must be pinned, or it silently runs Ruby there.
+# Each platform the launcher runs on must be pinned, or the bump would commit no binary for it.
 unlisted=
 for p in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
   printf '%s\n' "$platforms" | grep -qxF "$p" || unlisted="$unlisted $p"

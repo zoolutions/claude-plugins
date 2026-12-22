@@ -323,9 +323,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            # A re-run after the push: keep the branch if it pins the same lock and binaries.
+            # A re-run after the push: keep the branch if it pins the same lock and binaries
+            # (the launcher beside them may have changed on main since; that is not the bump's).
             git fetch --no-tags origin "$branch"
-            if ! git diff --cached --quiet FETCH_HEAD -- plugins/flow/tools.lock plugins/flow/bin; then
+            if ! git diff --cached --quiet FETCH_HEAD -- plugins/flow/tools.lock 'plugins/flow/bin/flow-tools-*'; then
               echo "::error::the branch $branch exists with another tools.lock or other binaries; delete it and re-run this job"
               exit 1
             fi

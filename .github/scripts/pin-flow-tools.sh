@@ -96,11 +96,14 @@ fi
 # What the run may change, kept so a later failure can put it back.
 saved=$(mktemp -d) || die 1 "cannot make a temp directory"
 tmp=
+saved_ok=
 done_ok=
+# Until every copy is taken nothing has changed, and a missing copy proves
+# nothing, so only a complete backup is put back.
 restore() {
   [ -n "$tmp" ] && rm -f "$tmp"
   tmp=
-  if [ -z "$done_ok" ]; then
+  if [ -n "$saved_ok" ] && [ -z "$done_ok" ]; then
     cp -p "$saved/tools.lock" "$lock" 2>/dev/null ||
       printf '%s: could not restore %s from %s\n' "$me" "$lock" "$saved" >&2
     for p in $platforms; do
@@ -124,6 +127,7 @@ for p in $platforms; do
     cp -p "$bin/flow-tools-$p" "$saved/flow-tools-$p" || die 1 "cannot save $bin/flow-tools-$p"
   fi
 done
+saved_ok=1
 
 # 2. The lock.
 sh "$here/bump-tools-lock.sh" "$version" "$sums" "$tools" || die 1 "the lock was not pinned"
