@@ -264,11 +264,11 @@ t_a_prebuilt_binary_is_named() {
 # The build path: modules come from the caller's module cache, even one the
 # caller exported, with no network (GOPROXY=off).
 t_it_builds_from_an_exported_module_cache_offline() {
-  name="the build reads the caller's module cache, exported or not, and keeps go's writes in its temp dir"
+  name="the build reads the caller's module cache, exported or not, and leaves nothing but go's telemetry in HOME"
   # Offline needs this machine's module cache to hold every module, and a
   # local go as new as tools/go.mod asks.
   if ! command -v go >/dev/null 2>&1 ||
-    ! (cd "$here/.." && GOPROXY=off GOTOOLCHAIN=local go list -deps ./cmd/flow-tools >/dev/null 2>&1); then
+    ! (cd "$here/.." && GOPROXY=off GOTOOLCHAIN=local go list -deps ./cmd/flow-tools ./cmd/machine-tools >/dev/null 2>&1); then
     printf 'ok - %s # SKIP no go, or its module cache or toolchain cannot build tools/ offline\n' "$name"
     return
   fi
@@ -276,6 +276,12 @@ t_it_builds_from_an_exported_module_cache_offline() {
   real PARITY_TOOLS=load PARITY_LOAD_RUNS=1 PARITY_FLOW_TOOLS= GOPROXY=off GOTOOLCHAIN=local \
     GOMODCACHE="$modcache" GOPATH="$gopath" HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config"
   check "built" grep -q '^go: go.*, built from ' "$out"
+  # The header says "uncommitted changes under tools/" exactly when tools/ has some.
+  if [ -n "$(git -C "$here/.." status --porcelain -- .)" ]; then
+    check "names the uncommitted changes under tools/" has "$out" "with uncommitted changes under tools/"
+  else
+    check "no uncommitted changes under tools/" lacks "$out" "with uncommitted changes"
+  fi
   # The three `go env` reads of the caller's settings may count in go's telemetry.
   check "nothing in HOME but go's telemetry" is \
     "$(find "$t/build-home" "$t/build-config" -type f ! -path '*/go/telemetry/*' | head -n 1)" ""
