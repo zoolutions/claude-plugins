@@ -81,16 +81,17 @@ a=1
 [ "$mode" = value ] && [ "$side" = go ] && a=2
 word=hello
 [ "$mode" = byte ] && [ "$side" = go ] && word=hellp
+[ "$mode" = restless-snapshot ] && [ "$side" = go ] && [ "$tool" = snapshot ] && word=hellp
 if [ "$side" = ruby ]; then
   case $mode in
-    drift | settles | restless)
+    drift | settles | restless | restless-snapshot)
       n=$(cat "$STUB_COUNT" 2>/dev/null || echo 0)
       echo $((n + 1)) >"$STUB_COUNT"
       # drift: the first run moves; settles: the first 7 do (every try of
       # the first case, so it is retried at the end); restless: all do.
       [ "$mode" = drift ] && [ "$n" = 0 ] && word=moving
       [ "$mode" = settles ] && [ "$n" -lt 7 ] && word=moving$n
-      [ "$mode" = restless ] && [ "$tool" = budget ] && word=moving$n
+      [ "${mode%-snapshot}" = restless ] && [ "$tool" = budget ] && word=moving$n
       ;;
   esac
 fi
@@ -325,6 +326,14 @@ t_an_input_that_never_holds_still_fails() {
   result "a case whose Ruby answer never holds still is unsettled and fails the run"
 }
 
+t_a_difference_after_a_moving_case_is_a_difference() {
+  real STUB_MODE=restless-snapshot PARITY_TOOLS="budget snapshot"
+  check "exit 1" is "$status" 1
+  check "the snapshot step is a DIFF" grep -q '^DIFF snapshot check --tier critical' "$out"
+  check "not unsettled" lacks "$out" "unsettled snapshot"
+  result "a real difference right after a queued moving case is still a DIFF"
+}
+
 t_missing_input_is_a_skip_that_fails() {
   real PARITY_ROOTS="$t/empty-root" PARITY_TOOLS="worktrees load"
   check "exit 1" is "$status" 1
@@ -392,6 +401,7 @@ for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_by
   t_only_the_exit_code_differs t_one_json_value_differs t_a_number_formatted_otherwise_differs \
   t_both_sides_failing_silently_is_not_parity t_a_prebuilt_binary_is_named t_it_builds_from_an_exported_module_cache_offline t_a_moving_input_is_retried \
   t_an_input_moving_on_every_try_is_retried_at_the_end t_an_input_that_never_holds_still_fails \
+  t_a_difference_after_a_moving_case_is_a_difference \
   t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
   t_an_unknown_tool_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"

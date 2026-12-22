@@ -112,9 +112,11 @@ process table and load. It compares stdout, the exit code and the parsed JSON (s
 port's documented gap), prints `ok` or `DIFF` per case and ends `parity: <n> cases, <m> differences`.
 Fields that move between two runs are masked on both sides, and the run lists them: `age_seconds`,
 `idle_seconds`, effort's `measured_at`, `load`'s figures, and `machine status`'s counts. A case
-whose Ruby answer moves between runs is retried. A missing input is a `skip` that fails the run unless
-`PARITY_ALLOW_SKIP` names the tool. It is read-only and writes only under its temp directory.
-`tools/parity/diff.sh` is the diff helper it shares with `machine.sh`.
+whose Ruby answer moves between runs is retried; one that moves on every try (`moving`) runs again
+after the rest, `PARITY_SETTLE` seconds later, and is `unsettled` if it still does. A missing input is
+a `skip`, and a case both sides fail with no output is `empty`: each fails the run, an unsettled one
+too, unless `PARITY_ALLOW_SKIP` names a skipped tool. It is read-only and writes only under its temp
+directory. `tools/parity/diff.sh` is the diff helper it shares with `machine.sh`.
 
 `parity/rigor` runs `rigor.rb` and `flow-tools rigor` in the same git repositories (`TestParity`), and
 fuzzes the two pieces Ruby lends it against a Ruby oracle (`oracle.rb`): random signal patterns on

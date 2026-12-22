@@ -470,6 +470,7 @@ if uses snapshot; then
         continue
       fi
       moved=
+      restless=
       try=1
       labels="snapshot check --tier critical|snapshot record --tier standard|snapshot check --tier standard|snapshot check --tier critical|snapshot check --tier standard, after an edit|rigor --base --json|snapshot check --tier standard, after a commit|rigor --base --json, after a commit|rigor --since --json|rigor --base --summary"
       i=0
