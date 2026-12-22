@@ -1,15 +1,27 @@
 #!/bin/sh
-# Tests for .github/scripts/bump-tools-lock.sh and check-tools-lock.sh, in
-# POSIX sh: `sh test/tools_lock_test.sh` (dash on Linux, bash 3.2 in POSIX
-# mode on macOS). Each case writes a lock and a checksums.txt in a temp dir;
-# the release the check fetches is a file:// directory, so no network is used.
+# Tests for .github/scripts/bump-tools-lock.sh, check-tools-lock.sh,
+# check-flow-binaries.sh and pin-flow-tools.sh, in POSIX sh:
+# `sh test/tools_lock_test.sh` (dash on Linux, bash 3.2 in POSIX mode on
+# macOS). Each case writes a lock and a checksums.txt in a temp dir; the
+# release the check fetches is a file:// directory, so no network is used.
+# The pin cases run in a throw-away git repository holding copies of the
+# scripts, so they never touch this checkout.
 
 # Nothing from the caller's environment may steer a case.
-unset CDPATH TOOLS_LOCK TOOLS_RELEASE_URL
+unset CDPATH TOOLS_LOCK TOOLS_RELEASE_URL TOOLS_BIN GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 repo=$(dirname -- "$here")
 bump_src=$repo/.github/scripts/bump-tools-lock.sh
 check_src=$repo/.github/scripts/check-tools-lock.sh
+binaries_src=$repo/.github/scripts/check-flow-binaries.sh
+pin_src=$repo/.github/scripts/pin-flow-tools.sh
+platforms="darwin-arm64 darwin-amd64 linux-arm64 linux-amd64"
+
+if command -v shasum >/dev/null 2>&1; then
+  sha256() { shasum -a 256 "$1" | awk '{ print $1 }'; }
+else
+  sha256() { sha256sum "$1" | awk '{ print $1 }'; }
+fi
 
 work=$(mktemp -d) || exit 1
 work=$(cd -P -- "$work" && pwd -P)
@@ -417,6 +429,278 @@ t_check_rejects_a_bad_version() {
   result "check rejects a version that is not X.Y.Z"
 }
 
+# --- check-flow-binaries ---------------------------------------------------
+
+# A plugin directory beside the case's lock: $plugin/tools.lock, $plugin/bin
+# with the launcher and a distinct fake binary per platform, the lock pinning
+# their hashes. Sets $lock to it.
+setup_binaries() {
+  setup
+  plugin=$case_dir/plugins/flow
+  bin=$plugin/bin
+  mkdir -p "$bin"
+  printf '#!/bin/sh\n' >"$bin/flow-tools"
+  {
+    printf '# a pinned lock\nversion=0.2.0\nported=budget\n'
+    for p in $platforms; do
+      printf 'binary for %s\n' "$p" >"$bin/flow-tools-$p"
+      chmod 755 "$bin/flow-tools-$p"
+      printf 'sha256.%s=%s\n' "$p" "$(sha256 "$bin/flow-tools-$p")"
+    done
+  } >"$plugin/tools.lock"
+  lock=$plugin/tools.lock
+}
+
+check_binaries() { # check_binaries [<env assignments>...]
+  env TOOLS_LOCK="$lock" "$@" sh "$binaries_src" >"$out" 2>"$err"
+  status=$?
+}
+
+t_binaries_pass_when_they_match_the_lock() {
+  setup_binaries
+  check_binaries
+  check "exit 0" is "$status" 0
+  check "says how many" has "$out" "4 platforms"
+  check "quiet stderr" is "$(cat "$err")" ""
+  mv "$bin" "$case_dir/elsewhere"
+  check_binaries TOOLS_BIN="$case_dir/elsewhere"
+  check "TOOLS_BIN names another directory: exit 0" is "$status" 0
+  result "check-flow-binaries passes four binaries that match the lock"
+}
+
+t_binaries_altered_byte_fails_naming_both_hashes() {
+  setup_binaries
+  want=$(sha256 "$bin/flow-tools-darwin-arm64")
+  printf 'binary for darwin-arm65\n' >"$bin/flow-tools-darwin-arm64"
+  got=$(sha256 "$bin/flow-tools-darwin-arm64")
+  check_binaries
+  check "exit 1" is "$status" 1
+  check "names the platform" has "$err" "darwin-arm64"
+  check "names the lock's hash" has "$err" "$want"
+  check "names the file's hash" has "$err" "$got"
+  check "not the matching ones" lacks "$err" "linux-amd64"
+  result "check-flow-binaries fails a binary one byte off, naming the platform and both hashes"
+}
+
+t_binaries_missing_one_fails_naming_the_path() {
+  setup_binaries
+  rm -f "$bin/flow-tools-linux-arm64"
+  check_binaries
+  check "exit 1" is "$status" 1
+  check "names the path" has "$err" "$bin/flow-tools-linux-arm64"
+  result "check-flow-binaries fails a missing binary, naming its path"
+}
+
+t_binaries_unpinned_lock_with_none_passes() {
+  setup
+  plugin=$case_dir/plugins/flow
+  mkdir -p "$plugin/bin"
+  printf '#!/bin/sh\n' >"$plugin/bin/flow-tools"
+  cp "$lock" "$plugin/tools.lock"
+  lock=$plugin/tools.lock
+  check_binaries
+  check "exit 0" is "$status" 0
+  check "a notice" has "$out" "no release"
+  result "check-flow-binaries passes an unpinned lock with no binary, with a notice"
+}
+
+t_binaries_unpinned_lock_with_a_stray_fails() {
+  setup
+  plugin=$case_dir/plugins/flow
+  mkdir -p "$plugin/bin"
+  printf '#!/bin/sh\n' >"$plugin/bin/flow-tools"
+  printf 'stray\n' >"$plugin/bin/flow-tools-linux-amd64"
+  cp "$lock" "$plugin/tools.lock"
+  lock=$plugin/tools.lock
+  check_binaries
+  check "exit 1" is "$status" 1
+  check "names the stray" has "$err" "flow-tools-linux-amd64"
+  result "check-flow-binaries fails a binary that an unpinned lock does not pin"
+}
+
+t_binaries_extra_windows_exe_fails() {
+  setup_binaries
+  printf 'windows\n' >"$bin/flow-tools-windows-amd64.exe"
+  check_binaries
+  check "exit 1" is "$status" 1
+  check "names it" has "$err" "flow-tools-windows-amd64.exe"
+  result "check-flow-binaries fails a flow-tools-* file the lock does not list"
+}
+
+t_binaries_last_duplicate_key_wins() {
+  setup_binaries
+  printf 'sha256.linux-amd64=%s\n' "$H_M" >>"$lock"
+  check_binaries
+  check "a later wrong hash: exit 1" is "$status" 1
+  check "names linux-amd64" has "$err" "linux-amd64"
+  printf 'sha256.linux-amd64=%s\n' "$(sha256 "$bin/flow-tools-linux-amd64")" >>"$lock"
+  check_binaries
+  check "a later right hash: exit 0" is "$status" 0
+  result "check-flow-binaries reads the last of a repeated key, as the launcher does"
+}
+
+# --- pin-flow-tools --------------------------------------------------------
+
+# A throw-away git repository ($repo_dir) with copies of the four scripts, a
+# lock pinning 0.1.0 and no binary beside the launcher, committed; and a
+# release directory ($rel) with the four unix assets (mode 0644, as a download
+# leaves them) and their checksums.txt, windows and machine-tools lines too.
+setup_pin() {
+  setup
+  repo_dir=$case_dir/repo
+  rel=$case_dir/rel
+  plugin=$repo_dir/plugins/flow
+  bin=$plugin/bin
+  mkdir -p "$repo_dir/.github/scripts" "$bin" "$rel"
+  for s in "$bump_src" "$check_src" "$binaries_src" "$pin_src"; do
+    cp "$s" "$repo_dir/.github/scripts/" && chmod 755 "$repo_dir/.github/scripts/${s##*/}"
+  done
+  printf '#!/bin/sh\n' >"$bin/flow-tools"
+  chmod 755 "$bin/flow-tools"
+  sed -e 's/^version=.*/version=0.1.0/' \
+    -e "s/^sha256.darwin-arm64=.*/sha256.darwin-arm64=$H_DA/" -e "s/^sha256.darwin-amd64=.*/sha256.darwin-amd64=$H_DB/" \
+    -e "s/^sha256.linux-arm64=.*/sha256.linux-arm64=$H_LB/" -e "s/^sha256.linux-amd64=.*/sha256.linux-amd64=$H_LA/" \
+    "$lock" >"$plugin/tools.lock"
+  lock=$plugin/tools.lock
+  : >"$rel/checksums.txt"
+  for p in $platforms; do
+    printf 'release 0.2.0 for %s\n' "$p" >"$rel/flow-tools-$p"
+    chmod 644 "$rel/flow-tools-$p"
+    printf '%s  flow-tools-%s\n' "$(sha256 "$rel/flow-tools-$p")" "$p" >>"$rel/checksums.txt"
+  done
+  printf '%s  flow-tools-windows-amd64.exe\n%s  machine-tools-linux-amd64\n' "$H_WIN" "$H_M" >>"$rel/checksums.txt"
+  git -C "$repo_dir" init -q
+  git -C "$repo_dir" add -A
+  commit_all initial
+}
+
+commit_all() { # commit_all <message>
+  git -C "$repo_dir" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+    commit -q -m "$1"
+}
+
+pin() { # pin <args...>
+  (cd "$repo_dir" && sh .github/scripts/pin-flow-tools.sh "$@") >"$out" 2>"$err"
+  status=$?
+}
+
+# Everything pin may touch: the lock, each binary and its mode, and the index.
+state() {
+  {
+    cat "$lock"
+    for p in $platforms; do
+      f=$bin/flow-tools-$p
+      if [ -f "$f" ]; then
+        printf '%s %s %s\n' "$p" "$(sha256 "$f")" "$([ -x "$f" ] && echo x || echo -)"
+      else
+        printf '%s absent\n' "$p"
+      fi
+    done
+    git -C "$repo_dir" ls-files -s
+    git -C "$repo_dir" status --porcelain
+  } 2>&1
+}
+
+t_pin_writes_the_lock_the_binaries_and_the_index() {
+  setup_pin
+  pin 0.2.0 "$rel" "budget load"
+  check "exit 0" is "$status" 0
+  check "version" has "$lock" "version=0.2.0"
+  check "ported" has "$lock" "ported=budget load"
+  for p in $platforms; do
+    check "$p hash pinned" has "$lock" "sha256.$p=$(sha256 "$rel/flow-tools-$p")"
+    check "$p is the release's bytes" same "$bin/flow-tools-$p" "$rel/flow-tools-$p"
+    check "$p is mode 755" test -n "$(find "$bin/flow-tools-$p" -perm 0755)"
+    check "$p staged as 100755" is "$(git -C "$repo_dir" ls-files -s "plugins/flow/bin/flow-tools-$p" | awk '{ print $1 }')" 100755
+  done
+  check "the lock and the four binaries are staged" is "$(git -C "$repo_dir" diff --cached --name-only | tr '\n' ' ')" \
+    "plugins/flow/bin/flow-tools-darwin-amd64 plugins/flow/bin/flow-tools-darwin-arm64 plugins/flow/bin/flow-tools-linux-amd64 plugins/flow/bin/flow-tools-linux-arm64 plugins/flow/tools.lock "
+  check "nothing unstaged" is "$(git -C "$repo_dir" status --porcelain | grep -v '^[AM] ' || true)" ""
+  check "no temp file left" is "$(find "$plugin" -name '.*' -type f | wc -l | tr -d ' ')" 0
+  check "a pinned check passes" sh -c "TOOLS_LOCK='$lock' sh '$binaries_src' >/dev/null"
+  result "pin writes the lock and the four binaries (755) and stages all five"
+}
+
+t_pin_twice_is_a_no_op() {
+  setup_pin
+  pin 0.2.0 "$rel" "budget"
+  check "first: exit 0" is "$status" 0
+  state >"$case_dir/first"
+  pin 0.2.0 "$rel" "budget"
+  check "second: exit 0" is "$status" 0
+  state >"$case_dir/second"
+  check "nothing changed" same "$case_dir/first" "$case_dir/second"
+  commit_all pinned
+  state >"$case_dir/committed"
+  pin 0.2.0 "$rel" "budget"
+  check "after the commit: exit 0" is "$status" 0
+  state >"$case_dir/third"
+  check "nothing changed after the commit" same "$case_dir/committed" "$case_dir/third"
+  result "pin run twice changes nothing"
+}
+
+t_pin_tampered_asset_leaves_everything() {
+  setup_pin
+  state >"$case_dir/before"
+  printf 'release 0.2.0 for linux-arm65\n' >"$rel/flow-tools-linux-arm64"
+  pin 0.2.0 "$rel" "budget"
+  check "exit 1" is "$status" 1
+  check "names the asset" has "$err" "flow-tools-linux-arm64"
+  state >"$case_dir/after"
+  check "lock, binaries and index untouched" same "$case_dir/before" "$case_dir/after"
+  result "pin with an asset that differs from checksums.txt leaves all five files untouched"
+}
+
+t_pin_missing_asset_leaves_everything() {
+  setup_pin
+  state >"$case_dir/before"
+  rm -f "$rel/flow-tools-darwin-amd64"
+  pin 0.2.0 "$rel" "budget"
+  check "exit 1" is "$status" 1
+  check "names the asset" has "$err" "flow-tools-darwin-amd64"
+  state >"$case_dir/after"
+  check "lock, binaries and index untouched" same "$case_dir/before" "$case_dir/after"
+  result "pin with a missing asset leaves all five files untouched"
+}
+
+t_pin_failing_check_restores_the_previous_pin() {
+  setup_pin
+  # HEAD pins 0.2.0 with its binaries; then 0.3.0 is pinned over it while a
+  # stray file makes check-flow-binaries fail after the copy.
+  pin 0.2.0 "$rel" "budget"
+  commit_all pinned
+  for p in $platforms; do
+    printf 'release 0.3.0 for %s\n' "$p" >"$rel/flow-tools-$p"
+  done
+  : >"$rel/checksums.txt"
+  for p in $platforms; do
+    printf '%s  flow-tools-%s\n' "$(sha256 "$rel/flow-tools-$p")" "$p" >>"$rel/checksums.txt"
+  done
+  printf 'windows\n' >"$bin/flow-tools-windows-amd64.exe"
+  state >"$case_dir/before"
+  pin 0.3.0 "$rel" "budget"
+  check "exit 1" is "$status" 1
+  check "names the stray" has "$err" "flow-tools-windows-amd64.exe"
+  state >"$case_dir/after"
+  check "the 0.2.0 lock, binaries and index are back" same "$case_dir/before" "$case_dir/after"
+  check "no temp file left" is "$(find "$plugin" -name '.*' -type f | wc -l | tr -d ' ')" 0
+  result "pin restores the lock and the binaries when a check fails after the copy"
+}
+
+t_pin_rejects_bad_arguments() {
+  setup_pin
+  state >"$case_dir/before"
+  pin 0.2.0 "$rel"
+  check "two arguments: exit 2" is "$status" 2
+  pin 0.2 "$rel" "budget"
+  check "a bad version: exit 1" is "$status" 1
+  pin 0.2.0 "$case_dir/none" "budget"
+  check "no release dir: exit 1" is "$status" 1
+  state >"$case_dir/after"
+  check "untouched" same "$case_dir/before" "$case_dir/after"
+  result "pin rejects a bad argument count, version or release directory"
+}
+
 for t in \
   t_bump_sets_version_hashes_and_ported t_bump_keeps_other_lines_byte_for_byte \
   t_bump_with_no_tools_empties_ported t_bump_normalizes_tool_whitespace t_bump_twice_is_a_no_op \
@@ -430,7 +714,14 @@ for t in \
   t_check_fails_a_lock_missing_a_launcher_platform \
   t_check_last_duplicate_key_wins t_check_rejects_a_bad_version \
   t_check_rejects_a_hash_with_an_embedded_tab t_check_rejects_a_version_with_an_embedded_tab \
-  t_bump_keeps_the_lock_mode; do
+  t_bump_keeps_the_lock_mode \
+  t_binaries_pass_when_they_match_the_lock t_binaries_altered_byte_fails_naming_both_hashes \
+  t_binaries_missing_one_fails_naming_the_path t_binaries_unpinned_lock_with_none_passes \
+  t_binaries_unpinned_lock_with_a_stray_fails t_binaries_extra_windows_exe_fails \
+  t_binaries_last_duplicate_key_wins \
+  t_pin_writes_the_lock_the_binaries_and_the_index t_pin_twice_is_a_no_op \
+  t_pin_tampered_asset_leaves_everything t_pin_missing_asset_leaves_everything \
+  t_pin_failing_check_restores_the_previous_pin t_pin_rejects_bad_arguments; do
   "$t"
 done
 
