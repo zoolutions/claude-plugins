@@ -113,6 +113,10 @@ if { [ -z "$flow" ] && [ -n "$selected_flow" ]; } || { [ -z "$machine" ] && uses
   # dir) goes to the temp dir. Modules come from the caller's own module
   # cache, read as a proxy, before the caller's proxy; the caller's settings
   # are read first.
+  # Which source it built, read with the caller's git config (global
+  # excludes, safe.directory) before the build's environment replaces HOME.
+  built=$(git -C "$repo" rev-parse --short HEAD)
+  [ -z "$(git -C "$repo" status --porcelain -- tools)" ] || built="$built with uncommitted changes under tools/"
   (cd "$repo/tools" &&
     modcache=$(go env GOMODCACHE) && proxy=$(go env GOPROXY) && goenv=$(go env GOENV) &&
     GOPROXY="file://$modcache/cache/download,$proxy" GOENV=$goenv HOME=$work/gohome \
@@ -121,8 +125,7 @@ if { [ -z "$flow" ] && [ -n "$selected_flow" ]; } || { [ -z "$machine" ] && uses
     export GOPROXY GOENV HOME XDG_CONFIG_HOME GOPATH GOCACHE GOMODCACHE GOFLAGS &&
     go build -o "$work/bin/flow-tools" ./cmd/flow-tools &&
     go build -o "$work/bin/machine-tools" ./cmd/machine-tools &&
-    echo "go: $(go version | sed 's/^go version //'), built from $(git -C "$repo" rev-parse --short HEAD)$(
-      [ -z "$(git -C "$repo" status --porcelain -- .)" ] || echo ' with uncommitted changes under tools/')")
+    echo "go: $(go version | sed 's/^go version //'), built from $built")
 fi
 [ -z "${PARITY_FLOW_TOOLS:-}" ] || echo "go: $flow (PARITY_FLOW_TOOLS, not built here)"
 [ -z "${PARITY_MACHINE_TOOLS:-}" ] || echo "go: $machine (PARITY_MACHINE_TOOLS, not built here)"
