@@ -233,7 +233,7 @@ norm() {
         { echo "(not JSON)" && cat "$2/out"; } >"$2/stdout"
       ;;
     shape) sed -E 's/[0-9]+/N/g' "$2/out" >"$2/stdout" ;;
-    report) sed -E 's/^([^ ]+ +[0-9]+ +)[0-9]+[smhd]  /\1<age>  /' "$2/out" >"$2/stdout" ;;
+    report) sed -E 's/^([^ ]+ +[0-9]+) +[0-9]+[smhd]  /\1 <age>  /' "$2/out" >"$2/stdout" ;;
     table) sed -E 's/ (yes|no|\?) +([0-9]+d|\?) +[0-9]+[mhd] / \1 \2 <active> /; s/  +/ /g' "$2/out" >"$2/stdout" ;;
     presence) if [ -s "$2/out" ]; then echo "printed" >"$2/stdout"; else echo "printed nothing" >"$2/stdout"; fi ;;
   esac

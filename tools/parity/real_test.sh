@@ -96,9 +96,9 @@ if [ "$side" = ruby ]; then
   esac
 fi
 if [ "$side" = ruby ]; then
-  age=5 idle=10 at=2026-01-01T00:00:00Z cpu=10
+  age=9 idle=10 at=2026-01-01T00:00:00Z cpu=10
 else
-  age=7 idle=99 at=2026-01-01T00:00:09Z cpu=93
+  age=10 idle=99 at=2026-01-01T00:00:09Z cpu=93
 fi
 case $tool in
   load)
@@ -313,8 +313,8 @@ t_it_builds_from_an_exported_module_cache_offline() {
   else
     check "no uncommitted changes under tools/" lacks "$out" "with uncommitted changes"
   fi
-  check "go.mod's mtime put back" test ! "$here/../go.mod" -nt "$t/go.mod.stamp"
-  check "go.mod's mtime put back, both ways" test ! "$t/go.mod.stamp" -nt "$here/../go.mod"
+  check "go.mod's mtime put back" is "$(find "$here/../go.mod" -newer "$t/go.mod.stamp")" ""
+  check "go.mod's mtime put back, both ways" is "$(find "$t/go.mod.stamp" -newer "$here/../go.mod")" ""
   # The three `go env` reads of the caller's settings may count in go's telemetry.
   check "nothing in HOME but go's telemetry" is \
     "$(find "$t/build-home" "$t/build-config" -type f ! -path '*/go/telemetry/*' | head -n 1)" ""
