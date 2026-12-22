@@ -59,7 +59,7 @@ its binary there as anywhere else. A ported tool whose binary is missing or not 
 platform with none, prints one line (`no <tool> binary (…); running the Ruby script instead`) and
 runs the Ruby script. With no Ruby script left it exits 69: a missing binary names its path and
 `claude plugin update flow@zoolutions`, and an unsupported platform names `uname -sm` and the four
-the plugin ships. `--version` exits 69 the same two ways.
+the plugin ships. Outside `FLOW_TOOLS_DEV=1`, `--version` exits 69 the same two ways.
 
 ## Writing on GitHub
 

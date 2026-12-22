@@ -108,7 +108,7 @@ plugins/flow/bin/flow-tools --version   # flow-tools X.Y.Z, the committed binary
 - **An asset was left half-uploaded** and a re-run of `publish` cannot list or download it: delete
   it (`gh release delete-asset tools-vX.Y.Z <asset>`) and re-run; the other assets are still checked.
 - **A release is bad.** Cut a new patch tag. Never move a tag, delete a release or replace its
-  assets: a replaced asset no longer matches the bytes committed in `plugins/flow/bin` or the lock's
-  sha256, so `tools-lock.yml`'s `check-tools-lock.sh` fails on `main`.
+  assets: users keep running the bytes committed in `plugins/flow/bin`, but the release would no
+  longer hold what `main` pins, and `tools-lock.yml` notices only when `checksums.txt` changes too.
 - **The bump branch exists with another lock or other binaries**: `bump` refuses it; delete the
   branch and re-run the job.

@@ -713,6 +713,32 @@ EOF
   result "pin that cannot back up the binaries changes nothing"
 }
 
+t_pin_failing_git_add_restores_the_index() {
+  setup_pin
+  # Something already staged: a lock edit the run must not lose.
+  printf '# staged by hand\n' >>"$lock"
+  git -C "$repo_dir" add -- plugins/flow/tools.lock
+  state >"$case_dir/before"
+  # A git whose add of the lock fails, after the binaries were added.
+  real_git=$(command -v git)
+  mkdir -p "$case_dir/shim"
+  cat >"$case_dir/shim/git" <<EOF
+#!/bin/sh
+for a in "\$@"; do
+  case \$a in */tools.lock) [ "\$3" = add ] && exit 1 ;; esac
+done
+exec "$real_git" "\$@"
+EOF
+  chmod 755 "$case_dir/shim/git"
+  (cd "$repo_dir" && PATH="$case_dir/shim:$PATH" sh .github/scripts/pin-flow-tools.sh 0.2.0 "$rel" "budget") >"$out" 2>"$err"
+  status=$?
+  check "exit 1" is "$status" 1
+  check "says git add failed" has "$err" "git add failed"
+  state >"$case_dir/after"
+  check "lock, binaries and the staged lock edit untouched" same "$case_dir/before" "$case_dir/after"
+  result "pin whose git add fails puts the index back as it was"
+}
+
 t_pin_rejects_bad_arguments() {
   setup_pin
   state >"$case_dir/before"
@@ -748,6 +774,7 @@ for t in \
   t_pin_writes_the_lock_the_binaries_and_the_index t_pin_twice_is_a_no_op \
   t_pin_tampered_asset_leaves_everything t_pin_missing_asset_leaves_everything \
   t_pin_failing_check_restores_the_previous_pin t_pin_failing_backup_changes_nothing \
+  t_pin_failing_git_add_restores_the_index \
   t_pin_rejects_bad_arguments; do
   "$t"
 done

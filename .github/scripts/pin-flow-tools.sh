@@ -11,9 +11,9 @@
 #   4. runs check-tools-lock.sh against that checksums.txt and
 #      check-flow-binaries.sh;
 #   5. stages the lock and the four binaries (git add --chmod=+x).
-# A failure in steps 1-2 changes nothing; a failure later puts the lock and
-# the binaries back as they were before the run (removing a binary that was
-# not there). Running it twice changes nothing.
+# A failure in steps 1-2 changes nothing; a failure later puts the lock, the
+# binaries and the index back as they were before the run (removing a binary
+# that was not there). Running it twice changes nothing.
 #
 # The release workflow's bump job runs it; so can a person, from a checkout.
 # TOOLS_LOCK and TOOLS_BIN name another lock and bin directory, as for the
@@ -122,6 +122,11 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cp -p "$lock" "$saved/tools.lock" || die 1 "cannot save $lock"
+index=$(git -C "$lock_dir" rev-parse --path-format=absolute --git-path index) ||
+  die 1 "$lock_dir is not in a git repository"
+if [ -f "$index" ]; then
+  cp -p "$index" "$saved/index" || die 1 "cannot save $index"
+fi
 for p in $platforms; do
   if [ -f "$bin/flow-tools-$p" ]; then
     cp -p "$bin/flow-tools-$p" "$saved/flow-tools-$p" || die 1 "cannot save $bin/flow-tools-$p"
@@ -153,7 +158,12 @@ sh "$here/check-flow-binaries.sh" || die 1 "the binaries do not match the lock"
 set --
 for p in $platforms; do set -- "$@" "$bin/flow-tools-$p"; done
 if ! { git -C "$lock_dir" add --chmod=+x -- "$@" && git -C "$lock_dir" add -- "$lock"; }; then
-  git -C "$lock_dir" reset -q -- "$lock" "$@" 2>/dev/null || :
+  # The first add may have landed: the index goes back to the saved copy.
+  if [ -f "$saved/index" ]; then
+    cp -p "$saved/index" "$index" || printf '%s: could not restore %s\n' "$me" "$index" >&2
+  else
+    rm -f "$index"
+  fi
   die 1 "git add failed"
 fi
 done_ok=1
