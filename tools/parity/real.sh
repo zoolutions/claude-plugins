@@ -22,18 +22,23 @@
 #              status (its exit code and whether it printed)
 #
 # Each case prints `ok <tool> <args>` or `DIFF <tool> <args> (<what>):` with
-# the unified diff under it. A case whose sides differ runs the Ruby side
+# the unified diff under it. A case where both sides exit non-zero with
+# nothing on stdout proves nothing (stderr is not compared): it prints
+# `empty <tool> <args>: ...` and fails the run. A case whose sides differ runs the Ruby side
 # again: when Ruby's own answer moved (a process started, a worktree's files
 # changed), the pair runs again, up to PARITY_TRIES times; when Ruby's answer
 # is steady and Go's is not it, that is a difference. A tool whose input is
 # missing (no gh login, no clones) prints `skip <tool>: <why>` and fails the
 # run, unless PARITY_ALLOW_SKIP names it. The last line is
-# `parity: <n> cases, <m> differences[, <k> skipped]`; exit 0 only for no
-# differences and no skip that was not allowed, 2 for a usage error.
+# `parity: <n> cases, <m> differences[, <k> skipped][, <e> empty]`; exit 0
+# only for no differences, no empty case and no skip that was not allowed, 2
+# for a usage error.
 #
 # Read-only: it reads real repositories and runs read-only gh calls. It writes
-# only under one mktemp -d, which it removes, and the Go build cache it builds
-# with lives there too; snapshot runs only in its scratch clones. It never
+# only under one mktemp -d, which it removes. The Go build cache and module
+# cache it builds with live there too: modules come from this machine's module
+# cache (read as a GOPROXY) or, when that lacks one, the network. snapshot
+# runs only in its scratch clones. It never
 # runs worktrees --remove, snapshot prune, effort --write or a machine reap or
 # govern.
 #
@@ -102,23 +107,29 @@ machine=${PARITY_MACHINE_TOOLS:-}
 echo "ruby: $("$ruby" -v)"
 if { [ -z "$flow" ] && [ -n "$selected_flow" ]; } || { [ -z "$machine" ] && uses machine; }; then
   (cd "$repo/tools" &&
-    GOCACHE=$work/gocache go build -o "$work/bin/flow-tools" ./cmd/flow-tools &&
-    GOCACHE=$work/gocache go build -o "$work/bin/machine-tools" ./cmd/machine-tools)
+    GOCACHE=$work/gocache GOMODCACHE=$work/gomod GOFLAGS=-modcacherw \
+      GOPROXY="file://$(go env GOMODCACHE)/cache/download,$(go env GOPROXY)" &&
+    export GOCACHE GOMODCACHE GOFLAGS GOPROXY &&
+    go build -o "$work/bin/flow-tools" ./cmd/flow-tools &&
+    go build -o "$work/bin/machine-tools" ./cmd/machine-tools)
   echo "go: $(go version | sed 's/^go version //'), built from $(git -C "$repo" rev-parse --short HEAD)$(
     [ -z "$(git -C "$repo" status --porcelain -- tools)" ] || echo ' with uncommitted changes under tools/')"
 fi
+[ -z "${PARITY_FLOW_TOOLS:-}" ] || echo "go: $flow (PARITY_FLOW_TOOLS, not built here)"
+[ -z "${PARITY_MACHINE_TOOLS:-}" ] || echo "go: $machine (PARITY_MACHINE_TOOLS, not built here)"
 flow=${flow:-$work/bin/flow-tools}
 machine=${machine:-$work/bin/machine-tools}
 echo "normalised on both sides before the diff (each moves between two runs by nature):"
 echo "  machine report --json: age_seconds (a process ages between the runs)"
 echo "  worktrees --json: idle_seconds (seconds since a worktree's last activity)"
 echo "  effort: measured_at (the clock when it ran), in its text and its --json"
-echo "  load: every number (CPU, memory, disk and load are sampled live); its words and exit code are compared"
+echo "  load: every run of digits (CPU, memory, disk and load are sampled live); their format, its words and exit code are compared"
 echo "  machine status: its exit code and whether it printed (its counts are live)"
 echo "  JSON: parsed and key-sorted with jq -S"
 
 cases=0
 diffs=0
+empties=0
 skips=0
 skipped=0
 
@@ -180,7 +191,7 @@ norm() {
       jq -S "$masks" <"$2/out" >"$2/stdout" 2>/dev/null ||
         { echo "(not JSON)" && cat "$2/out"; } >"$2/stdout"
       ;;
-    shape) sed -E 's/[0-9]+(\.[0-9]+)?/N/g' "$2/out" >"$2/stdout" ;;
+    shape) sed -E 's/[0-9]+/N/g' "$2/out" >"$2/stdout" ;;
     presence) if [ -s "$2/out" ]; then echo "printed" >"$2/stdout"; else echo "printed nothing" >"$2/stdout"; fi ;;
   esac
 }
@@ -193,7 +204,11 @@ verdict() {
   v_label=$(printf '%s\n' "$1" | sed "s#$work#<tmp>#g")
   shift
   set -- "$v_label" "$@"
-  if same "$2/ruby" "$2/go" || { [ -d "$2/again" ] && same "$2/again" "$2/go"; }; then
+  if [ ! -s "$2/ruby/out" ] && [ ! -s "$2/go/out" ] && [ "$(cat "$2/ruby/code")" != 0 ] &&
+    cmp -s "$2/ruby/code" "$2/go/code"; then
+    empties=$((empties + 1))
+    echo "empty $1: both sides exited $(cat "$2/go/code") with no output"
+  elif same "$2/ruby" "$2/go" || { [ -d "$2/again" ] && same "$2/again" "$2/go"; }; then
     v_note=
     [ -n "$moved" ] && v_note=" (the input moved between runs; matched on try $try)"
     [ -s "$2/go/out" ] || v_note="$v_note (no output on either side)"
@@ -458,5 +473,6 @@ fi
 
 line="parity: $cases cases, $diffs differences"
 [ "$skipped" -eq 0 ] || line="$line, $skipped skipped"
+[ "$empties" -eq 0 ] || line="$line, $empties empty"
 echo "$line"
-[ "$diffs" -eq 0 ] && [ "$skips" -eq 0 ]
+[ "$diffs" -eq 0 ] && [ "$skips" -eq 0 ] && [ "$empties" -eq 0 ]

@@ -35,7 +35,7 @@ selects a live session's wait loop that started a minute ago. Never pair it with
 ## Running a command with a leash
 
 `run` is for a command that may start something that outlives it (a recursive `grep`, a dev server,
-a test run): `machine-tools run --timeout 10m -- <command> [args…]`. Everything after `--` is
+a test run): `machine-tools run --timeout 10m -- <command> [args…]` (the binary as in Run it). Everything after `--` is
 the command. It runs in a process group of its own; when it exits, any process still left in the
 group is killed (SIGTERM, SIGKILL after 5 s). Its exit code is the command's own (128+signal when
 signalled), with four of its own:

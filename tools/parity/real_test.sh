@@ -68,6 +68,10 @@ json=
 for a in "$@"; do [ "$a" = --json ] && json=1; done
 [ "$tool" = load ] && json=
 code=0
+if [ "$mode" = fail ] && [ "$tool" = budget ]; then
+  echo "$tool: gh failed" >&2
+  exit 2
+fi
 [ "$mode" = code ] && [ "$side" = go ] && code=1
 a=1
 [ "$mode" = value ] && [ "$side" = go ] && a=2
@@ -84,7 +88,11 @@ else
   age=7 idle=99 at=2026-01-01T00:00:09Z cpu=93
 fi
 case $tool in
-  load) printf 'cpu %s%% · mem 50%% free · disk 39%% free · load %s.5/12 — ok\n' "$cpu" "$cpu" ;;
+  load)
+    mem=50
+    [ "$mode" = format ] && [ "$side" = go ] && mem=50.0
+    printf 'cpu %s%% · mem %s%% free · disk 39%% free · load %s.5/12 — ok\n' "$cpu" "$mem" "$cpu"
+    ;;
   machine)
     case $1 in
       status) printf 'load %s/12 · 2 to review · /machine:reap\n' "$cpu" ;;
@@ -226,6 +234,29 @@ t_one_json_value_differs() {
   result "one JSON value differs: DIFF, exit 1"
 }
 
+t_a_number_formatted_otherwise_differs() {
+  real STUB_MODE=format PARITY_TOOLS=load
+  check "exit 1" is "$status" 1
+  check "DIFF load" grep -q '^DIFF load' "$out"
+  check "the masked figures" has "$out" "mem N.N% free"
+  result "load's figures are masked digit runs, so 50 against 50.0 is still a DIFF"
+}
+
+t_both_sides_failing_silently_is_not_parity() {
+  real STUB_MODE=fail PARITY_TOOLS="budget load"
+  check "exit 1" is "$status" 1
+  check "not ok" lacks "$out" "ok budget"
+  check "says why" grep -q '^empty budget --issue 3 .*: both sides exited 2 with no output$' "$out"
+  check "counted against the gate" last_matches '^parity: [0-9]+ cases, 0 differences, 4 empty$'
+  result "both sides exiting non-zero with no stdout is reported empty and fails the run"
+}
+
+t_a_prebuilt_binary_is_named() {
+  real PARITY_TOOLS=load
+  check "names the binary it did not build" has "$out" "go: $t/go/flow-tools (PARITY_FLOW_TOOLS, not built here)"
+  result "a prebuilt Go binary is named in the header"
+}
+
 t_a_moving_input_is_retried() {
   real STUB_MODE=drift PARITY_TOOLS=budget
   check "exit 0" is "$status" 0
@@ -298,7 +329,8 @@ t_worktrees_runs_outside_every_clone() {
 }
 
 for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_byte_of_stdout_differs \
-  t_only_the_exit_code_differs t_one_json_value_differs t_a_moving_input_is_retried \
+  t_only_the_exit_code_differs t_one_json_value_differs t_a_number_formatted_otherwise_differs \
+  t_both_sides_failing_silently_is_not_parity t_a_prebuilt_binary_is_named t_a_moving_input_is_retried \
   t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
   t_an_unknown_tool_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"
