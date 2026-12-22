@@ -2,7 +2,10 @@ name: release
 
 # A tools-vX.Y.Z tag builds flow-tools (5 targets) and machine-tools (the 4
 # unix targets), publishes them with checksums.txt as a GitHub Release, attests
-# their provenance, and opens a PR that pins plugins/flow/tools.lock to them.
+# their provenance, and pushes a tools-lock/X.Y.Z branch whose one commit pins
+# plugins/flow/tools.lock and adds the four unix flow-tools assets to
+# plugins/flow/bin. The organization stops Actions from opening PRs, so a person
+# opens the bump PR from that branch (the job tries, and links the compare page).
 # machine-tools is the copy committed under plugins/machine/bin, byte for byte.
 # A pull request that touches the build or plugins/machine/bin runs only `build`. See tools/RELEASING.md.
 
@@ -190,7 +193,7 @@ jobs:
           {
             echo "flow-tools and machine-tools $version, built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID from $COMMIT."
             echo
-            echo "The flow plugin's launcher downloads one of these, checked against the sha256 that plugins/flow/tools.lock pins:"
+            echo "The release's bump commits these four into plugins/flow/bin, with the sha256 of each in plugins/flow/tools.lock:"
             echo
             for p in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do echo "- \`flow-tools-$p\`"; done
             echo "- \`flow-tools-windows-amd64.exe\` (built, never pinned: there is no Windows launcher)"
@@ -239,7 +242,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write # push the tools-lock/<version> branch
-      pull-requests: write # open the bump PR
+      pull-requests: write # try to open the bump PR (the organization's policy refuses it)
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -250,13 +253,16 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: true # zizmor: ignore[artipacked] nothing here is uploaded
-      - name: the released checksums and linux binary
+      - name: the released checksums and the four unix flow binaries
         run: |
           rel=$RUNNER_TEMP/release
           mkdir -p "$rel"
-          gh release download "$GITHUB_REF_NAME" -p checksums.txt -p flow-tools-linux-amd64 -D "$rel"
+          gh release download "$GITHUB_REF_NAME" -p checksums.txt \
+            -p flow-tools-darwin-arm64 -p flow-tools-darwin-amd64 -p flow-tools-linux-arm64 -p flow-tools-linux-amd64 -D "$rel"
           cd "$rel"
-          grep -q '  flow-tools-linux-amd64$' checksums.txt
+          for p in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
+            grep -q "  flow-tools-$p\$" checksums.txt
+          done
           sha256sum -c --ignore-missing checksums.txt
           chmod +x flow-tools-linux-amd64
       - name: pin tools.lock
@@ -298,13 +304,14 @@ jobs:
               exit 0
             fi
           done < <(printf '%s\n' "$current" "$open")
-          .github/scripts/bump-tools-lock.sh "$version" "$RUNNER_TEMP/release/checksums.txt" "$tools"
-          .github/scripts/check-tools-lock.sh "$RUNNER_TEMP/release/checksums.txt"
-          if git diff --quiet -- plugins/flow/tools.lock; then
-            echo "main's tools.lock already pins tools-v$version: no PR." >>"$GITHUB_STEP_SUMMARY"
+          # The lock and the four binaries, checked and staged; the same script a person runs.
+          .github/scripts/pin-flow-tools.sh "$version" "$RUNNER_TEMP/release" "$tools"
+          if git diff --cached --quiet -- plugins/flow/tools.lock plugins/flow/bin; then
+            echo "main's tools.lock and plugins/flow/bin already pin tools-v$version: no PR." >>"$GITHUB_STEP_SUMMARY"
             echo "changed=false" >>"$GITHUB_OUTPUT"
           else
-            git diff -- plugins/flow/tools.lock
+            git diff --cached --stat -- plugins/flow/tools.lock plugins/flow/bin
+            git diff --cached -- plugins/flow/tools.lock
             echo "changed=true" >>"$GITHUB_OUTPUT"
           fi
       - name: open the PR
@@ -316,15 +323,17 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            # A re-run after the push: keep the branch if it pins the same lock.
+            # A re-run after the push: keep the branch if it pins the same lock and binaries
+            # (the launcher beside them may have changed on main since; that is not the bump's).
             git fetch --no-tags origin "$branch"
-            if ! git diff --quiet FETCH_HEAD -- plugins/flow/tools.lock; then
-              echo "::error::the branch $branch exists with another tools.lock; delete it and re-run this job"
+            if ! git diff --cached --quiet FETCH_HEAD -- plugins/flow/tools.lock 'plugins/flow/bin/flow-tools-*'; then
+              echo "::error::the branch $branch exists with another tools.lock or other binaries; delete it and re-run this job"
               exit 1
             fi
           else
             git switch -c "$branch"
-            git commit -m "$title" -- plugins/flow/tools.lock
+            # Everything is staged: the lock and the four binaries, in one commit.
+            git commit -m "$title"
             git push origin "$branch"
           fi
           existing=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
@@ -333,15 +342,15 @@ jobs:
             exit 0
           fi
           release=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME
-          body="Pins plugins/flow/tools.lock to [$GITHUB_REF_NAME]($release). Opened by the release workflow, so its checks do not start by themselves: close and reopen it to run them."
+          body="Pins plugins/flow/tools.lock to [$GITHUB_REF_NAME]($release) and commits its four unix flow-tools binaries to plugins/flow/bin."
           if ! gh pr create --base main --head "$branch" --title "$title" --body "$body" 2>"$RUNNER_TEMP/pr-create.err"; then
             reason=$(tr '\n' ' ' <"$RUNNER_TEMP/pr-create.err")
             {
-              echo "### The tools.lock bump PR could not be opened"
+              echo "### Open the bump PR by hand"
               echo
               echo "gh pr create: $reason"
               echo
-              echo "Most likely the setting Settings → Actions → General → \"Allow GitHub Actions to create and approve pull requests\" is off. Turn it on and re-run this job, or open the PR by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+              echo "The organization's policy stops GitHub Actions from opening PRs, so this is the usual end of a release (tools/RELEASING.md → Merge the bump PR). The branch $branch is pushed: open its PR at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
             } >>"$GITHUB_STEP_SUMMARY"
             echo "::error::gh pr create failed: $reason"
             exit 1

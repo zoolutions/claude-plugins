@@ -82,7 +82,8 @@ A tool a skill runs is Go: its code lives in `tools/internal/<tool>` behind `flo
 (`machine-tools` for the machine plugin), with table-driven tests that use `sysfake`
 ([`tools/README.md`](tools/README.md)). A file in a plugin's `bin/` is POSIX `sh`, mode 100755. A
 ported tool ships when the release bump PR lists it in `plugins/flow/tools.lock`; a port PR never
-edits the lock. Until a tool is ported, its Ruby script stays beside its `SKILL.md` (stdlib only,
+edits the lock. That bump PR carries the lock and the release's four `flow-tools-<os>-<arch>`
+binaries in `plugins/flow/bin`, in one commit. Until a tool is ported, its Ruby script stays beside its `SKILL.md` (stdlib only,
 tests in `test/`, outside the plugins so they do not ship), and no new Ruby tool is added. Run
 `cd tools && go vet ./... && go test ./...`, the parity tests ([`tools/README.md`](tools/README.md) → Parity),
 `sh test/launcher_test.sh`, `sh test/tools_lock_test.sh` and the Ruby tests that

@@ -1,7 +1,8 @@
 # tools
 
 The Go source of the plugins' tools: one module, two binaries. Nothing here ships in a plugin: the
-plugin cache copies only the plugin directories, so users get the released binaries.
+plugin cache copies only the plugin directories, so users get the binaries committed under each
+plugin's `bin/` (flow's from the release its bump PR pins, machine's rebuilt by the PR that changes them).
 
 | Path | What |
 |---|---|
@@ -44,9 +45,10 @@ a change under `tools/` also runs the release build for all nine binaries
 3. Run it before any release carries it: `FLOW_TOOLS_DEV=1 plugins/flow/bin/flow-tools <tool> …`
    builds this module and runs a flow tool; `(cd tools && go run ./cmd/machine-tools <tool> …)`
    runs a machine tool.
-4. Leave `plugins/flow/tools.lock` alone. The tools release workflow ([`RELEASING.md`](RELEASING.md))
-   opens a bump PR that lists the tools the released binary registers (`flow-tools --tools`);
-   until a merged bump names the tool, the launcher runs its Ruby script.
+4. Leave `plugins/flow/tools.lock` and `plugins/flow/bin` alone. The tools release workflow
+   ([`RELEASING.md`](RELEASING.md)) pushes a bump branch that lists the tools the released binary
+   registers (`flow-tools --tools`) and commits the four released binaries; until a merged bump
+   names the tool, the launcher runs its Ruby script.
 
 ## Parity
 

@@ -32,7 +32,7 @@ sums=$2
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P)
 lock=${TOOLS_LOCK:-$(dirname -- "$(dirname -- "$here")")/plugins/flow/tools.lock}
 
-# X.Y.Z, digits only: the tag is tools-vX.Y.Z and the launcher builds a URL from it.
+# X.Y.Z, digits only: the tag is tools-vX.Y.Z, and check-tools-lock.sh fetches its checksums.txt.
 case $version in
   '' | *[!0-9.]* | .* | *. | *..*) die 1 "version \"$version\" is not X.Y.Z" ;;
 esac

@@ -1,38 +1,35 @@
 #!/bin/sh
 # flow-tools <tool> [args...]: runs one of the flow plugin's tools, from the
-# pinned Go binary once a release carries the tool, else from its Ruby script,
+# committed Go binary once tools.lock ports the tool, else from its Ruby script,
 # so a skill's call never changes while the tools are ported.
 #
-# Release asset contract (the tools release workflow produces exactly this):
-#   version V in tools.lock is the git tag tools-vV, and the asset is
-#   https://github.com/zoolutions/claude-plugins/releases/download/tools-vV/flow-tools-<os>-<arch>
-#   with <os> in darwin|linux and <arch> in arm64|amd64. The asset is the
-#   binary itself, not an archive.
+# The binaries are committed beside this script: flow-tools-<os>-<arch>, with
+# <os> in darwin|linux and <arch> in arm64|amd64, byte for byte the assets of
+# the release tools.lock pins (the release's bump commit adds them with the
+# lock, and CI fails when one differs from the lock's sha256). No download, no
+# network, no cache and no hashing: a call costs one lock read, one test and an
+# exec, so it runs where nothing is writable and nothing is reachable, as in
+# Claude Code's Bash sandbox. Nothing beyond sh, awk and uname is needed.
 #
 # tools.lock (beside bin/) is key=value lines: `#` starts a comment, unknown
-# keys are ignored and the last of a repeated key wins.
-#   version=V   ported=<tool> <tool> ...   sha256.<os>-<arch>=<64 lowercase hex>
-# A tool runs from the binary only when ported= names it and version= and this
-# platform's sha256 are set; otherwise it runs Ruby. `flow-tools --version` is
-# always ported: the pinned binary answers it (`flow-tools <version>`), and with
-# no release pinned it exits 1, since Ruby has no equivalent.
-#
-# The binary is cached in ${XDG_CACHE_HOME:-$HOME/.cache}/zoolutions-claude-plugins/flow-tools/V/
-# and downloaded on first use: to a temp file in that directory, checked
-# against the lock's sha256, then moved into place. A warm cache costs one
-# lock read, one test and an exec: no network, no hashing. A failed download
-# runs the Ruby script while one exists, else says what to allow (exit 69).
+# keys are ignored and the last of a repeated key wins. The launcher reads only
+#   ported=<tool> <tool> ...
+# (version= and sha256.<os>-<arch>= are for CI and the release bump). A tool
+# ported= names runs the binary; when the binary is missing or not executable,
+# or the platform has none, it prints one line and runs the Ruby script, and
+# with no Ruby script left it exits 69. A tool ported= does not name runs its
+# Ruby script, silently. `flow-tools --version` runs the binary whatever the
+# lock says (`flow-tools <version>`), and exits 69 without one.
 #
 # Environment:
-#   FLOW_TOOLS_DEV=1          build tools/cmd/flow-tools from this checkout and run it, ported or not
-#   FLOW_TOOLS_NO_DOWNLOAD=1  never download
-#   FLOW_TOOLS_RELEASE_URL    replaces the release URL before /flow-tools-<os>-<arch>
+#   FLOW_TOOLS_DEV=1          build tools/cmd/flow-tools from this checkout into
+#                             ${XDG_CACHE_HOME:-$HOME/.cache}/zoolutions-claude-plugins/flow-tools/dev/
+#                             and run it, ported or not
 #   FLOW_TOOLS_LAUNCHER       set by this script to its own resolved path for what it runs
 
 me=flow-tools
 # An exported CDPATH would send `cd` to another directory, and make it print.
 unset CDPATH
-hosts="github.com and release-assets.githubusercontent.com (where its download redirects)"
 
 die() {
   code=$1
@@ -44,10 +41,10 @@ die() {
 usage() {
   printf '%s\n' \
     "usage: flow-tools <tool> [args...]" \
-    "       flow-tools --version    the pinned release's version, from its binary" \
+    "       flow-tools --version    the committed binary's version" \
     "tools: effort budget load rigor snapshot worktrees" \
-    "Runs the tool's Go binary once a release carries it (tools.lock), else its Ruby script." \
-    "Environment: FLOW_TOOLS_DEV=1, FLOW_TOOLS_NO_DOWNLOAD=1, FLOW_TOOLS_RELEASE_URL (see the top of this script)."
+    "Runs the tool's committed Go binary once tools.lock ports it, else its Ruby script." \
+    "Environment: FLOW_TOOLS_DEV=1 (see the top of this script)."
 }
 
 # Where this script really is, symlinks followed (macOS has no readlink -f).
@@ -104,24 +101,19 @@ case $tool in
     ;;
 esac
 
-# --version has no Ruby script: the binary answers it, or it exits 1 saying why
-# there is none ($why).
-why="no release pinned"
 run_ruby() {
-  [ -n "$script" ] || die 1 "$why"
   command -v ruby >/dev/null 2>&1 ||
-    die 127 "$tool runs its Ruby script ($root/$script) until a release carries it, and there is no ruby on PATH"
+    die 127 "$tool runs its Ruby script ($root/$script), and there is no ruby on PATH"
   exec ruby "$root/$script" "$@"
 }
 
-# The XDG spec says a relative XDG_CACHE_HOME is invalid and ignored.
-cache=
-case ${XDG_CACHE_HOME:-} in
-  /*) cache=$XDG_CACHE_HOME/zoolutions-claude-plugins/flow-tools ;;
-  *) [ -n "${HOME:-}" ] && cache=$HOME/.cache/zoolutions-claude-plugins/flow-tools ;;
-esac
-
 if [ "${FLOW_TOOLS_DEV:-}" = 1 ]; then
+  # The XDG spec says a relative XDG_CACHE_HOME is invalid and ignored.
+  cache=
+  case ${XDG_CACHE_HOME:-} in
+    /*) cache=$XDG_CACHE_HOME/zoolutions-claude-plugins/flow-tools ;;
+    *) [ -n "${HOME:-}" ] && cache=$HOME/.cache/zoolutions-claude-plugins/flow-tools ;;
+  esac
   src=$(dirname -- "$(dirname -- "$root")")/tools
   [ -f "$src/go.mod" ] ||
     die 1 "FLOW_TOOLS_DEV=1 builds the tools from a checkout of the repository, and $src/go.mod does not exist (a plugin cache copy has no tools/ source)"
@@ -150,174 +142,49 @@ case $uname_sm in
   "Linux x86_64") platform=linux-amd64 ;;
   "Linux aarch64" | "Linux arm64") platform=linux-arm64 ;;
 esac
-lock=$root/tools.lock
-[ -n "$platform" ] || why="no release for this platform ($uname_sm)"
-if [ -z "$platform" ] || [ ! -r "$lock" ]; then
-  run_ruby "$@"
+bin=
+[ -n "$platform" ] && bin=$bin_dir/flow-tools-$platform
+shipped="it ships darwin and linux on arm64 and amd64"
+update="the plugin install is incomplete; run claude plugin update flow@zoolutions"
+
+# --version has no Ruby script: the binary answers it, whatever the lock says.
+if [ -z "$script" ]; then
+  [ -n "$platform" ] || die 69 "the plugin ships no flow-tools binary for this platform ($uname_sm); $shipped"
+  [ -f "$bin" ] && [ -x "$bin" ] && exec "$bin" "$tool" "$@"
+  die 69 "the flow-tools binary $bin is missing or not executable: $update"
 fi
 
-info=$(awk -v want="sha256.$platform" '
-  { sub(/\r$/, "") }
-  /^[ \t]*#/ { next }
-  {
-    i = index($0, "=")
-    if (i == 0) next
-    k = substr($0, 1, i - 1)
-    v = substr($0, i + 1)
-    gsub(/^[ \t]+|[ \t]+$/, "", k)
-    gsub(/^[ \t]+|[ \t]+$/, "", v)
-  }
-  k == "version" { version = v }
-  k == "ported" { gsub(/[ \t]+/, " ", v); ported = v }
-  k == want { sha = v }
-  END { printf "%s|%s|%s", version, sha, ported }
-' "$lock" 2>/dev/null) || run_ruby "$@"
-version=${info%%|*}
-info=${info#*|}
-sha=${info%%|*}
-ported=${info#*|}
-
-if [ -n "$script" ]; then
-  case " $ported " in
-    *" $tool "*) ;;
-    *) run_ruby "$@" ;;
-  esac
+ported=
+if [ -r "$root/tools.lock" ]; then
+  ported=$(awk '
+    { sub(/\r$/, "") }
+    /^[ \t]*#/ { next }
+    {
+      i = index($0, "=")
+      if (i == 0) next
+      k = substr($0, 1, i - 1)
+      v = substr($0, i + 1)
+      gsub(/^[ \t]+|[ \t]+$/, "", k)
+      gsub(/^[ \t]+|[ \t]+$/, "", v)
+    }
+    k == "ported" { gsub(/[ \t]+/, " ", v); ported = v }
+    END { printf "%s", ported }
+  ' "$root/tools.lock" 2>/dev/null) || ported=
 fi
-instead=
-[ -n "$script" ] && instead="; running the Ruby script"
-if [ -z "$version" ] || [ -z "$sha" ]; then
-  run_ruby "$@"
-fi
-case $version in
-  .* | *..* | *[!0-9A-Za-z._-]*)
-    printf '%s: tools.lock: version "%s" is not a release version%s\n' "$me" "$version" "$instead" >&2
-    run_ruby "$@"
-    ;;
+case " $ported " in
+  *" $tool "*) ;;
+  *) run_ruby "$@" ;;
 esac
-case $sha in
-  *[!0-9a-f]*) sha_ok= ;;
-  *) [ ${#sha} -eq 64 ] && sha_ok=1 || sha_ok= ;;
-esac
-if [ -z "$sha_ok" ]; then
-  printf '%s: tools.lock: sha256.%s is not 64 lowercase hex digits%s\n' "$me" "$platform" "$instead" >&2
-  run_ruby "$@"
-fi
 
-dir=$cache/$version
-bin=$dir/flow-tools-$platform
-if [ -n "$cache" ] && [ -f "$bin" ] && [ -x "$bin" ]; then
+if [ -z "$platform" ]; then
+  reason="none for this platform, $uname_sm"
+  missing="the plugin ships no binary for this platform ($uname_sm); $shipped"
+elif [ -f "$bin" ] && [ -x "$bin" ]; then
   exec "$bin" "$tool" "$@"
+else
+  reason="$bin is missing or not executable"
+  missing="$bin is missing or not executable: $update"
 fi
-
-url=${FLOW_TOOLS_RELEASE_URL:-https://github.com/zoolutions/claude-plugins/releases/download/tools-v$version}/flow-tools-$platform
-
-tmp=
-cleanup() {
-  [ -n "$tmp" ] && rm -f "$tmp"
-  tmp=
-}
-trap cleanup EXIT
-trap 'cleanup; exit 129' HUP
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
-
-sha256_of() {
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1"
-  else
-    sha256sum "$1"
-  fi
-}
-
-# Downloads, verifies and installs $bin; on failure sets $reason (and
-# $mismatch when the bytes were wrong) and returns 1.
-mismatch=
-fetch() {
-  if [ "${FLOW_TOOLS_NO_DOWNLOAD:-}" = 1 ]; then
-    reason="FLOW_TOOLS_NO_DOWNLOAD=1"
-    return 1
-  fi
-  if [ -z "$cache" ]; then
-    reason="no cache directory: neither XDG_CACHE_HOME nor HOME is set"
-    return 1
-  fi
-  if ! command -v curl >/dev/null 2>&1; then
-    reason="no curl on PATH"
-    return 1
-  fi
-  if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
-    reason="neither shasum nor sha256sum is on PATH"
-    return 1
-  fi
-  if ! mkdir -p "$dir" 2>/dev/null || ! tmp=$(mktemp "$dir/.flow-tools.XXXXXX" 2>/dev/null); then
-    tmp=
-    reason="cannot write to the cache directory $dir"
-    return 1
-  fi
-  # curl 8.14 (macOS's /usr/bin/curl) exits 0 when --retry meets a 404 or a
-  # missing file: an empty download is a failed one, not a tampered one.
-  if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 -o "$tmp" "$url" || [ ! -s "$tmp" ]; then
-    cleanup
-    reason="the download of $url failed"
-    return 1
-  fi
-  sum=$(sha256_of "$tmp" 2>/dev/null) || sum=
-  sum=${sum%% *}
-  if [ -z "$sum" ]; then
-    cleanup
-    reason="could not compute the sha256 of the download"
-    return 1
-  fi
-  if [ "$sum" != "$sha" ]; then
-    cleanup
-    printf '%s: SHA-256 MISMATCH for %s\n' "$me" "$url" >&2
-    printf '%s:   tools.lock wants %s\n' "$me" "$sha" >&2
-    printf '%s:   the download is  %s\n' "$me" "$sum" >&2
-    printf '%s: the download may have been tampered with; it was deleted without running\n' "$me" >&2
-    reason="the download of $url failed its checksum"
-    mismatch=1
-    return 1
-  fi
-  if ! chmod 755 "$tmp" || ! mv -f "$tmp" "$bin"; then
-    cleanup
-    reason="cannot install $bin"
-    return 1
-  fi
-  tmp=
-}
-
-if fetch; then
-  trap - EXIT HUP INT TERM
-  exec "$bin" "$tool" "$@"
-fi
-trap - EXIT HUP INT TERM
-
-if [ -n "$script" ] && [ -f "$root/$script" ]; then
-  printf '%s: no %s binary (%s); running the Ruby script instead\n' "$me" "$tool" "$reason" >&2
-  run_ruby "$@"
-fi
-
-missing="$tool has no Ruby script and its binary"
-[ -n "$script" ] || missing="the flow-tools binary"
-if [ -n "$mismatch" ]; then
-  # Access is not the problem, so there is nothing to allow.
-  printf '%s: %s could not be fetched: %s\n' "$me" "$missing" "$reason" >&2
-  printf '%s: the release asset is not the one tools.lock pins; update the plugin, and report it if it persists\n' "$me" >&2
-  exit 69
-fi
-{
-  printf '%s: %s could not be fetched: %s\n' "$me" "$missing" "$reason"
-  printf 'Allow these, then run it again:\n'
-  printf '  network: %s\n' "$hosts"
-  printf '  the URL: %s\n' "$url"
-  if [ -n "$cache" ]; then
-    printf '  writes:  %s\n' "$dir"
-    printf 'Or put the binary in the cache by hand:\n'
-    printf "  mkdir -p '%s' && curl -fL -o '%s.part' '%s'\n" "$dir" "$bin" "$url"
-    printf "  shasum -a 256 '%s.part'    # must print %s\n" "$bin" "$sha"
-    printf "  chmod 755 '%s.part' && mv '%s.part' '%s'\n" "$bin" "$bin" "$bin"
-  else
-    printf '  a cache directory: set HOME or XDG_CACHE_HOME\n'
-  fi
-} >&2
-exit 69
+[ -f "$root/$script" ] || die 69 "$tool has no Ruby script, and $missing"
+printf '%s: no %s binary (%s); running the Ruby script instead\n' "$me" "$tool" "$reason" >&2
+run_ruby "$@"
