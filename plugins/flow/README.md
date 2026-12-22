@@ -77,6 +77,11 @@ it.
 
 ## Models
 
+Skills name a model by alias (`opus`, `sonnet`, `haiku`, `fable`), never by a full ID, so a new model
+needs no edit here. Claude Code 2.1.354 or later runs `opus` as Opus 5.6 and `sonnet` as Sonnet 5.6 on
+the Anthropic API; an older version still runs the 5.5 models. Run `claude update`, then restart the
+sessions that are open.
+
 Each skill pins the model its judgment needs: Fable plans (`/flow:plan`) and validates
 (`flow:fable-validator`), Opus orchestrates and implements, Sonnet runs the narrower steps. A
 **mechanical read** goes to an `Agent` with `model: haiku`: a read whose answer is a list, an excerpt,
