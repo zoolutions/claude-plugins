@@ -292,12 +292,18 @@ t_it_builds_from_an_exported_module_cache_offline() {
     return
   fi
   mkdir -p "$t/build-home" "$t/build-config"
+  # A tracked file whose stat changed makes a plain `git status` rewrite the
+  # index; the run must leave it as it found it.
+  touch "$here/../go.mod"
+  index=$(cd "$here/.." && git rev-parse --path-format=absolute --git-path index)
+  index_before=$(cksum <"$index")
   real PARITY_TOOLS=load PARITY_LOAD_RUNS=1 PARITY_FLOW_TOOLS= GOPROXY=off GOTOOLCHAIN=local \
     GOMODCACHE="$modcache" GOPATH="$gopath" HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config"
   check "built" grep -q '^go: go.*, built from ' "$out"
+  check "the checkout's index untouched" is "$(cksum <"$index")" "$index_before"
   # The header says "uncommitted changes under tools/" exactly when tools/ has
   # some, as git sees it with the same HOME and config dir as the run.
-  if [ -n "$(HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config" git -C "$here/.." status --porcelain -- .)" ]; then
+  if [ -n "$(HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config" git -C "$here/.." --no-optional-locks status --porcelain -- .)" ]; then
     check "names the uncommitted changes under tools/" has "$out" "with uncommitted changes under tools/"
   else
     check "no uncommitted changes under tools/" lacks "$out" "with uncommitted changes"
@@ -376,6 +382,17 @@ t_an_unknown_tool_is_a_usage_error() {
   result "PARITY_TOOLS naming an unknown tool exits 2"
 }
 
+t_a_count_that_is_not_a_number_is_a_usage_error() {
+  for var in PARITY_TRIES PARITY_SETTLE PARITY_PRS PARITY_ISSUES PARITY_LOAD_RUNS; do
+    real PARITY_TOOLS=budget "$var=x"
+    check "$var=x exits 2" is "$status" 2
+    check "$var=x is named" has "$out" "$var"
+  done
+  real PARITY_TOOLS=budget PARITY_TRIES=0
+  check "PARITY_TRIES=0 exits 2" is "$status" 2
+  result "a count in PARITY_TRIES, PARITY_SETTLE, PARITY_PRS, PARITY_ISSUES or PARITY_LOAD_RUNS that is not a number (or no try at all) exits 2"
+}
+
 t_read_only() {
   real
   check "exit 0" is "$status" 0
@@ -413,7 +430,7 @@ for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_by
   t_an_input_moving_on_every_try_is_retried_at_the_end t_an_input_that_never_holds_still_fails \
   t_a_difference_after_a_moving_case_is_a_difference \
   t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
-  t_an_unknown_tool_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
+  t_an_unknown_tool_is_a_usage_error t_a_count_that_is_not_a_number_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"
 done
 

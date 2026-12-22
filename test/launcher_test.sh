@@ -258,7 +258,7 @@ t_no_download_env() {
 
 t_unwritable_cache() {
   if [ "$(id -u)" = 0 ]; then
-    skipped "an unwritable cache falls back to Ruby" "root writes anywhere"
+    skipped "a ported tool with an unwritable cache runs its Ruby script and exits 0" "root writes anywhere"
     return
   fi
   setup

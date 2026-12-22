@@ -89,12 +89,28 @@ settle=${PARITY_SETTLE:-60}
 prs=${PARITY_PRS:-20}
 issues=${PARITY_ISSUES:-30}
 loads=${PARITY_LOAD_RUNS:-10}
+for count in "PARITY_TRIES=$tries" "PARITY_SETTLE=$settle" "PARITY_PRS=$prs" "PARITY_ISSUES=$issues" \
+  "PARITY_LOAD_RUNS=$loads"; do
+  case ${count#*=} in
+    '' | *[!0-9]*)
+      echo "real.sh: ${count%%=*} wants a whole number, not \"${count#*=}\"" >&2
+      exit 2
+      ;;
+  esac
+done
+if [ "$tries" -lt 1 ]; then
+  echo "real.sh: PARITY_TRIES wants at least 1" >&2
+  exit 2
+fi
 
 LANG=en_US.UTF-8
 LC_ALL=en_US.UTF-8
+# No git it runs (the header's, go's VCS stamp, each tool's) takes a lock or
+# refreshes an index in a checkout: only reads.
+GIT_OPTIONAL_LOCKS=0
 # The launcher exports its own path to whatever it runs; worktrees prints it.
 FLOW_TOOLS_LAUNCHER=$plugins/flow/bin/flow-tools
-export LANG LC_ALL FLOW_TOOLS_LAUNCHER
+export LANG LC_ALL FLOW_TOOLS_LAUNCHER GIT_OPTIONAL_LOCKS
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/parity-real.XXXXXX")
 work=$(cd -P -- "$work" && pwd -P)
