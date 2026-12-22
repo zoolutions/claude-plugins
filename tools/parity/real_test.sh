@@ -400,6 +400,8 @@ t_a_count_that_is_not_a_number_is_a_usage_error() {
   done
   real PARITY_TOOLS=load PARITY_SETTLE=0
   check "PARITY_SETTLE=0 is fine" is "$status" 0
+  real PARITY_TOOLS=load PARITY_PRS=999999 PARITY_ISSUES=999999 PARITY_TRIES=999999 PARITY_SETTLE=999999
+  check "999999 is fine" is "$status" 0
   result "a count that is not a whole number from 1 to 999999 (PARITY_SETTLE: from 0) exits 2"
 }
 
