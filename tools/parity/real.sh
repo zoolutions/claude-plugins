@@ -38,8 +38,9 @@
 # only under one mktemp -d, which it removes. Every cache go writes while it
 # builds (build, modules, telemetry) is there too: modules come from this
 # machine's module cache (read as a GOPROXY) or, when that lacks one, the
-# network. The one exception is go's own telemetry counters, which `go env`
-# may bump in the user's config directory when real.sh reads their settings. snapshot
+# network. The one exception is go's own telemetry counters, which the three
+# `go env` calls that read the caller's settings may bump in the user's
+# config directory. snapshot
 # runs only in its scratch clones. It never
 # runs worktrees --remove, snapshot prune, effort --write or a machine reap or
 # govern.
@@ -108,18 +109,20 @@ flow=${PARITY_FLOW_TOOLS:-}
 machine=${PARITY_MACHINE_TOOLS:-}
 echo "ruby: $("$ruby" -v)"
 if { [ -z "$flow" ] && [ -n "$selected_flow" ]; } || { [ -z "$machine" ] && uses machine; }; then
-  # Every cache go writes (build, modules, its telemetry under HOME) goes to
-  # the temp dir. Modules come from the caller's own module cache, read as a
-  # proxy, before the caller's proxy; the caller's settings are read first.
+  # Every cache go writes (build, modules, its telemetry under the config
+  # dir) goes to the temp dir. Modules come from the caller's own module
+  # cache, read as a proxy, before the caller's proxy; the caller's settings
+  # are read first.
   (cd "$repo/tools" &&
     modcache=$(go env GOMODCACHE) && proxy=$(go env GOPROXY) && goenv=$(go env GOENV) &&
     GOPROXY="file://$modcache/cache/download,$proxy" GOENV=$goenv HOME=$work/gohome \
-      GOPATH=$work/gopath GOCACHE=$work/gocache GOMODCACHE=$work/gomod GOFLAGS=-modcacherw &&
-    export GOPROXY GOENV HOME GOPATH GOCACHE GOMODCACHE GOFLAGS &&
+      XDG_CONFIG_HOME=$work/gohome/.config GOPATH=$work/gopath GOCACHE=$work/gocache \
+      GOMODCACHE=$work/gomod GOFLAGS=-modcacherw &&
+    export GOPROXY GOENV HOME XDG_CONFIG_HOME GOPATH GOCACHE GOMODCACHE GOFLAGS &&
     go build -o "$work/bin/flow-tools" ./cmd/flow-tools &&
-    go build -o "$work/bin/machine-tools" ./cmd/machine-tools)
-  echo "go: $(go version | sed 's/^go version //'), built from $(git -C "$repo" rev-parse --short HEAD)$(
-    [ -z "$(git -C "$repo" status --porcelain -- tools)" ] || echo ' with uncommitted changes under tools/')"
+    go build -o "$work/bin/machine-tools" ./cmd/machine-tools &&
+    echo "go: $(go version | sed 's/^go version //'), built from $(git -C "$repo" rev-parse --short HEAD)$(
+      [ -z "$(git -C "$repo" status --porcelain -- .)" ] || echo ' with uncommitted changes under tools/')")
 fi
 [ -z "${PARITY_FLOW_TOOLS:-}" ] || echo "go: $flow (PARITY_FLOW_TOOLS, not built here)"
 [ -z "${PARITY_MACHINE_TOOLS:-}" ] || echo "go: $machine (PARITY_MACHINE_TOOLS, not built here)"
