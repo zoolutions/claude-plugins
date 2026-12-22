@@ -1,7 +1,7 @@
 # Written by the tools release workflow; merging a change to this file is the update. See bin/flow-tools.
-version=0.1.0
-ported=
-sha256.darwin-arm64=f170a3e385938e4832ca06005b3200d018c770574239d54f6ab1fc220ab10403
-sha256.darwin-amd64=898d95dc792f885887285d421207a09f1c34b5c5fc8079151cd6386443a4d833
-sha256.linux-arm64=f8bf0aadbaad8554154a9f4e933114e017f01782afe915acc2768c0c40954a15
-sha256.linux-amd64=b5728988edf9aabd9339e74d3bbf8d02df71cdda980b810c836541d111313731
+version=0.2.0
+ported=budget effort load rigor snapshot worktrees
+sha256.darwin-arm64=b4a4ff243a55a089a1b0197af6f331f7d4246a5be5ece984a3f4906ebcb87e7a
+sha256.darwin-amd64=f6fce1814c0c418e0b8e2fd46ace2934795d678453ed2c19d3eeaa623334d596
+sha256.linux-arm64=a6c12b31bb09d96f8e68b01daaec3417436dc8dbecf13d97d560471959fa8e4a
+sha256.linux-amd64=2ad3f2fc59668c3b98c623b8ebfe313ca190a85a565802de3bad36e2165b3c88
