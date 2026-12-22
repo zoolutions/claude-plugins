@@ -276,8 +276,9 @@ t_it_builds_from_an_exported_module_cache_offline() {
   real PARITY_TOOLS=load PARITY_LOAD_RUNS=1 PARITY_FLOW_TOOLS= GOPROXY=off GOTOOLCHAIN=local \
     GOMODCACHE="$modcache" GOPATH="$gopath" HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config"
   check "built" grep -q '^go: go.*, built from ' "$out"
-  # The header says "uncommitted changes under tools/" exactly when tools/ has some.
-  if [ -n "$(git -C "$here/.." status --porcelain -- .)" ]; then
+  # The header says "uncommitted changes under tools/" exactly when tools/ has
+  # some, as git sees it with the same HOME and config dir as the run.
+  if [ -n "$(HOME="$t/build-home" XDG_CONFIG_HOME="$t/build-config" git -C "$here/.." status --porcelain -- .)" ]; then
     check "names the uncommitted changes under tools/" has "$out" "with uncommitted changes under tools/"
   else
     check "no uncommitted changes under tools/" lacks "$out" "with uncommitted changes"
