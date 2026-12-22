@@ -9,7 +9,7 @@
 
 unset CDPATH PARITY_RUBY PARITY_PLUGINS PARITY_ROOTS PARITY_TOOLS PARITY_ALLOW_SKIP PARITY_TRIES \
   PARITY_FLOW_TOOLS PARITY_MACHINE_TOOLS PARITY_GIT_REPO PARITY_REPO PARITY_PRS PARITY_ISSUES \
-  PARITY_LOAD_RUNS STUB_MODE STUB_GH_FAIL STUB_LOG STUB_COUNT
+  PARITY_LOAD_RUNS PARITY_SETTLE STUB_MODE STUB_GH_FAIL STUB_LOG STUB_COUNT
 here=$(cd -P -- "$(dirname -- "$0")" && pwd -P) || exit 1
 real=$here/real.sh
 
@@ -81,10 +81,18 @@ a=1
 [ "$mode" = value ] && [ "$side" = go ] && a=2
 word=hello
 [ "$mode" = byte ] && [ "$side" = go ] && word=hellp
-if [ "$mode" = drift ] && [ "$side" = ruby ]; then
-  n=$(cat "$STUB_COUNT" 2>/dev/null || echo 0)
-  echo $((n + 1)) >"$STUB_COUNT"
-  [ "$n" = 0 ] && word=moving
+if [ "$side" = ruby ]; then
+  case $mode in
+    drift | settles | restless)
+      n=$(cat "$STUB_COUNT" 2>/dev/null || echo 0)
+      echo $((n + 1)) >"$STUB_COUNT"
+      # drift: the first run moves; settles: the first 7 do (every try of
+      # the first case, so it is retried at the end); restless: all do.
+      [ "$mode" = drift ] && [ "$n" = 0 ] && word=moving
+      [ "$mode" = settles ] && [ "$n" -lt 7 ] && word=moving$n
+      [ "$mode" = restless ] && [ "$tool" = budget ] && word=moving$n
+      ;;
+  esac
 fi
 if [ "$side" = ruby ]; then
   age=5 idle=10 at=2026-01-01T00:00:00Z cpu=10
@@ -152,7 +160,7 @@ real() {
     export HOME="$t/home" TMPDIR="$t/tmp" STUB_LOG="$log" STUB_COUNT="$t/count.$n" PATH="$t/bin:$PATH" \
       PARITY_RUBY="$t/bin/ruby" PARITY_PLUGINS="$t/plugins" PARITY_FLOW_TOOLS="$t/go/flow-tools" \
       PARITY_MACHINE_TOOLS="$t/go/machine-tools" PARITY_GIT_REPO="$t/repo" PARITY_ROOTS="$t/roots" \
-      PARITY_LOAD_RUNS=2 PARITY_TRIES=3
+      PARITY_LOAD_RUNS=2 PARITY_TRIES=3 PARITY_SETTLE=0
     for a in "$@"; do export "${a?}"; done
     exec sh "$real"
   ) >"$out" 2>&1
@@ -297,6 +305,26 @@ t_a_moving_input_is_retried() {
   result "Ruby's own output moving between runs is retried, not a difference"
 }
 
+t_an_input_moving_on_every_try_is_retried_at_the_end() {
+  real STUB_MODE=settles PARITY_TOOLS=budget
+  check "exit 0" is "$status" 0
+  check "says it moved and will be retried" grep -q '^moving budget --issue 3 .*retried at the end' "$out"
+  check "retried after the rest" grep -q '^retrying 1 case whose input moved on every try' "$out"
+  check "then ok, last" is "$(tail -n 2 "$out" | head -n 1 | cut -d' ' -f1-5)" "ok budget --issue 3 --notes"
+  check "every case counted once" last_matches '^parity: 4 cases, 0 differences$'
+  result "a case whose Ruby answer moves on every try is retried at the end, and passes once it holds still"
+}
+
+t_an_input_that_never_holds_still_fails() {
+  real STUB_MODE=restless PARITY_TOOLS=budget
+  check "exit 1" is "$status" 1
+  check "unsettled, not DIFF" grep -q '^unsettled budget --issue 3 ' "$out"
+  check "no DIFF" lacks "$out" "DIFF"
+  check "the diff under it" has "$out" "+budget says hello"
+  check "counted" last_matches '^parity: 4 cases, 0 differences, 4 unsettled$'
+  result "a case whose Ruby answer never holds still is unsettled and fails the run"
+}
+
 t_missing_input_is_a_skip_that_fails() {
   real PARITY_ROOTS="$t/empty-root" PARITY_TOOLS="worktrees load"
   check "exit 1" is "$status" 1
@@ -363,6 +391,7 @@ t_worktrees_runs_outside_every_clone() {
 for c in t_identical_sides_pass t_normalisations_are_listed_and_applied t_one_byte_of_stdout_differs \
   t_only_the_exit_code_differs t_one_json_value_differs t_a_number_formatted_otherwise_differs \
   t_both_sides_failing_silently_is_not_parity t_a_prebuilt_binary_is_named t_it_builds_from_an_exported_module_cache_offline t_a_moving_input_is_retried \
+  t_an_input_moving_on_every_try_is_retried_at_the_end t_an_input_that_never_holds_still_fails \
   t_missing_input_is_a_skip_that_fails t_no_gh_login_skips_what_needs_it t_an_allowed_skip_passes \
   t_an_unknown_tool_is_a_usage_error t_read_only t_worktrees_runs_outside_every_clone; do
   "$c"

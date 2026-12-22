@@ -27,12 +27,15 @@
 # `empty <tool> <args>: ...` and fails the run. A case whose sides differ runs the Ruby side
 # again: when Ruby's own answer moved (a process started, a worktree's files
 # changed), the pair runs again, up to PARITY_TRIES times; when Ruby's answer
-# is steady and Go's is not it, that is a difference. A tool whose input is
+# is steady and Go's is not it, that is a difference. A case whose Ruby answer
+# moved on every try (an agent at work in a worktree) prints `moving` and runs
+# again once the rest is done, PARITY_SETTLE seconds later; moving still, it
+# is `unsettled <tool> <args>` with the diff under it, and fails the run. A tool whose input is
 # missing (no gh login, no clones) prints `skip <tool>: <why>` and fails the
 # run, unless PARITY_ALLOW_SKIP names it. The last line is
-# `parity: <n> cases, <m> differences[, <k> skipped][, <e> empty]`; exit 0
-# only for no differences, no empty case and no skip that was not allowed, 2
-# for a usage error.
+# `parity: <n> cases, <m> differences[, <k> skipped][, <e> empty][, <u>
+# unsettled]`; exit 0 only for no differences, no empty or unsettled case and
+# no skip that was not allowed, 2 for a usage error.
 #
 # Read-only: it reads real repositories and runs read-only gh calls. It writes
 # only under one mktemp -d, which it removes. Every cache go writes while it
@@ -50,6 +53,7 @@
 #   PARITY_TOOLS        the tools to run (default: all seven)
 #   PARITY_ALLOW_SKIP   tools whose skip does not fail the run
 #   PARITY_TRIES        how often a moving case runs (default 3)
+#   PARITY_SETTLE       seconds before the cases that moved on every try run again (default 60)
 #   PARITY_PRS, PARITY_ISSUES, PARITY_LOAD_RUNS   20, 30 and 10
 #   PARITY_RUBY         the Ruby interpreter (default ruby)
 #   PARITY_REPO         OWNER/NAME for gh (default: gh repo view in PARITY_GIT_REPO)
@@ -81,6 +85,7 @@ git_repo=${PARITY_GIT_REPO:-$repo}
 roots=${PARITY_ROOTS:-$HOME/Code}
 allow=${PARITY_ALLOW_SKIP:-}
 tries=${PARITY_TRIES:-3}
+settle=${PARITY_SETTLE:-60}
 prs=${PARITY_PRS:-20}
 issues=${PARITY_ISSUES:-30}
 loads=${PARITY_LOAD_RUNS:-10}
@@ -142,6 +147,9 @@ echo "  JSON: parsed and key-sorted with jq -S"
 cases=0
 diffs=0
 empties=0
+unsettled=0
+deferring=1
+queued=0
 skips=0
 skipped=0
 
@@ -225,11 +233,23 @@ verdict() {
     [ -n "$moved" ] && v_note=" (the input moved between runs; matched on try $try)"
     [ -s "$2/go/out" ] || v_note="$v_note (no output on either side)"
     echo "ok $1$v_note"
+  elif [ -n "$restless" ]; then
+    unsettled=$((unsettled + 1))
+    echo "unsettled $1: Ruby's own answer moved on every try, twice over; the last try's diff:"
+    parity_word=unsettled
+    parity_diff "$1" "$2/ruby" "$2/go" stdout exit || true
+    parity_word=DIFF
   else
     diffs=$((diffs + 1))
     parity_diff "$1" "$2/ruby" "$2/go" stdout exit || true
-    [ -z "$moved" ] || echo "  (Ruby's own answer moved between runs too, $try times)"
   fi
+}
+
+# Shell-quotes each argument, for a queued case's line.
+quote() {
+  for q_arg in "$@"; do
+    printf "'%s' " "$(printf '%s' "$q_arg" | sed "s/'/'\\\\''/g")"
+  done
 }
 
 # pair <kind> <tool> <args...>: one case on live input, in the current directory.
@@ -239,6 +259,7 @@ pair() {
   p_dir=$work/case
   try=0
   moved=
+  restless=
   while :; do
     try=$((try + 1))
     rm -rf "$p_dir"
@@ -255,8 +276,23 @@ pair() {
     fi
     same "$p_dir/ruby" "$p_dir/again" && break
     moved=1
-    [ "$try" -lt "$tries" ] || break
+    if [ "$try" -ge "$tries" ]; then
+      restless=1
+      break
+    fi
   done
+  if [ -n "$restless" ] && [ -n "$deferring" ]; then
+    queued=$((queued + 1))
+    q_stdin=/dev/null
+    if [ "$stdin" != /dev/null ]; then
+      q_stdin=$work/queued.$queued.stdin
+      cp "$stdin" "$q_stdin"
+    fi
+    quote "$p_kind" "$PWD" "$q_stdin" "$@" >>"$work/queue"
+    echo >>"$work/queue"
+    echo "moving $(printf '%s\n' "$*" | sed "s#$work#<tmp>#g"): Ruby's own answer moved on each of $tries tries; retried at the end"
+    return 0
+  fi
   verdict "$*" "$p_dir"
 }
 
@@ -483,8 +519,25 @@ if uses worktrees; then
   fi
 fi
 
+if [ "$queued" -gt 0 ]; then
+  deferring=
+  [ "$queued" -eq 1 ] && q_what="1 case" || q_what="$queued cases"
+  echo "retrying $q_what whose input moved on every try, after ${settle}s"
+  sleep "$settle"
+  while IFS= read -r q_line; do
+    eval "set -- $q_line"
+    q_kind=$1
+    cd "$2"
+    stdin=$3
+    shift 3
+    pair "$q_kind" "$@"
+  done <"$work/queue"
+  stdin=/dev/null
+fi
+
 line="parity: $cases cases, $diffs differences"
 [ "$skipped" -eq 0 ] || line="$line, $skipped skipped"
 [ "$empties" -eq 0 ] || line="$line, $empties empty"
+[ "$unsettled" -eq 0 ] || line="$line, $unsettled unsettled"
 echo "$line"
-[ "$diffs" -eq 0 ] && [ "$skips" -eq 0 ] && [ "$empties" -eq 0 ]
+[ "$diffs" -eq 0 ] && [ "$skips" -eq 0 ] && [ "$empties" -eq 0 ] && [ "$unsettled" -eq 0 ]
