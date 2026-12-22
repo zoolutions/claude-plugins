@@ -1,14 +1,16 @@
 name: tools-lock
 
 # Fails a change whose plugins/flow/tools.lock does not match the checksums of
-# the release it names, and tests the two scripts the release workflow shares.
-# A PR the release workflow opens does not start this by itself: close and
-# reopen it (tools/RELEASING.md).
+# the release it names, or whose plugins/flow/bin binaries do not match the
+# lock, and tests the scripts the release workflow shares. A bump PR is opened
+# by hand from the release's tools-lock/X.Y.Z branch, so its checks run like
+# any other PR's (tools/RELEASING.md).
 
 on:
   pull_request:
     paths:
       - plugins/flow/tools.lock
+      - plugins/flow/bin/**
       - .github/scripts/**
       - .github/workflows/tools-lock.yml
       - test/tools_lock_test.sh
@@ -16,6 +18,7 @@ on:
     branches: [main]
     paths:
       - plugins/flow/tools.lock
+      - plugins/flow/bin/**
       - .github/scripts/**
       - .github/workflows/tools-lock.yml
       - test/tools_lock_test.sh
@@ -68,4 +71,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: .github/scripts/check-tools-lock.sh
+      - name: the lock matches the release's checksums.txt
+        run: .github/scripts/check-tools-lock.sh
+      - name: the committed binaries match the lock
+        run: .github/scripts/check-flow-binaries.sh

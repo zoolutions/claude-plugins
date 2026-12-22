@@ -36,35 +36,30 @@ run is cleaned up by the next one, and `/flow:worktrees` shows the same verdicts
 
 `bin/flow-tools <tool> [args]` runs the plugin's tools: `effort`, `budget`, `load`, `rigor`,
 `snapshot` and `worktrees`. Claude Code puts `bin/` on the Bash tool's `PATH` (at the end) while the
-plugin is enabled, in subagents and `claude -p` too. A tool runs from the Go binary once a release
-carries it and [`tools.lock`](tools.lock) lists it in `ported=`. Until then, or when the binary
-cannot be had, it runs the tool's Ruby script with the same arguments, stdin and exit code.
+plugin is enabled, in subagents and `claude -p` too. A tool runs from the Go binary once
+[`tools.lock`](tools.lock) lists it in `ported=`. Until then, or when the binary is missing, it runs
+the tool's Ruby script with the same arguments, stdin and exit code.
 In your own terminal `bin/` is not on `PATH`: run a `flow-tools` line of this README as
 `<the plugin's directory>/bin/flow-tools …`.
 
-The first call downloads `flow-tools-<os>-<arch>` from the `tools-v<version>` release into
-`<cache>/zoolutions-claude-plugins/flow-tools/<version>/`, where `<cache>` is `XDG_CACHE_HOME` when it
-is an absolute path, else `~/.cache`. It checks the download against the
-lock's sha256 and moves it into place; later calls run it with no network. A checksum mismatch
-deletes the download unrun and says so. `bin/flow-tools --version` always runs the pinned binary
-(`flow-tools <version>`), ported tool or not; with no release pinned it exits 1. Under
-`FLOW_TOOLS_DEV=1` it runs the checkout's build instead, whose version is `dev`.
+The binaries ship in the plugin: `bin/flow-tools-<os>-<arch>` for darwin and linux on arm64 and
+amd64, the assets of the release `tools.lock` pins, byte for byte. The release's bump commit adds
+them with the lock, and CI fails when one differs from the lock's sha256. The launcher reads only
+`ported=` and execs the binary: no download, no cache, no hashing. `bin/flow-tools --version` runs
+the binary whatever the lock says (`flow-tools <version>`). Under `FLOW_TOOLS_DEV=1` it runs the
+checkout's build instead, whose version is `dev`.
 
 | Variable | Effect |
 |---|---|
-| `FLOW_TOOLS_DEV=1` | build `tools/cmd/flow-tools` from a checkout of this repository and run it for every tool, ported or not (needs `go`; a plugin cache copy has no source) |
-| `FLOW_TOOLS_NO_DOWNLOAD=1` | download nothing: a cached binary, else the Ruby script |
-| `FLOW_TOOLS_RELEASE_URL` | the release URL before `/flow-tools-<os>-<arch>` (the tests use `file://`) |
+| `FLOW_TOOLS_DEV=1` | build `tools/cmd/flow-tools` from a checkout of this repository into `<cache>/zoolutions-claude-plugins/flow-tools/dev/` (`<cache>` is `XDG_CACHE_HOME` when it is an absolute path, else `~/.cache`) and run it for every tool, ported or not (needs `go`; a plugin cache copy has no source) |
 | `FLOW_TOOLS_LAUNCHER` | set by the launcher to its own resolved path, so a command a tool prints names it |
 
-Under the Bash sandbox the cache directory is not writable and `github.com` is not reachable, so a
-ported tool whose binary is not cached yet runs its Ruby script (one line on stderr says why). To use the binary there, allow
-writes to `~/.cache/zoolutions-claude-plugins` (or point `XDG_CACHE_HOME` at a writable directory)
-and the hosts `github.com` and `release-assets.githubusercontent.com`, where its download
-redirects. A tool with no Ruby script left exits 69 and prints the URL and, when it has a cache
-directory, that directory and the commands that put the binary in place by hand; without one it
-asks for `HOME` or `XDG_CACHE_HOME`. After a checksum mismatch it exits 69 too, saying the asset is
-not the one the lock pins, since access is not the problem.
+Under the Bash sandbox the tools need no network and no writable directory, so a ported tool runs
+its binary there as anywhere else. A ported tool whose binary is missing or not executable, or a
+platform with none, prints one line (`no <tool> binary (…); running the Ruby script instead`) and
+runs the Ruby script. With no Ruby script left it exits 69: a missing binary names its path and
+`claude plugin update flow@zoolutions`, and an unsupported platform names `uname -sm` and the four
+the plugin ships. `--version` exits 69 the same two ways.
 
 ## Writing on GitHub
 
