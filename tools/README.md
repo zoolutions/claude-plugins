@@ -111,7 +111,8 @@ PRs and 30 issues of this repository through `gh`, each PR's diff in a scratch c
 process table and load. It compares stdout, the exit code and the parsed JSON (stderr wording is each
 port's documented gap), prints `ok` or `DIFF` per case and ends `parity: <n> cases, <m> differences`.
 Fields that move between two runs are masked on both sides, and the run lists them: `age_seconds`,
-`idle_seconds`, effort's `measured_at`, `load`'s figures, and `machine status`'s counts. A case
+`idle_seconds` (and the Active column of `worktrees --all`'s table, which takes a minute to print),
+effort's `measured_at`, `load`'s figures, and `machine status`'s counts. A case
 whose Ruby answer moves between runs is retried; one that moves on every try (`moving`) runs again
 after the rest, `PARITY_SETTLE` seconds later, and is `unsettled` if it still does. A missing input is
 a `skip`, and a case both sides fail with no output is `empty`: each fails the run, an unsettled one

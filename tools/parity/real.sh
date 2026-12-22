@@ -142,6 +142,8 @@ echo "  worktrees --json: idle_seconds (seconds since a worktree's last activity
 echo "  effort: measured_at (the clock when it ran), in its text and its --json"
 echo "  load: every run of digits (CPU, memory, disk and load are sampled live); their format, its words and exit code are compared"
 echo "  machine status: its exit code and whether it printed (its counts are live)"
+echo "  worktrees --all (text): each row's Active cell and the column spacing it sets (a minute ticks during the"
+echo "    minute-long run; the --repo text cases compare it exactly, and --json masks idle_seconds)"
 echo "  JSON: parsed and key-sorted with jq -S"
 
 cases=0
@@ -212,6 +214,7 @@ norm() {
         { echo "(not JSON)" && cat "$2/out"; } >"$2/stdout"
       ;;
     shape) sed -E 's/[0-9]+/N/g' "$2/out" >"$2/stdout" ;;
+    table) sed -E 's/ (yes|no|\?) +([0-9]+d|\?) +[0-9]+[mhd] / \1 \2 <active> /; s/  +/ /g' "$2/out" >"$2/stdout" ;;
     presence) if [ -s "$2/out" ]; then echo "printed" >"$2/stdout"; else echo "printed nothing" >"$2/stdout"; fi ;;
   esac
 }
@@ -513,7 +516,7 @@ if uses worktrees; then
     IFS=:
     for root in $roots; do
       IFS=$old_ifs
-      pair text worktrees --all --root "$root"
+      pair table worktrees --all --root "$root"
       pair json worktrees --all --root "$root" --json
     done
     IFS=$old_ifs

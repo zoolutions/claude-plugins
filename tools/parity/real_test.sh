@@ -121,6 +121,14 @@ case $tool in
        else printf '{"measured_at":"%s","idle_seconds":%s,"b":{"c":[1,2]},"a":%s}\n' "$at" "$idle" "$a"; fi
      else
        echo "$tool says $word"
+       # worktrees --all's table: the Active cell ticks a minute between the runs, and the column's width with it.
+       if [ "$tool" = worktrees ] && [ "$1" = --all ]; then
+         if [ "$side" = ruby ]; then
+           printf 'Path  Branch  PR  Dirty  Age  Active  Size  Verdict\nwt    b       —   no     0d   9m      20M   fresh: made 9 min ago\n'
+         else
+           printf 'Path  Branch  PR  Dirty  Age  Active  Size  Verdict\nwt    b       —   no     0d   10m     20M   fresh: made 9 min ago\n'
+         fi
+       fi
        [ "$tool" = effort ] && printf '<!-- flow:effort {"v":1,"measured_at":"%s","pr":7} -->\n' "$at"
        [ "$tool" = rigor ] && cat
      fi ;;
@@ -215,6 +223,8 @@ t_normalisations_are_listed_and_applied() {
   check "measured_at listed" has "$out" "measured_at"
   check "load figures listed" grep -q '^  load: ' "$out"
   check "machine status listed" grep -q '^  machine status: ' "$out"
+  check "worktrees --all's Active listed" grep -q '^  worktrees --all (text): ' "$out"
+  check "worktrees --all ok despite its Active cell" grep -q '^ok worktrees --all --root [^ ]*$' "$out"
   check "machine report --json ok despite its age_seconds" grep -q '^ok machine report --json' "$out"
   result "documented normalisations (age_seconds, load figures, ...) are dropped on both sides and listed"
 }
