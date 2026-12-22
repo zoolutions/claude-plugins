@@ -114,6 +114,13 @@ restore() {
         rm -f "$bin/flow-tools-$p"
       fi
     done
+    # Only step 5 changes the index; putting the saved copy back is a no-op before it.
+    if [ -f "$saved/index" ]; then
+      cp -p "$saved/index" "$index" 2>/dev/null ||
+        printf '%s: could not restore %s\n' "$me" "$index" >&2
+    else
+      rm -f "$index"
+    fi
   fi
   rm -rf "$saved"
 }
@@ -124,6 +131,10 @@ trap 'exit 143' TERM
 cp -p "$lock" "$saved/tools.lock" || die 1 "cannot save $lock"
 index=$(git -C "$lock_dir" rev-parse --path-format=absolute --git-path index) ||
   die 1 "$lock_dir is not in a git repository"
+# A git older than 2.31 echoes the unknown option instead of failing.
+case $index in
+  /*"$nl"* | *"$nl"* | '' | [!/]*) die 1 "cannot find the index of $lock_dir (git 2.31 or newer is needed)" ;;
+esac
 if [ -f "$index" ]; then
   cp -p "$index" "$saved/index" || die 1 "cannot save $index"
 fi
@@ -157,13 +168,8 @@ sh "$here/check-flow-binaries.sh" || die 1 "the binaries do not match the lock"
 # 5. One staged change: the lock and the four binaries, executable.
 set --
 for p in $platforms; do set -- "$@" "$bin/flow-tools-$p"; done
+# The first add may land and the second fail: restore() puts the index back.
 if ! { git -C "$lock_dir" add --chmod=+x -- "$@" && git -C "$lock_dir" add -- "$lock"; }; then
-  # The first add may have landed: the index goes back to the saved copy.
-  if [ -f "$saved/index" ]; then
-    cp -p "$saved/index" "$index" || printf '%s: could not restore %s\n' "$me" "$index" >&2
-  else
-    rm -f "$index"
-  fi
   die 1 "git add failed"
 fi
 done_ok=1
