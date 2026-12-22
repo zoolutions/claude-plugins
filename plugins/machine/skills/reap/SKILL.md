@@ -7,13 +7,13 @@ allowed-tools: Bash(*), Read
 
 # /machine:reap — $ARGUMENTS
 
-`machine.rb` beside this file (stdlib only, any Ruby ≥ 2.6) reads `ps` and, for the few processes
+`machine-tools`, a Go binary in the plugin's `bin/`, reads `ps` and, for the few processes
 whose class depends on it, their working directory (`lsof` on macOS, `/proc` on Linux). It never
 touches this session's own ancestors, PID 1's system daemons, or anything another user owns.
 
 ## Run it
 
-`ruby <this skill's base directory>/machine.rb <command>`:
+`machine-tools <command>` (on `PATH` while the plugin is enabled; `<this skill's base directory>/../../bin/machine-tools` is the same file):
 
 | Command | Does |
 |---|---|
@@ -35,7 +35,7 @@ selects a live session's wait loop that started a minute ago. Never pair it with
 ## Running a command with a leash
 
 `run` is for a command that may start something that outlives it (a recursive `grep`, a dev server,
-a test run): `ruby <base>/machine.rb run --timeout 10m -- <command> [args…]`. Everything after `--` is
+a test run): `machine-tools run --timeout 10m -- <command> [args…]`. Everything after `--` is
 the command. It runs in a process group of its own; when it exits, any process still left in the
 group is killed (SIGTERM, SIGKILL after 5 s). Its exit code is the command's own (128+signal when
 signalled), with four of its own:

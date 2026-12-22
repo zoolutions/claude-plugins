@@ -9,7 +9,7 @@ costs nothing until one of its skills is invoked.
 | [`flow`](plugins/flow) | every repository | `/flow:lfg` (issue → merge-ready PR, never merges), `/flow:follow-through` (epic → merged, unattended: dependency waves, one agent per issue, upstream fixes carried to a release), `/flow:finish-prs` (review rounds until green; `automerge` merges or queues), `/flow:plan` (incl. `upstream`, with an effort estimate), `/flow:effort` (each PR's time and tokens against the estimate), `/flow:github-review-pr` / `-failures` / `-comments`, `/flow:tdd`, `/flow:review-pr`, `/flow:debug-flaky`, `/flow:worktrees` (read-only: finished worktrees and misplaced clones; removal commands only for worktrees under `.claude/worktrees/`), the `flow:fable-validator` agent |
 | [`rails-app`](plugins/rails-app) | Rails applications | the layer specialists (incl. daisyui looks), AppSignal debugging and triage |
 | [`ruby-gem`](plugins/ruby-gem) | Ruby libraries | an unattended release, branch-versus-main benchmarks |
-| [`machine`](plugins/machine) | every machine agents run on | `/machine:reap`: reports and reaps the processes agent sessions leave behind, keeps test runs at background priority, `machine.rb run` leashes a command and `machine.rb log` records the load when it is high; schedule and SessionStart line wired per machine |
+| [`machine`](plugins/machine) | every machine agents run on | `/machine:reap`: reports and reaps the processes agent sessions leave behind, keeps test runs at background priority, `machine-tools run` leashes a command and `machine-tools log` records the load when it is high; schedule and SessionStart line wired per machine |
 
 ## What each repository keeps
 
@@ -87,7 +87,7 @@ tests in `test/`, outside the plugins so they do not ship), and no new Ruby tool
 `cd tools && go vet ./... && go test ./...`, the parity tests ([`tools/README.md`](tools/README.md) → Parity),
 `sh test/launcher_test.sh`, `sh test/tools_lock_test.sh` and the Ruby tests that
 remain, each on its own: `ruby test/effort_test.rb`, `ruby test/budget_test.rb`,
-`ruby test/machine_test.rb`, `ruby test/load_test.rb`, `ruby test/worktrees_test.rb`,
+`ruby test/machine_test.rb` (machine.rb, the parity oracle of `machine-tools` while it stays), `ruby test/load_test.rb`, `ruby test/worktrees_test.rb`,
 `ruby test/checkouts_test.rb` and every other `test/*_test.rb`. CI
 ([`.github/workflows/test.yml`](.github/workflows/test.yml), and
 [`tools-lock.yml`](.github/workflows/tools-lock.yml) for the lock scripts) runs all of them on ubuntu

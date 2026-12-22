@@ -16,10 +16,12 @@ Enabled per machine: keep the `"machine@zoolutions": true` that `install --scope
 |---|---|
 | `/machine:reap [--kill]` | Report what was left behind, explain each group, reap the auto classes, kill a report-only class only on confirmation; `govern` running suites |
 
-The script, `skills/reap/machine.rb` (stdlib Ruby ≥ 2.6, so macOS's `/usr/bin/ruby` will do). Every
-scheduled or hooked call passes `--disable-gems`: the script needs no gem, and without the flag a
-`GEM_HOME` left by a version manager can make `/usr/bin/ruby` load a newer Ruby's `json` gem and fail
-to parse it:
+The tool is `bin/machine-tools`, a Go binary: a POSIX `sh` dispatcher that `exec`s the binary
+committed beside it for this machine, `machine-tools-<os>-<arch>`, for macOS and Linux on arm64 and
+amd64. Any other platform is unsupported. The binaries are built from `tools/cmd/machine-tools` in
+this repository, and CI fails when a committed one differs from a rebuild. Nothing is downloaded and
+nothing else is needed, so a schedule or a hook can call it on a machine that has just booted. While
+the plugin is enabled, `bin/` is on `PATH`: `machine-tools <command>`.
 
 | Command | Does |
 |---|---|
@@ -92,17 +94,22 @@ for t in $tids; do ionice -c2 -n 4 -p "$t"; done
 
 ## Wiring a machine
 
-The plugin ships no hooks and no schedule. The machine's own setup installs these, calling the script
+The plugin ships no hooks and no schedule. The machine's own setup installs these, calling the binary
 at the marketplace clone's stable path — never the `cache/<hash>` path, which changes on every update:
 
 ```
-~/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb
+~/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools
 ```
 
-Each job is one `exec` of the script, no shell in front of it, and the script names its process
-`machine govern` / `machine reap` / `machine log` in `ps`, so a schedule is told from a leftover at a glance.
+Each job is one `exec`: the dispatcher replaces itself with the binary, so no shell stays in front of
+it, and the binary names its process `machine govern` / `machine reap` / `machine log` in `ps`, so a
+schedule is told from a leftover at a glance.
 `reap --auto --notify` sends the desktop notification itself (`osascript` on macOS, `notify-send` on
 Linux, silent without either) when it killed something or something is left to review.
+
+A machine wired before the binary calls `skills/reap/machine.rb`: replace each file and the
+SessionStart line with the text below, then re-load the jobs (`launchctl bootout` and `bootstrap`
+each plist; `systemctl --user daemon-reload`, then restart each timer).
 
 ### SessionStart line
 
@@ -116,7 +123,7 @@ Linux, silent without either) when it killed something or something is left to r
         "hooks": [
           {
             "type": "command",
-            "command": "line=$(ruby --disable-gems ~/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb status 2>/dev/null); [ -z \"$line\" ] || printf '{\"systemMessage\":\"%s\"}\\n' \"$line\"",
+            "command": "line=$(~/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools status 2>/dev/null); [ -z \"$line\" ] || printf '{\"systemMessage\":\"%s\"}\\n' \"$line\"",
             "timeout": 5
           }
         ]
@@ -139,8 +146,7 @@ Linux, silent without either) when it killed something or something is left to r
   <key>Label</key><string>world.zoolutions.machine.govern</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/ruby</string><string>--disable-gems</string>
-    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb</string>
+    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools</string>
     <string>govern</string>
   </array>
   <key>StartInterval</key><integer>60</integer>
@@ -161,8 +167,7 @@ it killed something or something is left to review:
   <key>Label</key><string>world.zoolutions.machine.reap</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/ruby</string><string>--disable-gems</string>
-    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb</string>
+    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools</string>
     <string>reap</string><string>--auto</string><string>--notify</string>
   </array>
   <key>StartInterval</key><integer>1800</integer>
@@ -183,8 +188,7 @@ machine is busy:
   <key>Label</key><string>world.zoolutions.machine.log</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/ruby</string><string>--disable-gems</string>
-    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb</string>
+    <string>/Users/YOU/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools</string>
     <string>log</string>
   </array>
   <key>StartInterval</key><integer>60</integer>
@@ -207,7 +211,7 @@ Description=machine: test processes to background priority
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/env ruby --disable-gems %h/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb govern
+ExecStart=%h/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools govern
 ```
 
 ```ini
@@ -228,7 +232,7 @@ Description=machine: reap leftover agent processes
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/env ruby --disable-gems %h/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb reap --auto --notify
+ExecStart=%h/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools reap --auto --notify
 ```
 
 ```ini
@@ -248,7 +252,7 @@ Description=machine: log the load when the machine is busy
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/env ruby --disable-gems %h/.claude/plugins/marketplaces/zoolutions/plugins/machine/skills/reap/machine.rb log
+ExecStart=%h/.claude/plugins/marketplaces/zoolutions/plugins/machine/bin/machine-tools log
 ```
 
 ```ini
