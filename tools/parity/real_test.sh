@@ -394,6 +394,10 @@ t_a_count_that_is_not_a_number_is_a_usage_error() {
   done
   real PARITY_TOOLS=load PARITY_LOAD_RUNS=99999999999999999999
   check "a count too big for test(1) exits 2" is "$status" 2
+  for count in PARITY_PRS=1000000 PARITY_SETTLE=1000000 PARITY_TRIES=000000; do
+    real PARITY_TOOLS=load "$count"
+    check "$count exits 2" is "$status" 2
+  done
   real PARITY_TOOLS=load PARITY_SETTLE=0
   check "PARITY_SETTLE=0 is fine" is "$status" 0
   result "a count that is not a whole number from 1 to 999999 (PARITY_SETTLE: from 0) exits 2"
