@@ -79,7 +79,9 @@ class DraftTest < Minitest::Test
     assert_operator finish.index("**A PR still being built.**"), :<, finish.index("### 2a.")
     follow = read("flow/skills/follow-through/SKILL.md")
     assert_includes follow, "is your own (`author` is `gh api user --jq .login`) draft"
-    assert_equal 2, follow.scan('(.body // "" | test(').size
+    queries = follow.lines.grep(/\Agh pr list .*isDraft,body/)
+    assert_equal 2, queries.size
+    queries.each { assert_includes it, '(.body // "" | test(' }
     assert_operator follow.index("draft whose body has a `Status: in progress` line"), :<, follow.index("| an open PR closes it")
     assert_match(/As soon as Phase 7 has marked the PR ready, post/, follow)
   end
