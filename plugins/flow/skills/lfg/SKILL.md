@@ -1,6 +1,6 @@
 ---
 name: lfg
-description: The full engineering workflow for one issue or description, from a fresh branch to a merge-ready PR — understand, explore, plan, TDD, verify, Fable validation by rigor tier, PR, then /flow:finish-prs until CI is green and every review thread is answered. Never merges. Use for any non-trivial feature or fix.
+description: The full engineering workflow for one issue or description, from a fresh branch to a merge-ready PR — understand, explore, plan, open a draft PR, TDD, verify, Fable validation by rigor tier, mark it ready, then /flow:finish-prs until CI is green and every review thread is answered. Never merges. Use for any non-trivial feature or fix.
 argument-hint: "GitHub issue number/URL, a plan file, or a description; optional --rigor light|standard|critical [--why \"<reason>\"]"
 model: opus
 allowed-tools: Bash(*), Read, Write, Edit, Glob, Grep, Agent, Skill, TaskCreate, TaskUpdate, TaskList, ScheduleWakeup, ToolSearch, mcp__cubic__get_pr_issues, mcp__cubic__update_pr_issue_status, mcp__cubic__trigger_pr_review
@@ -43,7 +43,7 @@ below means that line; a missing line means none. AGENTS.md's never-do rules bin
    `## Log` or `## Problems` gets the missing heading, `## Problems` last, and a stamp naming
    another issue is rewritten to this one, keeping its time. A stacked branch adds
    `Base: <review base>` under the stamp (kept on a resume). Phases 6.5 and 7 read the review base
-   from that line, because Phase 7's push changes the upstream; a missing line
+   from that line, because Phase 3.5's push changes the upstream; a missing line
    means `origin/main`.
 5. **Machine load.** `flow-tools load` (add
    `--max-cpu <p>`, `--min-mem <p>` and `--min-disk <p>` when Workflow → Agents sets
@@ -99,6 +99,25 @@ first edit, at the top of
 `implementation-notes.md` (under its `Started:` line, which stays first), by `../effort/SKILL.md` → The estimate (beside this skill's directory),
 calibrated as it says. Never revise either after the work starts: the deviation is the measurement.
 
+## Phase 3.5: Open the draft PR
+
+Now, before the first edit, so every change lands on the PR as it is made. A branch that has an open PR
+(a resume) keeps it: never a second one.
+
+1. GitHub needs a commit to open a PR: with none ahead of the review base,
+   `git commit --allow-empty -m "chore: start #<n>"` (the squash drops it).
+2. Push with `-u`. A stacked branch (a `Base:` line) pushes with `git push -u origin HEAD`, because its
+   upstream is still the parent's branch. It
+   opens its PR with `--base <the `Base:` line's branch>` (without `origin/`), and with no
+   `--base` without the line; a stacked PR merges after its parent (`/flow:finish-prs` 2e).
+3. `gh pr create --draft` with the final title and the labels from Phase 1. The body opens with
+   `Status: in progress (/flow:lfg)`, which keeps other runs off it, then the plan in a few lines,
+   `Closes #<n>` (one PR per issue, Phase 1; `Refs #N` only for other issues it touches), and the
+   headings Workflow → PR contract requires, with what is known. A contract check that stays red until
+   Phase 7 writes the body is expected.
+
+It is a draft because you are still changing it: nobody merges it, and the review bot waits.
+
 ## Phase 4: Implement (TDD)
 
 A bug fix runs Phase 5 first: the root cause decides where the failing test and the fix belong.
@@ -123,7 +142,8 @@ as a discovery. Only a defect in an unrelated subsystem gets its own issue, and 
 is unrelated. A half fix costs a second branch, review, CI run and release for the same path.
 
 Per logical unit: a failing test first (run it, see it fail for the right reason) → the minimum code
-to pass → refactor green → Workflow → Verify on the changed files. `/flow:tdd` is the long form.
+to pass → refactor green → Workflow → Verify on the changed files → commit and push, so the draft
+shows it. Never wait for CI here. `/flow:tdd` is the long form.
 
 ## Phase 5: Root cause (bug fixes — before Phase 4)
 
@@ -144,13 +164,12 @@ on in the background (`/flow:finish-prs` Phase 3), never in the foreground until
 
 ## Phase 6.5: Fable validation by rigor
 
-**A stacked branch whose parent landed.** Here and again before Phase 7's push, a stacked branch
+**A stacked branch whose parent landed.** Here and again at the start of Phase 7, a stacked branch
 looks up its parent's PR
 (`gh pr list --head <parent branch> --state all --json number,state,baseRefName,mergedAt`). Its
 parent's PR merged after the `Started:` stamp (none open): replace the `Base:` line with that PR's base
 (`origin/<its baseRefName>`; no line when that is `main`), fetch and merge it, and run this phase
-from the top against it. The branch still pushes with `git push -u origin HEAD`, because its upstream
-is still the parent's branch. Closed unmerged: ask, or park under an orchestrator.
+from the top against it, and `gh pr edit <PR> --base <its baseRefName>`. Closed unmerged: ask, or park under an orchestrator.
 
 **The tier.** Run
 `flow-tools rigor --base <review base> --summary --labels <the issue's labels, comma-separated>`.
@@ -209,8 +228,9 @@ the delta.
   PASS WITH NOTES whose notes you fixed) always earns another run, however many came before. The
   one stop: three BLOCKs in a row answered without a code change (rebuttals), so a disputed BLOCK
   cannot loop. Then ask (interactive) or park (orchestrator).
-- On standard and critical, no PR before PASS or PASS WITH NOTES with every note fixed or rebutted.
-  Light opens its PR after Workflow → Verify, with no validator.
+- On standard and critical, the PR is not marked ready before PASS or PASS WITH NOTES with every note
+  fixed or rebutted. Push each fix to the draft. Light is marked ready after Workflow → Verify, with
+  no validator.
 
 **The PR body** carries:
 - the `Rigor:` line;
@@ -224,19 +244,15 @@ then append `, notes addressed at <short sha of that commit>` to the line. That 
 
 `/flow:finish-prs` reads both lines.
 
-## Phase 7: Commit and PR
+## Phase 7: Finish the PR and mark it ready
 
 **Read `${CLAUDE_PLUGIN_ROOT}/WRITING.md` before writing the body** (and before any reply or comment):
 about 2,000 characters of prose, 5 lines a section, one line per check, deviation and rebuttal.
 
-Conventional commit (`feat(scope): …`), body says why. Push with `-u`. `gh pr create --draft` with the labels
-from Phase 1 and every section Workflow → PR contract requires, in its order, plus Phase 6.5's
-`Rigor:` and `Validator:` lines. A branch that was stacked (a `Base:` line now, or one before its
-parent landed) pushes with `git push -u origin HEAD`, because its upstream is still the parent's
-branch. It opens its PR with `--base <the `Base:` line's branch>` (without `origin/`), and with no
-`--base` without the line; a stacked PR merges after its parent (`/flow:finish-prs` 2e). The issue this run
-implements closes with the PR: `Closes #<n>` in the body (one PR per issue, Phase 1); `Refs #N` only
-for other issues it touches. The body ends with
+Commit and push what is left; every commit is conventional (`feat(scope): …`) and its body says why.
+Then replace the draft's body (`gh pr edit <PR> --body-file <file>`): the `Status:` line stays first, and every
+section Workflow → PR contract requires is there, in its order, plus Phase 6.5's
+`Rigor:` and `Validator:` lines and `Closes #<n>`. Correct the title and labels when the work moved. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
 estimate), the choice and its because, never the log's wording verbatim ("None — the plan held." if
 empty). Under it, `### Harness problems`: the `## Problems` lines as logged (`None.` when empty). Then `/flow:effort <PR> --write` (Skill tool; add
@@ -247,8 +263,9 @@ and you write its **Where it went** line when a row is outside the estimate. Kee
 before/after screenshots (`gh pr comment <n> --attach '<file>#<alt>'`) when the PR contract asks for
 them.
 
-The PR stays a draft until `/flow:finish-prs` 2c′ marks it ready: a draft cannot be merged, so nobody
-merges it while CI, a fix or the validator is still running.
+The PR is a draft only while you still change it. Once the body, the numbers and the screenshots are in
+and nothing is left to push, the `Status:` line goes in one last body edit, and right after it run `gh pr ready <PR>` at once: never wait for CI, the review bot (it often
+skips drafts) or the user. It then stays ready (`/flow:finish-prs` 2b′).
 
 ## Phase 8: Finish the PR — never merge
 
@@ -266,7 +283,7 @@ you (an interactive session).
 ## Phase 9: Close-out
 
 Delete `implementation-notes.md` (never the plan file) after Phase 8 ends, also when the close-out was
-posted earlier (a `/flow:follow-through` brief posts it as the PR opens). End the final message with
+posted earlier (a `/flow:follow-through` brief posts it once the PR is ready). End the final message with
 the following, one line per item (`${CLAUDE_PLUGIN_ROOT}/WRITING.md`):
 
 1. **The decisions, not the diff** — the 3–5 non-obvious choices someone maintaining this must know,

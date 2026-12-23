@@ -31,7 +31,7 @@ class StackedBaseTest < Minitest::Test
     assert_match(/A branch cut from `main` gets `origin\/main`, so every command below reads as it\s+always has/, lfg)
   end
 
-  # Phase 7's push rewrites the upstream: the base is read back, not resolved again.
+  # Phase 3.5's push rewrites the upstream: the base is read back, not resolved again.
   def test_lfg_records_a_stacked_base_and_reads_it_back
     lfg = skill("lfg")
 
@@ -157,12 +157,13 @@ class StackedBaseTest < Minitest::Test
     assert_match(/A branch is \*\*stacked\*\* when its review base is not `origin\/main`/, skill("lfg"))
   end
 
-  def test_lfg_drops_the_stack_when_the_parent_merged_before_the_pr
+  def test_lfg_drops_the_stack_when_the_parent_merged_mid_run
     lfg = skill("lfg")
 
     assert_match(/parent's PR merged after the `Started:` stamp/, lfg)
     assert_match(/replace the `Base:` line with that PR's base/, lfg)
-    assert_match(/still pushes with\s+`git push -u origin HEAD`/, lfg)
+    # The draft is open by then: it is retargeted, not opened on another base.
+    assert_includes lfg, "`gh pr edit <PR> --base <its baseRefName>`"
   end
 
   def test_lfg_phase_8_merges_the_base_in
