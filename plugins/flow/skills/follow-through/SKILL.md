@@ -63,6 +63,7 @@ First match wins:
 | Found | Status | Runs |
 |---|---|---|
 | issue closed | `done` | nothing |
+| its open PR (below) is a draft whose body has a `Status: in progress` line: `/flow:lfg` had not finished it | `resume-worktree` | `/flow:lfg` as lfg-resume, on that PR, then finish |
 | an open PR closes it, or one is open on its branch (below) | `resume-pr #<pr>` | `/flow:finish-prs <pr> automerge` |
 | worktree `.claude/worktrees/follow-<N>` or branch `issue-<N>-*` with commits ahead of its review base (`/flow:lfg` Phase 0) or uncommitted changes, no PR | `resume-worktree` | `/flow:lfg` as lfg-resume (skip Phase 0's branch steps, rebuild Phases 1–3, continue Phase 4), then finish |
 | none | `todo` | the full run |
@@ -70,14 +71,14 @@ First match wins:
 Open PRs closing an issue (GitHub's own reading of `Closes #N`, so `#54` never matches `#544`):
 
 ```bash
-gh pr list --state open --limit 100 --json number,headRefName,closingIssuesReferences --jq '.[] | select(any(.closingIssuesReferences[]; .number == <N>)) | {number, headRefName}'
+gh pr list --state open --limit 100 --json number,headRefName,isDraft,body,closingIssuesReferences --jq '.[] | select(any(.closingIssuesReferences[]; .number == <N>)) | {number, headRefName, building: (.isDraft and (.body | test("(^|\n)Status: in progress")))}'
 ```
 
 GitHub links `Closes #N` only on a PR based on the default branch, so a stacked PR (1.1) is found by
 its head branch:
 
 ```bash
-gh pr list --state open --limit 100 --json number,headRefName --jq '.[] | select(.headRefName | startswith("issue-<N>-")) | {number, headRefName}'
+gh pr list --state open --limit 100 --json number,headRefName,isDraft,body --jq '.[] | select(.headRefName | startswith("issue-<N>-")) | {number, headRefName, building: (.isDraft and (.body | test("(^|\n)Status: in progress")))}'
 ```
 
 A `follow-<N>` worktree with nothing ahead of its review base is stale: undo its Workflow → Worktree setup,
@@ -142,7 +143,8 @@ checks afresh) and report the busy machine (Phase 2). Any other exit (`ok`, `unk
   after the same leftover `issue-<N>-*` branch rule as above.
   `--track` makes the parent's branch the review base `/flow:lfg` Phase 0 resolves, so its tier,
   snapshot and validator read only this issue's commits, and its PR targets that branch.
-- `resume-worktree`: use it as it is; a branch without one gets
+- `resume-worktree`: use it as it is; a branch without one (`git fetch origin <branch>` first when only
+  its PR is left) gets
   `git worktree add .claude/worktrees/follow-<N> <branch>`.
 - `resume-pr`: the existing `follow-<N>` if it is on the PR's branch. Checked out anywhere else (the
   user's tree, a sibling checkout) → book `needs-user` ("branch checked out at <path>"), spawn
@@ -175,7 +177,7 @@ what isolates your worktree (databases, ports, a dev server); respect it.
    /flow:lfg <N> but skip Phase 0's branch steps (keep its clock and budget); rebuild the criteria and plan in Phases 1-3, continue Phase 4 where
    the work stops; never redo committed work.
    Start = finish-prs: go to step 3.
-2. As soon as the PR is open, post /flow:lfg's Phase 9 close-out on it (gh pr comment <PR>
+2. As soon as Phase 7 has marked the PR ready, post /flow:lfg's Phase 9 close-out on it (gh pr comment <PR>
    --body-file <file>): nobody reads this session before the merge. Only the comment: keep
    implementation-notes.md until Phase 8 ends. It is a status comment:
    ${CLAUDE_PLUGIN_ROOT}/WRITING.md, one line per item, no restating the PR body.
@@ -213,8 +215,8 @@ what isolates your worktree (databases, ports, a dev server); respect it.
     "merge_sha": "<sha|null>", "reason": "<one line; empty when merged>",
     "upstream": [{"repo": "<owner/repo>", "issue": <n>, "adoption": <n>}],
     "problems": ["<kind>: <what> — <what you did instead>", ...]}
-   "problems": the PR body's ### Harness problems list once a PR exists, else the `## Problems` of
-   implementation-notes.md (so a run that parks before its PR still reports what stopped it); empty
+   "problems": the PR body's ### Harness problems list once Phase 7 wrote the body, else the `## Problems` of
+   implementation-notes.md (so a run that parks earlier still reports what stopped it); empty
    when none. From Phase 7 on the body holds every problem, a stale notes file's included.
 ```
 

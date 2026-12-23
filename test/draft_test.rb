@@ -37,11 +37,38 @@ class DraftTest < Minitest::Test
   end
 
   def test_ready_once_nothing_is_left_to_change
-    assert_match(/### 2b′\. Ready for review.*?\*\*Draft → ready\.\*\*.*?nothing left to change.*?no validator pass is due at this head.*?every note of a `PASS WITH NOTES` fixed or rebutted.*?Then run\s+`gh pr ready <PR>` at once, unasked/m, finish)
+    assert_match(/### 2b′\. Ready for review.*?\*\*Draft → ready\.\*\*.*?nothing left to change.*?no validator pass is due at this head.*?the last\s+answer is not `BLOCK`, every note of a `PASS WITH NOTES` fixed or rebutted.*?Then run\s+`gh pr ready <PR>` at once, unasked/m, finish)
     assert_match(/Never wait for running checks, the bot or the user first/, finish)
     # Before the review round, which waits on CI and the bot.
     assert_operator finish.index("### 2b′."), :<, finish.index("### 2c.")
     refute_includes finish, "2c′"
+    # An up-to-date base skips 2b, and a round that pushed the last fix comes back here.
+    assert_includes finish, '"Already up to date" → 2b′.'
+    assert_match(/### 2c\. One review round.*?Your own draft still → 2b′ when the round ends.*?### 2d\./m, finish)
+  end
+
+  # Every change lands on the PR from the first edit on.
+  def test_lfg_opens_the_draft_before_the_first_edit
+    lfg = read("flow/skills/lfg/SKILL.md")
+    open_pr = lfg[/^## Phase 3\.5: Open the draft PR.*?(?=^## Phase 4)/m]
+
+    assert_includes open_pr, "git commit --allow-empty"
+    assert_includes open_pr, "gh pr create --draft"
+    assert_includes open_pr, "`Status: in progress (/flow:lfg)`"
+    assert_equal 1, lfg.scan("gh pr create").size
+    assert_match(/→ commit and push/, lfg[/^## Phase 4.*?(?=^## Phase 5)/m])
+    assert_match(/not marked ready before PASS or PASS WITH NOTES/, lfg)
+    refute_match(/no PR before PASS/, lfg)
+    assert_match(/the `Status:` line goes/, lfg[/^## Phase 7.*?(?=^## Phase 8)/m])
+  end
+
+  # A draft /flow:lfg is still building is not finished or merged by another run.
+  def test_a_pr_still_being_built_is_left_to_lfg
+    assert_match(/\*\*A PR still being built\.\*\*.*?`Status: in progress`/m, finish)
+    assert_operator finish.index("**A PR still being built.**"), :<, finish.index("### 2a.")
+    follow = read("flow/skills/follow-through/SKILL.md")
+    assert_operator follow.index("draft whose body has a `Status: in progress` line"), :<, follow.index("| an open PR closes it")
+    assert_match(/As soon as Phase 7 has marked the PR ready, post/, follow)
   end
 
   # The bot skips drafts, so nothing is merge-ready until it has seen the head.
@@ -59,7 +86,7 @@ class DraftTest < Minitest::Test
   def test_a_ready_pr_never_goes_back_to_draft
     assert_match(/\*\*Ready stays ready\.\*\* Never `gh pr ready --undo`/, finish)
     Dir.glob(File.join(PLUGINS, "**", "*.md")).each do |path|
-      refute_match(/gh pr ready <PR> --undo/, File.read(path, encoding: "UTF-8"), "#{path} turns a ready PR back into a draft")
+      refute_match(/(?<!Never )`gh pr ready(?: \S+)? --undo/, File.read(path, encoding: "UTF-8"), "#{path} turns a ready PR back into a draft")
     end
   end
 

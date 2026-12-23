@@ -76,6 +76,10 @@ Any other base (a release branch, a parent closed unmerged) is synced with as it
 author is not you is left as its author set it — no merge, push or review round. Default mode
 reports it, `automerge` parks it (2f) with `draft by <author>`. Next PR.
 
+**A PR still being built.** A draft whose body has a `Status: in progress` line belongs to a
+`/flow:lfg` run that has not finished it: left alone the same way, parked with `still being built`.
+`/flow:lfg` removes the line before it runs this skill.
+
 ### 2a. Sync with the base — merge, never rebase
 
 ```bash
@@ -83,7 +87,7 @@ git fetch origin <base> --quiet && git merge origin/<base>
 ```
 
 Merging `main` into a stacked PR would put main's commits in its diff against the parent. A rebase needs a force-push, which orphans the review bot's inline comments and rewrites a shared
-branch. The PR is squashed on merge anyway. "Already up to date" → 2c.
+branch. The PR is squashed on merge anyway. "Already up to date" → 2b′.
 
 Conflicts: resolve by Workflow → Conflicts first, then semantically (read both sides, keep both
 intents). Lockfiles are never hand-merged: take the base's and re-run the resolver. Generated files
@@ -120,7 +124,7 @@ in draft gets no review. `gh pr view <PR> --json isDraft` each round, before 2c 
 
 ### 2c. One review round
 
-Invoke `/flow:github-review-pr <PR>`
+Your own draft still → 2b′ when the round ends. Invoke `/flow:github-review-pr <PR>`
 (Skill tool). It runs conflicts → CI failures → review threads; do not re-implement it.
 
 **Rounds.** A round is one review pass, the CI run its push causes, and the review bot's re-review of

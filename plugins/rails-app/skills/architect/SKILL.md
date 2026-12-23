@@ -17,6 +17,9 @@ from the plan. Executing an issue end to end is `/flow:lfg`; this skill is the l
 
 ## Order
 
+Once the layer plan stands, open the PR: `gh pr create --draft`, as `/flow:lfg` Phase 3.5 does (its
+`Status:` line included), and push each layer to it.
+
 | # | Layer | Skill |
 |---|---|---|
 | 1 | Schema, migrations, models | /rails-app:models |
@@ -63,13 +66,13 @@ flow is written before layer 5.
 - [ ] A system spec walks the feature; request specs cover role and cross-tenant edges.
 - [ ] Operator actions, screenshots and labels per Workflow → PR contract.
 
-## Before the PR
+## Before the PR is ready
 
 Run the `flow:fable-validator` agent on `git diff origin/main...HEAD` with the issue and its acceptance
 criteria, as in `/flow:lfg` 6.5: while it runs, run no tests, builds or servers in the worktree;
 never end a turn waiting on it unless a background task that notifies on completion is running (it
 as a background agent), else spawn it in the foreground; a usage or rate limit on it stops the run,
-never another model. BLOCK: do not open or merge; report the blockers. PASS: `gh pr create --draft` and hand it
-to `/flow:finish-prs <PR>`.
+never another model. BLOCK: leave the draft a draft; report the blockers. PASS: finish the
+PR's body (the `Status:` line goes), `gh pr ready <PR>` and hand it to `/flow:finish-prs <PR>`.
 
 Report: the layer plan, what each specialist delivered, the decisions taken and why, open risks.
