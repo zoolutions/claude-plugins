@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-# ruby test/draft_test.rb — a PR an agent opens stays a draft until the agent
-# is done with it, so nobody merges it while a fix, a CI run or the validator
-# is still in flight: a draft cannot be merged, and its readiness is the
-# agent's signal that the work is finished.
+# ruby test/draft_test.rb — a PR an agent opens is a draft only while the
+# agent still has changes to make, so nobody merges it half-finished. Once the
+# last change is pushed it is marked ready, without waiting for CI, and stays
+# ready: the review bot skips drafts, so a draft gets no review.
 require "minitest/autorun"
 
 class DraftTest < Minitest::Test
@@ -36,22 +36,19 @@ class DraftTest < Minitest::Test
     ].each { assert_includes read(it), "gh pr create --draft", it }
   end
 
-  def test_ready_only_after_the_gates_and_the_validator
-    assert_includes finish, "### 2c′. Ready for review"
-    # One ordered match: the gates, then the settled notes, then the ready command, in that order.
-    assert_match(/### 2c′\. Ready for review.*?\*\*Draft → ready\.\*\* Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass.*?every note of a `PASS WITH NOTES`\s+fixed or rebutted.*?Then run `gh pr ready <PR>`\./m, finish)
-    assert_equal 1, finish.scan("Then run `gh pr ready <PR>`.").size
-    # A standard head changed after its one run is not validated: it stays a draft.
-    assert_match(/Standard, once its one run of this\s+invocation is spent, with a code change since: the head is not validated, so it stays a draft/, finish)
-    refute_match(/a later\s+change calls for none/, finish)
-    assert_match(/2c′ reads gates 1–3 and its own validator condition on the draft/, finish)
+  def test_ready_once_nothing_is_left_to_change
+    assert_match(/### 2b′\. Ready for review.*?\*\*Draft → ready\.\*\*.*?nothing left to change.*?no validator pass is due at this head.*?every note of a `PASS WITH NOTES` fixed or rebutted.*?Then run\s+`gh pr ready <PR>` at once, unasked/m, finish)
+    assert_match(/Never wait for running checks, the bot or the user first/, finish)
+    # Before the review round, which waits on CI and the bot.
+    assert_operator finish.index("### 2b′."), :<, finish.index("### 2c.")
+    refute_includes finish, "2c′"
   end
 
   # The bot skips drafts, so nothing is merge-ready until it has seen the head.
   def test_after_ready_the_bot_reviews_before_merge_ready
     assert_match(/\*\*After ready, wait for the bot\.\*\*/, finish)
     assert_match(/the bot has reviewed `headRefOid` in any state/, finish)
-    assert_match(/The review bot has reviewed the head\s+\(2c′'s after-ready wait\)/, finish)
+    assert_match(/The review bot has reviewed the head\s+\(2b′'s after-ready wait\)/, finish)
     assert_match(/still none → not merge-ready: default mode reports ⚠️ needs-user\s+with `review bot has not reviewed <short sha>`, `automerge` parks \(2f\)/, finish)
   end
 
@@ -59,13 +56,11 @@ class DraftTest < Minitest::Test
     assert_match(/park \(2f\)\s+with `standard: validated at <short sha>, changed since`/, finish)
   end
 
-  def test_a_code_change_after_ready_goes_back_to_draft
-    assert_match(/first runs `gh pr ready <PR> --undo`, then\s+marks it ready again/, finish)
-    # Before the push, not after: 2a's conflict merge and 2c's round each undo first.
-    assert_match(/A conflict to resolve on a ready PR you opened: `gh pr ready <PR> --undo` before the merge commit/, finish)
-    assert_match(/A ready PR you opened, with anything the round will change code for/, finish)
-    assert_match(/`gh pr ready <PR> --undo` first, before any push \(2c′\)\. Then invoke `\/flow:github-review-pr <PR>`/, finish)
-    assert_operator finish.index("--undo` first, before any push"), :<, finish.index("### 2c′.")
+  def test_a_ready_pr_never_goes_back_to_draft
+    assert_match(/\*\*Ready stays ready\.\*\* Never `gh pr ready --undo`/, finish)
+    Dir.glob(File.join(PLUGINS, "**", "*.md")).each do |path|
+      refute_match(/gh pr ready <PR> --undo/, File.read(path, encoding: "UTF-8"), "#{path} turns a ready PR back into a draft")
+    end
   end
 
   def test_someone_elses_draft_is_never_marked_ready
@@ -75,23 +70,16 @@ class DraftTest < Minitest::Test
     assert_operator finish.index("**Someone else's draft, first.**"), :<, finish.index("### 2a.")
   end
 
-  # The undo is for the agent's own PR: a colleague's ready PR is never turned into a draft.
-  def test_someone_elses_ready_pr_stays_ready
-    assert_match(/Someone else's ready PR\s+stays ready through every round \(never turned into a draft\)/, finish)
-    refute_match(/on a ready PR: `gh pr ready <PR> --undo`/, finish)
-    refute_match(/^A ready PR with anything/, finish)
-  end
-
   def test_a_draft_is_never_merge_ready_or_merged
-    assert_match(/need a ready PR, and one 2c′ marked ready also has its\s+after-ready wait done: a\s+draft is never merge-ready, in either mode/, finish)
+    assert_match(/a draft is never\s+merge-ready, in either mode/, finish)
     assert_match(/^- Merge a draft, or report one merge-ready/, finish)
-    assert_match(/The PR is ready \(2c′\), never a draft: a trigger spent on a draft/, finish)
+    assert_match(/The PR is ready \(2b′\), never a draft: a trigger spent on a draft/, finish)
   end
 
   def test_lfg_and_the_readme_say_when_the_draft_turns_ready
-    assert_match(%r{The PR stays a draft until `/flow:finish-prs` 2c′ marks it ready}, read("flow/skills/lfg/SKILL.md"))
+    assert_match(/nothing is left to push, run `gh pr ready <PR>` at once/, read("flow/skills/lfg/SKILL.md"))
     readme = read("flow/README.md")
-    assert_includes readme, "each of your own a draft until its gates and validator hold, then marked ready"
+    assert_includes readme, "each of your own marked ready as soon as you have nothing left to change and never turned back into a draft"
     assert_includes readme, "merge-ready only once the review bot has reviewed that head"
   end
 end

@@ -85,7 +85,6 @@ git fetch origin <base> --quiet && git merge origin/<base>
 Merging `main` into a stacked PR would put main's commits in its diff against the parent. A rebase needs a force-push, which orphans the review bot's inline comments and rewrites a shared
 branch. The PR is squashed on merge anyway. "Already up to date" → 2c.
 
-A conflict to resolve on a ready PR you opened: `gh pr ready <PR> --undo` before the merge commit (2c′).
 Conflicts: resolve by Workflow → Conflicts first, then semantically (read both sides, keep both
 intents). Lockfiles are never hand-merged: take the base's and re-run the resolver. Generated files
 are regenerated, never merged. If the right combination is not decidable from the code,
@@ -96,10 +95,32 @@ the conflict touched, then `git commit --no-edit`.
 
 `git push origin <branch>`. A merge commit never needs force; never `--force` a PR branch.
 
+### 2b′. Ready for review
+
+A draft means one thing: you still have changes of your own to make, so nobody should merge it yet. It
+does not mean the checks are still running. The review bot often skips drafts, so a finished PR left
+in draft gets no review. `gh pr view <PR> --json isDraft` each round, before 2c and after its push.
+
+- **Draft → ready.** Your own draft, once you know of nothing left to change: the base is merged in,
+  no failed check or open thread waits for a fix, no validator pass is due at this head (2e), and the last
+  answer is not `BLOCK`, every note of a `PASS WITH NOTES` fixed or rebutted (light: none). Then run
+  `gh pr ready <PR>` at once, unasked. Never wait for running checks, the bot or the user first: what
+  they find is fixed on the ready PR. Something left to change → 2c, then back here.
+- **Ready stays ready.** Never `gh pr ready --undo`: in draft the bot stops commenting. A CI fix, a
+  review finding, a validator blocker or a conflict resolution is pushed straight to the ready PR. In
+  default mode, say in your next message that a fix is on its way, so the user holds the merge.
+- **After ready, wait for the bot.** Its first review of the head starts here, as do workflows keyed
+  to `ready_for_review`. Before calling the PR merge-ready, wait (Phase 3) until those checks
+  have finished and the bot has reviewed `headRefOid` in any state (gate 4's query; coderabbit: its
+  check on the head; none: skip). No review of the head after one wait: with the cubic MCP loaded,
+  2d′'s one trigger for this head; still none → not merge-ready: default mode reports ⚠️ needs-user
+  with `review bot has not reviewed <short sha>`, `automerge` parks (2f) with the same reason.
+- **Only your own draft.** Someone else's draft is never marked ready for them; Phase 2 leaves it
+  before 2a.
+
 ### 2c. One review round
 
-A ready PR you opened, with anything the round will change code for (a failed check, a finding to
-fix, a validator blocker): `gh pr ready <PR> --undo` first, before any push (2c′). Then invoke `/flow:github-review-pr <PR>`
+Invoke `/flow:github-review-pr <PR>`
 (Skill tool). It runs conflicts → CI failures → review threads; do not re-implement it.
 
 **Rounds.** A round is one review pass, the CI run its push causes, and the review bot's re-review of
@@ -116,44 +137,20 @@ The only things surfaced to the user (default) or parked (`automerge`) are **blo
 repository**: a runner or registry outage, a missing secret, a GitHub permission. One blocked PR
 never blocks the list.
 
-### 2c′. Ready for review
-
-A PR is a draft while you work on it (`/flow:lfg` opens it as one), and is marked ready only when
-you are done: a draft cannot be merged, so its readiness tells the user the work is finished.
-`gh pr view <PR> --json isDraft` each round.
-
-- **Draft → ready.** Read on the draft: 2d's gates 1–3 hold, and 2e has run every validator pass
-  its table calls for at this head, the last answer not `BLOCK` and every note of a `PASS WITH NOTES`
-  fixed or rebutted (light: none). Then run `gh pr ready <PR>`. Standard, once its one run of this
-  invocation is spent, with a code change since: the head is not validated, so it stays a draft —
-  default mode reports ⚠️ needs-user, `automerge` parks (2f), both with
-  `standard: validated at <short sha>, changed since`; a new invocation runs the validator again.
-- **After ready, wait for the bot.** The review bot often skips drafts, so its first review of the
-  head starts here, as do workflows keyed to `ready_for_review`. Wait (Phase 3) until those checks
-  have finished and the bot has reviewed `headRefOid` in any state (gate 4's query; coderabbit: its
-  check on the head; none: skip). No review of the head after one wait: with the cubic MCP loaded,
-  2d′'s one trigger for this head; still none → not merge-ready: default mode reports ⚠️ needs-user
-  with `review bot has not reviewed <short sha>`, `automerge` parks (2f) with the same reason.
-- **Ready → draft.** A round that will push a code change to a ready PR you opened (a CI fix, a review
-  finding, a validator blocker, a conflict resolution) first runs `gh pr ready <PR> --undo`, then
-  marks it ready again when the gates hold anew: 2a and 2c run it before their first push. A body edit, a thread reply or a merge of the base
-  that resolves no conflict leaves it ready.
-- **Only your own PR cycles.** The draft cycle applies to a PR you opened. Someone else's ready PR
-  stays ready through every round (never turned into a draft), and someone else's draft is never
-  marked ready for them; Phase 2 leaves it before 2a.
-
 ### 2d. Merge-ready
 
 Wait first while anything is still running (Phase 3): every gate reads a finished state.
 
-**Not a draft.** 2c′ reads gates 1–3 and its own validator condition on the draft. Gates 4 and 5,
-the merge-ready report and the merge need a ready PR, and one 2c′ marked ready also has its
-after-ready wait done: a draft is never merge-ready, in either mode.
+**Not a draft.** Ready (2b′) says you are done changing the PR; merge-ready says these gates hold. The
+merge-ready report and the merge need a ready PR with 2b′'s after-ready wait done: a draft is never
+merge-ready, in either mode.
 
 **Default mode:** `mergeable == MERGEABLE`; every check finished and green
 (`gh pr checks <PR> --json name,state,bucket`: each bucket `pass` or `skipping`); `reviewDecision`
 not `CHANGES_REQUESTED`; zero unresolved threads (gate 3). The review bot has reviewed the head
-(2c′'s after-ready wait); a new comment from it is an open thread.
+(2b′'s after-ready wait); a new comment from it is an open thread. Gate 6 holds; standard with its one
+run spent and a code change since → ⚠️ needs-user with `standard: validated at <short sha>, changed since`
+(a new invocation runs the validator again).
 
 **`automerge` mode:** all of these, cheapest first. `reviewDecision` is ignored (bots never feed it).
 A PR whose base is not `main` needs only gates 1–3 and 6: 2e parks it instead of merging.
@@ -195,7 +192,7 @@ A PR whose base is not `main` needs only gates 1–3 and 6: 2e parks it instead 
 
 ### 2d′. Cubic quiet (`automerge`)
 
-The PR is ready (2c′), never a draft: a trigger spent on a draft leaves none for the head once it is
+The PR is ready (2b′), never a draft: a trigger spent on a draft leaves none for the head once it is
 ready. Gates 1–3 hold, cubic's latest review on the head is `COMMENTED` or missing: with the MCP loaded and
 no trigger yet for this head SHA, `trigger_pr_review` once, wait for its check (Phase 3), re-run 2d.
 Still not `APPROVED` → park: `cubic did not approve <short sha>`. One trigger per head SHA.
@@ -372,7 +369,8 @@ Then what the user must do next.
 ## Never
 
 - Rebase or force-push a PR branch; sync a branch checked out in the user's tree.
-- Merge a draft, or report one merge-ready; mark a PR ready before you are done with it.
+- Merge a draft, or report one merge-ready; mark a PR ready while you still have
+  changes to make; leave a finished one in draft; turn a ready one back into a draft.
 - Merge in default mode; merge on a `COMMENTED` cubic review; `--auto`; `--admin` beyond Workflow → Merge.
 - Re-implement `/flow:github-review-pr`, `-failures` or `-comments`: invoke them.
 - Let one stuck PR block the rest.

@@ -247,8 +247,9 @@ and you write its **Where it went** line when a row is outside the estimate. Kee
 before/after screenshots (`gh pr comment <n> --attach '<file>#<alt>'`) when the PR contract asks for
 them.
 
-The PR stays a draft until `/flow:finish-prs` 2c′ marks it ready: a draft cannot be merged, so nobody
-merges it while CI, a fix or the validator is still running.
+The PR is a draft only while you still change it. Once the body, the numbers and the screenshots are in
+and nothing is left to push, run `gh pr ready <PR>` at once: never wait for CI, the review bot (it often
+skips drafts) or the user. It then stays ready (`/flow:finish-prs` 2b′).
 
 ## Phase 8: Finish the PR — never merge
 
