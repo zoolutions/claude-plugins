@@ -72,13 +72,13 @@ the parent landed while the branch was kept (the host retargets only when it is 
 --body-file <its body>`) so the host links its `Closes #N`, which it ignores off the default branch.
 Any other base (a release branch, a parent closed unmerged) is synced with as it is, and 2e parks the PR.
 
-**Someone else's draft, first.** Before 2a, `gh pr view <PR> --json isDraft,author`: a draft whose
+**Someone else's draft, first.** Before 2a, `gh pr view <PR> --json isDraft,author,body`: a draft whose
 author is not you is left as its author set it — no merge, push or review round. Default mode
 reports it, `automerge` parks it (2f) with `draft by <author>`. Next PR.
 
 **A PR still being built.** A draft whose body has a `Status: in progress` line belongs to a
 `/flow:lfg` run that has not finished it: left alone the same way, parked with `still being built`.
-`/flow:lfg` removes the line before it runs this skill.
+The skill that opened it removes the line right before it marks the PR ready.
 
 ### 2a. Sync with the base — merge, never rebase
 

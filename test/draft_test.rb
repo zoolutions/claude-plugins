@@ -59,7 +59,18 @@ class DraftTest < Minitest::Test
     assert_match(/→ commit and push/, lfg[/^## Phase 4.*?(?=^## Phase 5)/m])
     assert_match(/not marked ready before PASS or PASS WITH NOTES/, lfg)
     refute_match(/no PR before PASS/, lfg)
-    assert_match(/the `Status:` line goes/, lfg[/^## Phase 7.*?(?=^## Phase 8)/m])
+    # The marker outlives the effort numbers and screenshots: a run that stops there is still unfinished.
+    assert_match(/`Status:` line stays first.*?screenshots are in.*?the `Status:` line goes in one last body edit, and right after it run `gh pr ready <PR>`/m, lfg[/^## Phase 7.*?(?=^## Phase 8)/m])
+  end
+
+  # The other skills that open a draft validate it before it is marked ready.
+  def test_the_rails_skills_validate_before_ready
+    %w[architect appsignal-debug].each do |name|
+      text = read("rails-app/skills/#{name}/SKILL.md")
+
+      assert_match(/its\s+first commit, push and `Status:` line included/, text, name)
+      assert_match(/6\.5.*?`Rigor:` and `Validator:` lines.*?`gh pr ready <PR>`/m, text, name)
+    end
   end
 
   # A draft /flow:lfg is still building is not finished or merged by another run.
@@ -67,6 +78,8 @@ class DraftTest < Minitest::Test
     assert_match(/\*\*A PR still being built\.\*\*.*?`Status: in progress`/m, finish)
     assert_operator finish.index("**A PR still being built.**"), :<, finish.index("### 2a.")
     follow = read("flow/skills/follow-through/SKILL.md")
+    assert_includes follow, "is your own (`author` is `gh api user --jq .login`) draft"
+    assert_equal 2, follow.scan('(.body // "" | test(').size
     assert_operator follow.index("draft whose body has a `Status: in progress` line"), :<, follow.index("| an open PR closes it")
     assert_match(/As soon as Phase 7 has marked the PR ready, post/, follow)
   end
@@ -91,7 +104,7 @@ class DraftTest < Minitest::Test
   end
 
   def test_someone_elses_draft_is_never_marked_ready
-    assert_match(/\*\*Someone else's draft, first\.\*\* Before 2a, `gh pr view <PR> --json isDraft,author`/, finish)
+    assert_match(/\*\*Someone else's draft, first\.\*\* Before 2a, `gh pr view <PR> --json isDraft,author,body`/, finish)
     assert_match(/`automerge` parks it \(2f\) with `draft by <author>`/, finish)
     # Checked before anything that would change the branch.
     assert_operator finish.index("**Someone else's draft, first.**"), :<, finish.index("### 2a.")
@@ -104,7 +117,7 @@ class DraftTest < Minitest::Test
   end
 
   def test_lfg_and_the_readme_say_when_the_draft_turns_ready
-    assert_match(/nothing is left to push, run `gh pr ready <PR>` at once/, read("flow/skills/lfg/SKILL.md"))
+    assert_match(/nothing is left to push, the `Status:` line goes/, read("flow/skills/lfg/SKILL.md"))
     readme = read("flow/README.md")
     assert_includes readme, "each of your own marked ready as soon as you have nothing left to change and never turned back into a draft"
     assert_includes readme, "merge-ready only once the review bot has reviewed that head"

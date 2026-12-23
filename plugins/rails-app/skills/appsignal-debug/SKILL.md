@@ -130,7 +130,7 @@ paper over a missing record.
 
 ## Phase 5: Fix (TDD)
 
-Open the PR first: `gh pr create --draft`, as `/flow:lfg` Phase 3.5 does (its `Status:` line included), and push every commit to it.
+Open the PR first: `gh pr create --draft`, as `/flow:lfg` Phase 3.5 does (its first commit, push and `Status:` line included), and push every commit to it.
 
 A failing spec that reproduces the production error, the minimum fix, edge-case specs from the
 investigation (/flow:tdd). Then Workflow → Verify on the exact tree you commit (re-run after any
@@ -140,8 +140,10 @@ auto-correct). Money or authorization code needs 100% coverage of the touched fi
 
 Commit to a root-cause confidence 0-100 first; below 80 is a review flag in the body, not a reason to hold the PR back.
 
-- Commit `fix(<scope>): <root cause in one line>`, push, replace the draft's body per
-  Workflow → PR contract (the `Status:` line goes), then `gh pr ready <PR>` at once. Labels: the type the investigation decided, the areas, and the
+- Commit `fix(<scope>): <root cause in one line>`, push, run `/flow:lfg` 6.5 (the rigor
+  tier, its validator, every note fixed or rebutted), then finish the draft's body per
+  Workflow → PR contract with the `Rigor:` and `Validator:` lines. The `Status:` line goes last, right
+  before `gh pr ready <PR>`. Labels: the type the investigation decided, the areas, and the
   `appsignal:<env>` label Workflow → APM maps each environment to (never the raw env name). Body:
   root cause (why, not where), the fix, a `## AppSignal` section (incident URL, count since date,
   environments, confidence), the test plan, `Closes #<triage issue>` when Phase 1 found one.

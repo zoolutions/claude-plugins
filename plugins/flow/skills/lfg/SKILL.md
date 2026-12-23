@@ -250,7 +250,7 @@ then append `, notes addressed at <short sha of that commit>` to the line. That 
 about 2,000 characters of prose, 5 lines a section, one line per check, deviation and rebuttal.
 
 Commit and push what is left; every commit is conventional (`feat(scope): …`) and its body says why.
-Then replace the draft's body (`gh pr edit <PR> --body-file <file>`): the `Status:` line goes, and every
+Then replace the draft's body (`gh pr edit <PR> --body-file <file>`): the `Status:` line stays first, and every
 section Workflow → PR contract requires is there, in its order, plus Phase 6.5's
 `Rigor:` and `Validator:` lines and `Closes #<n>`. Correct the title and labels when the work moved. The body ends with
 `## Deviations & judgment calls`: one line per item in `implementation-notes.md`'s log (not its
@@ -264,7 +264,7 @@ before/after screenshots (`gh pr comment <n> --attach '<file>#<alt>'`) when the 
 them.
 
 The PR is a draft only while you still change it. Once the body, the numbers and the screenshots are in
-and nothing is left to push, run `gh pr ready <PR>` at once: never wait for CI, the review bot (it often
+and nothing is left to push, the `Status:` line goes in one last body edit, and right after it run `gh pr ready <PR>` at once: never wait for CI, the review bot (it often
 skips drafts) or the user. It then stays ready (`/flow:finish-prs` 2b′).
 
 ## Phase 8: Finish the PR — never merge
