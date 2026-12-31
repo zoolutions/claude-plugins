@@ -48,7 +48,7 @@ machine-tools worktrees --remove TOKEN... [--root DIR] [--older-than AGE] [--dry
 ```
 
 Every worktree of the clones at depth 1-2 under `--root` (default `~/Code`) whose `.git` is a folder
-(not `git clone --separate-git-dir`). Without a mode it only
+(not one made with `--separate-git-dir`). Without a mode it only
 reads. `--auto` removes the `safe` entries; `--remove` removes `ask` entries, named by the token the
 report printed and never by path. There is no `--force`, no branch is deleted and
 `git worktree prune` is never run. `--size` runs `du`. `--older-than` is how long a `safe` worktree
