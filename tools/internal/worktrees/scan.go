@@ -18,6 +18,9 @@ type Scan struct {
 	Duplicates   []Duplicate
 	Parallel     []Parallel
 	NotCanonical []NotCanonical
+	// ProcessesRead is whether the process list was read whole. No output
+	// carries it.
+	ProcessesRead bool
 }
 
 // Duplicate is clones of one origin that are not numbered slots.
@@ -58,7 +61,7 @@ func ScanRepo(s System, repo *string, opts Options) (*Scan, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Scan{Repos: []*Report{rep}}, nil
+	return &Scan{Repos: []*Report{rep}, ProcessesRead: processes.Readable()}, nil
 }
 
 // toplevel keeps a trailing space: git prints the top level with one
@@ -102,7 +105,7 @@ func ScanAll(s System, root string, opts Options) *Scan {
 			reports[i] = rep
 		}
 	})
-	result := &Scan{All: true, Root: root, Clones: len(clones), Repos: []*Report{}}
+	result := &Scan{All: true, Root: root, Clones: len(clones), Repos: []*Report{}, ProcessesRead: processes.Readable()}
 	for _, rep := range reports {
 		if rep != nil && (len(rep.Worktrees) > 0 || len(rep.Manual) > 0) {
 			result.Repos = append(result.Repos, rep)

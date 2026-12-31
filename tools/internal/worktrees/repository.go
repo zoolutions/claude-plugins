@@ -73,6 +73,8 @@ type Entry struct {
 	Verdict      string
 	Reason       string
 	Commands     []string
+	// Head is the worktree's HEAD. No output carries it.
+	Head *string
 }
 
 // Manual is a directory under .claude/worktrees that git does not know.
@@ -97,6 +99,8 @@ type Report struct {
 	Manual        []Manual
 	Commands      []string
 	Freed         *Freed
+	// Setup is the repository's Worktree setup line. No output carries it.
+	Setup *string
 }
 
 // notARepository is the script's NotARepository: git could not list the
@@ -173,7 +177,7 @@ func (r *repository) report() (*Report, error) {
 	if r.opts.Size {
 		r.measure(entries)
 	}
-	rep := &Report{Repo: r.main, DefaultBranch: r.def, Worktrees: entries, Manual: r.dangling(trees), Commands: []string{}}
+	rep := &Report{Repo: r.main, DefaultBranch: r.def, Worktrees: entries, Manual: r.dangling(trees), Commands: []string{}, Setup: r.setup}
 	for _, e := range entries {
 		if len(e.Commands) > 0 || e.Verdict == "prunable" {
 			rep.Commands = r.repositoryCommands()
@@ -313,7 +317,7 @@ func (r *repository) classify(tree Tree) *Entry {
 		committed = r.commitTime(path)
 		active = r.lastActivity(path, status, committed)
 	}
-	e := &Entry{Path: path, Repo: r.main, Branch: tree.Branch, Ignored: []string{}, Commands: []string{}}
+	e := &Entry{Path: path, Repo: r.main, Branch: tree.Branch, Head: tree.Head, Ignored: []string{}, Commands: []string{}}
 	if status != nil && status.OK() {
 		dirty := rubyish.Strip(status.Out) != ""
 		e.Dirty = &dirty
