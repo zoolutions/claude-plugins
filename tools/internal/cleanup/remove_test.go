@@ -1,12 +1,15 @@
 package cleanup
 
 import (
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
@@ -280,7 +283,9 @@ func TestGoneAndUnregisteredAreReportedOnly(t *testing.T) {
 	gone := w.merged("fix-a")
 	os.RemoveAll(gone)
 	w.mkdir(w.app + "/.claude/worktrees/old")
-	w.is(gone, "gone", "record holds branch fix-a")
+	if it := w.is(gone, "gone", "record holds branch fix-a"); it["token"] != nil {
+		t.Errorf("a gone entry has token %v", it["token"])
+	}
 	w.is(w.app+"/.claude/worktrees/old", "unregistered", "git does not know it")
 	w.run("--auto")
 	if list := w.git(w.app, "worktree", "list", "--porcelain"); !strings.Contains(list, "fix-a") {
@@ -421,4 +426,56 @@ func TestC8AFolderOfAnotherUserKeeps(t *testing.T) {
 	w.is(path, "keep", "not yours")
 	w.run("--auto")
 	w.exists(path, true)
+}
+
+// git 2.48 and later rewrites <tree>/.git on `worktree move`: the recheck
+// must not take the moved tree for one just made, and a refusal must not
+// leave it looking so. Real clock, everything three days old, and the move
+// touches .git whatever git this is.
+func TestTheMoveDoesNotMakeATreeFresh(t *testing.T) {
+	old := time.Now().Add(-3 * 24 * time.Hour)
+	for name, refuse := range map[string]bool{"removed": false, "refused": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("GIT_COMMITTER_DATE", old.Format(time.RFC3339))
+			w := newWorld(t)
+			w.clock = time.Now
+			path := w.merged("fix-a")
+			err := filepath.WalkDir(w.base, func(p string, d fs.DirEntry, err error) error {
+				if err != nil || d.Type()&fs.ModeSymlink != 0 {
+					return err
+				}
+				return os.Chtimes(p, old, old)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.is(path, "safe", "")
+			w.after = func(argv []string) {
+				if !slices.Contains(argv, "move") {
+					return
+				}
+				dir := argv[len(argv)-1]
+				if err := os.Chtimes(dir+"/.git", time.Now(), time.Now()); err != nil {
+					t.Error(err)
+				}
+				if refuse && strings.HasSuffix(dir, suffix) {
+					w.write(dir+"/new.txt", "x")
+				}
+			}
+			code, out, _ := w.run("--auto")
+			if !refuse {
+				if code != 0 || !strings.HasPrefix(out, "removed "+path) {
+					t.Errorf("= %d %q", code, out)
+				}
+				return
+			}
+			if code != 1 || !strings.HasPrefix(out, "refused "+path) {
+				t.Errorf("= %d %q", code, out)
+			}
+			info, err := os.Stat(path + "/.git")
+			if err != nil || time.Since(info.ModTime()) < 24*time.Hour {
+				t.Errorf("the tree looks just made: %v %v", info, err)
+			}
+		})
+	}
 }

@@ -27,6 +27,7 @@ type world struct {
 
 	mu     sync.Mutex
 	uid    int
+	clock  func() time.Time
 	prs    []map[string]any
 	rows   []string       // extra ps lines
 	cwds   map[int]string // extra lsof working directories
@@ -123,7 +124,14 @@ func (w *world) merged(name string) string {
 	return path
 }
 
-func (w *world) Now() time.Time         { return time.Now().Add(10 * 24 * time.Hour) }
+// Now is days ahead, so nothing just made is fresh, unless a test sets the
+// clock.
+func (w *world) Now() time.Time {
+	if w.clock != nil {
+		return w.clock()
+	}
+	return time.Now().Add(10 * 24 * time.Hour)
+}
 func (w *world) Platform() string       { return "darwin" }
 func (w *world) Getwd() (string, error) { return w.base, nil }
 

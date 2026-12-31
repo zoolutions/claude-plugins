@@ -3,8 +3,12 @@ package cleanup
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 	"github.com/zoolutions/claude-plugins/tools/internal/worktrees"
@@ -59,6 +63,11 @@ func (c *collector) remove(it *item) (string, bool) {
 		}
 		return line, true
 	}
+	info, err := c.system.Lstat(old + "/.git")
+	if err != nil {
+		return "failed " + path + ": could not read its .git", false
+	}
+	made := info.ModTime()
 	if moved := git(c.g, it.Repo, "worktree", "move", old, tmp); !moved.OK() {
 		return "failed " + path + ": " + message(moved), false
 	}
@@ -71,9 +80,13 @@ func (c *collector) remove(it *item) (string, bool) {
 		if moved := git(c.g, it.Repo, "worktree", "move", tmp, old); !moved.OK() {
 			return line + "; could not move it back: it is at " + visible(tmp) + ", not " + path, false
 		}
+		// The two moves must not leave it looking just made, and so kept.
+		if err := os.Chtimes(old+"/.git", made, made); err != nil {
+			line += "; its .git kept the time of the move"
+		}
 		return line, false
 	}
-	if why := c.recheck(it, tmp); why != "" {
+	if why := c.recheck(it, tmp, made); why != "" {
 		return back("refused", why)
 	}
 	saved, err := c.save(it.Repo, tmp)
@@ -111,7 +124,7 @@ func (c *collector) remove(it *item) (string, bool) {
 
 // recheck is why the moved worktree may not go, "" when it is as it was
 // classified.
-func (c *collector) recheck(it *item, tmp string) string {
+func (c *collector) recheck(it *item, tmp string, made time.Time) string {
 	if _, err := c.system.Lstat(it.Path); err == nil {
 		return "something new is at its path"
 	}
@@ -129,7 +142,8 @@ func (c *collector) recheck(it *item, tmp string) string {
 	if err != nil {
 		cwd = "/"
 	}
-	found, err := worktrees.ScanRepo(worktrees.Machine(c.g), &it.Repo, worktrees.Options{Cwd: cwd, Launcher: "flow-tools"})
+	before := asBeforeTheMove{System: c.g, tree: real, made: made}
+	found, err := worktrees.ScanRepo(worktrees.Machine(before), &it.Repo, worktrees.Options{Cwd: cwd, Launcher: "flow-tools"})
 	if err != nil || !found.ProcessesRead {
 		return "it could not be checked again"
 	}
@@ -157,6 +171,33 @@ func (c *collector) recheck(it *item, tmp string) string {
 	}
 	return ""
 }
+
+// asBeforeTheMove answers for the moved tree's .git with the time it had
+// before: git 2.48 and later rewrites the file on `worktree move`, and the
+// shared scan takes a tree with a new .git for one just made.
+type asBeforeTheMove struct {
+	sys.System
+	tree string // the moved tree's real path
+	made time.Time
+}
+
+func (s asBeforeTheMove) Stat(path string) (fs.FileInfo, error) {
+	info, err := s.System.Stat(path)
+	if err != nil || filepath.Base(path) != ".git" {
+		return info, err
+	}
+	if real, err := s.Realpath(filepath.Dir(path)); err == nil && real == s.tree {
+		return dated{info, s.made}, nil
+	}
+	return info, nil
+}
+
+type dated struct {
+	fs.FileInfo
+	at time.Time
+}
+
+func (d dated) ModTime() time.Time { return d.at }
 
 func equal(a, b *string) bool {
 	if a == nil || b == nil {
