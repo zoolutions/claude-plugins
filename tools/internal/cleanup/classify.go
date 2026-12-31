@@ -23,10 +23,11 @@ type pullRequest struct {
 // ignoredFile is one ignored file outside the allowlist. Same: the primary
 // checkout has its own file with equal bytes.
 type ignoredFile struct {
-	Path  string
-	Size  int64
-	Mtime time.Time
-	Same  bool
+	Path    string
+	Size    int64
+	Mtime   time.Time
+	Changed time.Time // when its content or metadata last changed
+	Same    bool
 }
 
 // facts is everything the class of one worktree is decided from.

@@ -93,9 +93,6 @@ func (c *collector) remove(it *item) (string, bool) {
 	if err != nil {
 		return back("refused", err.Error())
 	}
-	if len(c.g.timeouts()) > 0 {
-		return back("refused", "a git or gh command timed out")
-	}
 	removed := c.g.Run(sys.RunOpts{Argv: []string{"git", "-c", "status.showUntrackedFiles=normal", "-C", it.Repo,
 		"worktree", "remove", tmp}})
 	if !removed.OK() {
@@ -175,6 +172,23 @@ func (c *collector) recheck(it *item, tmp string, made time.Time) string {
 	}
 	if keep, _ := c.checkTree(real); len(keep) > 0 {
 		return keep[0]
+	}
+	now := facts{Shared: entry.Verdict, SharedReason: entry.Reason, ProcessesRead: true, Branch: entry.Branch,
+		Idle: entry.IdleSeconds, Floor: c.opts.olderThan, Setup: found.Repos[0].Setup != nil, Ignored: ignored}
+	if entry.Head != nil {
+		now.Head = *entry.Head
+	}
+	c.weigh(&now, &item{Repo: it.Repo, Path: tmp}, procs)
+	if len(c.g.timeouts()) > 0 {
+		return "a git or gh command timed out"
+	}
+	// Fewer reasons against it are fine; one nobody was shown is not.
+	if class, reasons := classify(now); class != "safe" {
+		for _, reason := range reasons {
+			if it.Class == "safe" || !slices.Contains(it.Reasons, reason) {
+				return "since it was checked: " + reason
+			}
+		}
 	}
 	return ""
 }

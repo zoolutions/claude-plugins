@@ -23,11 +23,7 @@ func automaticFolders(system sys.System, root string, config []string) []string 
 		return nil
 	}
 	home = filepath.Clean(home)
-	cache, set := system.Getenv("XDG_CACHE_HOME")
-	if !set {
-		cache = home + "/.cache"
-	}
-	candidates := []string{cache, "/tmp", "/private/tmp"}
+	candidates := []string{xdg(system, "XDG_CACHE_HOME", ".cache"), "/tmp", "/private/tmp"}
 	if system.Platform() == "darwin" {
 		candidates = append(candidates, home+"/Library/Caches")
 	}

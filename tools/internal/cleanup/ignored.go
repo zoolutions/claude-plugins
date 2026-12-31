@@ -3,6 +3,7 @@ package cleanup
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -56,7 +57,7 @@ func (e *env) ignoredIn(g *guard, clone, tree string) ([]ignoredFile, error) {
 		if err != nil {
 			return nil, errors.New("could not read the ignored file " + name)
 		}
-		files = append(files, ignoredFile{Path: name, Size: info.Size(), Mtime: info.ModTime(),
+		files = append(files, ignoredFile{Path: name, Size: info.Size(), Mtime: info.ModTime(), Changed: changed(info),
 			Same: e.copyOfPrimary(clone, tree, name)})
 	}
 	return files, nil
@@ -78,7 +79,32 @@ func (e *env) copyOfPrimary(clone, tree, name string) bool {
 	if err != nil || inside(real, e.realpath(tree)) {
 		return false
 	}
-	a, errA := e.system.ReadFile(here)
-	b, errB := e.system.ReadFile(there)
-	return errA == nil && errB == nil && bytes.Equal(a, b)
+	return sameBytes(here, there)
+}
+
+// sameBytes compares two files a piece at a time: an ignored database can be
+// larger than memory. A file that cannot be read is not the same.
+func sameBytes(here, there string) bool {
+	a, err := os.Open(here)
+	if err != nil {
+		return false
+	}
+	defer a.Close()
+	b, err := os.Open(there)
+	if err != nil {
+		return false
+	}
+	defer b.Close()
+	mine, theirs := make([]byte, 64<<10), make([]byte, 64<<10)
+	for {
+		n, errA := io.ReadFull(a, mine)
+		m, errB := io.ReadFull(b, theirs)
+		if !bytes.Equal(mine[:n], theirs[:m]) {
+			return false
+		}
+		if errA != nil || errB != nil {
+			ended := func(err error) bool { return err == io.EOF || err == io.ErrUnexpectedEOF }
+			return ended(errA) && ended(errB)
+		}
+	}
 }

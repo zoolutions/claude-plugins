@@ -47,7 +47,8 @@ machine-tools worktrees --auto [--root DIR] [--older-than AGE] [--dry-run]
 machine-tools worktrees --remove TOKEN... [--root DIR] [--older-than AGE] [--dry-run]
 ```
 
-Every worktree of the clones at depth 1-2 under `--root` (default `~/Code`). Without a mode it only
+Every worktree of the clones at depth 1-2 under `--root` (default `~/Code`) whose `.git` is a folder
+(not `git clone --separate-git-dir`). Without a mode it only
 reads. `--auto` removes the `safe` entries; `--remove` removes `ask` entries, named by the token the
 report printed and never by path. There is no `--force`, no branch is deleted and
 `git worktree prune` is never run. `--size` runs `du`. `--older-than` is how long a `safe` worktree
@@ -57,7 +58,7 @@ be checked, a `--root` that cannot be read included; 2 for a usage error. `/mach
 | Class | Rule, first match | Removed by |
 |---|---|---|
 | `gone` | the directory is gone, git still has the record | nothing |
-| `keep` | uncommitted or untracked files, a stopped operation, a process inside or naming the path, the current directory, locked, made in the last hour, the process list unreadable, edits hidden by skip-worktree, assume-unchanged or a clean filter (other than `lfs`), a nested or bare repository or registered worktree (not in `node_modules` or `vendor/bundle`), the primary checkout links into it, a symlinked path, submodules, a folder not writable or not yours, an immutable or append-only file (macOS), a check that could not finish | nothing |
+| `keep` | uncommitted or untracked files, a stopped operation, a process inside or naming the path, the current directory, locked, made in the last hour, the process list unreadable, edits hidden by skip-worktree, assume-unchanged or a clean filter (other than `lfs`), a nested or bare repository or registered worktree (not in `node_modules` or `vendor/bundle`), the primary checkout links into it, a symlinked path, submodules, a folder not writable, a file or folder not yours, a file with a flag that stops its deletion (macOS), a check that could not finish | nothing |
 | `safe` | all of: on a branch; a PR merged into `origin`'s default branch with `HEAD` as its head, and no open PR; idle for `--older-than`; in an automatic folder; no setup undo declared; every ignored file in the list below or equal to the primary checkout's own copy; no agent session with its working directory in the clone; on Linux, PID 1 is `systemd` or `init` | `--auto` |
 | `ask` | everything else, with every reason: unpushed, open or closed PR, no merged PR, detached, ignored files of its own, outside the automatic folders, `gh` unavailable (with commits not on the default branch it is then `keep`) | `--remove TOKEN` |
 

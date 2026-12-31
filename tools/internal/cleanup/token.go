@@ -22,11 +22,12 @@ func tokenOf(real, head, branch, class string, reasons []string, ignored []ignor
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// fingerprint is each ignored file's name, size and time.
+// fingerprint is each ignored file's name, size and times. The change time
+// tells an edit that kept the size and set the mtime back.
 func fingerprint(files []ignoredFile) string {
 	var b strings.Builder
 	for _, f := range files {
-		fmt.Fprintf(&b, "%q %d %d\n", f.Path, f.Size, f.Mtime.UnixNano())
+		fmt.Fprintf(&b, "%q %d %d %d\n", f.Path, f.Size, f.Mtime.UnixNano(), f.Changed.UnixNano())
 	}
 	return b.String()
 }

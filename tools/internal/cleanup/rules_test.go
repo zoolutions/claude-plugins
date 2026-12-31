@@ -4,10 +4,12 @@ package cleanup
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -214,6 +216,51 @@ func TestTheLinksOfALargeCloneAreAllRead(t *testing.T) {
 	links, problem := e.linksOf(dir, nil)
 	if problem != "" || len(links) != 1 || links[0] != (link{dir + "/link", "/elsewhere"}) {
 		t.Errorf("= %v %q", links, problem)
+	}
+}
+
+// On Linux the working directories come from /proc, not lsof.
+func TestLinuxReadsWorkingDirectoriesFromProc(t *testing.T) {
+	w := newWorld(t)
+	w.linux, w.pid1 = true, "/sbin/init"
+	path := w.merged("fix-a")
+	w.is(path, "safe", "")
+	w.rows = []string{fmt.Sprintf("999998 1 999998 %d 00:01 ?? agent", w.uid)}
+	w.cwds[999998] = w.app
+	w.is(path, "ask", "an agent session is open")
+	w.cwds[999998] = path
+	w.is(path, "keep", "")
+	for _, argv := range w.argvs {
+		if argv[0] == "lsof" {
+			t.Error("lsof was asked")
+		}
+	}
+}
+
+func TestXDGFoldersAreAbsoluteOrTheHomeDefault(t *testing.T) {
+	for _, c := range []struct{ value, home, want string }{
+		{"/x", "/h", "/x"}, {"", "/h", "/h/.cache"}, {"x", "/h", "/h/.cache"}, {"x", "", ""}, {"", "h", ""},
+	} {
+		w := &world{env: map[string]string{"XDG_CACHE_HOME": c.value, "HOME": c.home}}
+		if got := xdg(w, "XDG_CACHE_HOME", ".cache"); got != c.want {
+			t.Errorf("%+v = %q", c, got)
+		}
+	}
+}
+
+func TestTheLockNeedsAHomeAndSaysWhatFailed(t *testing.T) {
+	w := newWorld(t)
+	path := w.merged("fix-a")
+	w.env = map[string]string{"HOME": "", "XDG_STATE_HOME": ""}
+	if code, out, errw := w.run("--auto"); code != 1 || out != "" || !strings.Contains(errw, "HOME is not set") {
+		t.Errorf("= %d %q %q", code, out, errw)
+	}
+	w.exists(path, true)
+	if got := notLocked("/l", syscall.EWOULDBLOCK).Error(); got != "another run holds /l" {
+		t.Errorf("held: %q", got)
+	}
+	if got := notLocked("/l", syscall.ENOTSUP).Error(); !strings.HasPrefix(got, "could not lock /l: ") {
+		t.Errorf("unsupported: %q", got)
 	}
 }
 

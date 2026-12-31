@@ -71,7 +71,10 @@ func (e *env) collect(opts *options) (*scan, *collector) {
 	}
 	found := worktrees.ScanAll(worktrees.Machine(g), opts.root,
 		worktrees.Options{Cwd: cwd, Size: opts.size, Launcher: "flow-tools"})
-	config := machine.ScratchRoots(e.xdg("XDG_CONFIG_HOME", ".config"))
+	var config []string
+	if dir := xdg(g, "XDG_CONFIG_HOME", ".config"); dir != "" {
+		config = machine.ScratchRoots(dir)
+	}
 	c := &collector{env: e, g: g, opts: opts, procs: procs, readable: procs.readable && found.ProcessesRead,
 		folders: automaticFolders(g, opts.root, config), registered: map[string]bool{}, links: map[string]clonedLinks{}}
 	for _, repo := range found.Repos {
@@ -186,11 +189,17 @@ func (c *collector) gather(f *facts, it *item, real string) {
 	if f.Ignored, err = c.ignoredIn(c.g, it.Repo, it.Path); err != nil {
 		failed(err.Error())
 	}
-	f.Idle = c.idleSince(it.Path, f.Idle, f.Ignored)
+	c.weigh(f, it, c.procs)
+}
 
+// weigh fills what decides between safe and ask, for the worktree at it.Path.
+// The recheck asks it again: a PR or a session may have opened since.
+func (c *collector) weigh(f *facts, it *item, procs processes) {
+	clone, real := c.realpath(it.Repo), c.realpath(it.Path)
+	f.Idle = c.idleSince(it.Path, f.Idle, f.Ignored)
 	f.AutoFolder = underAny(real, c.folders) || underAny(real, []string{clone + "/.claude/worktrees"})
-	f.Session = c.procs.session(clone, c.system.Realpath)
-	f.HiddenSessions = hiddenSessions(c.system.Platform(), c.procs.pid1)
+	f.Session = procs.session(clone, c.system.Realpath)
+	f.HiddenSessions = hiddenSessions(c.system.Platform(), procs.pid1)
 	f.Default = c.defaultBranch(it.Repo)
 	if f.Branch != nil {
 		f.PRs, f.PRsOK = c.pullRequests(it.Repo, *f.Branch)

@@ -16,9 +16,10 @@ import (
 // the walk was not whole.
 func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 	nested, foreign := "", ""
-	folder := func(path string, info fs.FileInfo) {
+	removable := func(path string, info fs.FileInfo) {
 		uid, ok := e.owner(info)
-		if foreign == "" && (!ok || uid != e.uid || info.Mode().Perm()&0o200 == 0 || !e.system.Writable(path)) {
+		shut := info.IsDir() && (info.Mode().Perm()&0o200 == 0 || !e.system.Writable(path))
+		if foreign == "" && (!ok || uid != e.uid || shut) {
 			foreign = path
 		}
 	}
@@ -32,7 +33,7 @@ func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 	if err != nil {
 		return []string{"could not read " + real}, true
 	}
-	folder(real, info)
+	removable(real, info)
 	fixed(real, info)
 	problem := walk(e.system, real, func(path string, entry fs.DirEntry) (bool, error) {
 		info, err := entry.Info()
@@ -47,16 +48,14 @@ func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 			nested = filepath.Dir(rel)
 		}
 		fixed(path, info)
-		if info.IsDir() {
-			folder(path, info)
-		}
+		removable(path, info)
 		return true, nil
 	})
 	if nested != "" {
 		keep = append(keep, "holds a nested repository: "+nested)
 	}
 	if foreign != "" {
-		keep = append(keep, "a folder is not writable or not yours: "+foreign)
+		keep = append(keep, "a file or folder is not yours, or a folder is not writable: "+foreign)
 	}
 	if stuck != "" {
 		keep = append(keep, "a file is immutable or append-only: "+stuck)

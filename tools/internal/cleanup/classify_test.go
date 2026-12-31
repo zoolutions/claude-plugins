@@ -165,11 +165,10 @@ func TestC7AutomaticFolders(t *testing.T) {
 	system.Files["/cfg/machine/config.json"] = []byte("{}")
 	config := []string{"", "scratch", "$SCRATCH/x", "/", home, "/home", root, "/data/scratch/", "~/x"}
 	got := automaticFolders(system, root, config)
-	want := []string{"/tmp", "/private/tmp", "/data/scratch"}
+	want := []string{"/home/u/.cache", "/tmp", "/private/tmp", "/data/scratch"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("folders = %q, want %q", got, want)
 	}
-	delete(system.Env, "XDG_CACHE_HOME")
 	delete(system.Env, "TMPDIR")
 	got = automaticFolders(system, root, nil)
 	if !underAny("/home/u/.cache/scratch/1/fix-c", got) || underAny("/home/u/Code/acme/app-spike", got) ||

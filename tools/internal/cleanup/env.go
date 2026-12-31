@@ -4,6 +4,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"syscall"
 
 	"github.com/zoolutions/claude-plugins/tools/internal/machine"
@@ -36,12 +37,16 @@ func (e *env) getenv(key string) string {
 	return value
 }
 
-// xdg is $<key>, else HOME/<fallback>.
-func (e *env) xdg(key, fallback string) string {
-	if v := e.getenv(key); v != "" {
+// xdg is $<key>, else HOME/<fallback>. A value that is not absolute counts as
+// unset, as the XDG specification says; "" when neither is absolute.
+func xdg(system sys.System, key, fallback string) string {
+	if v, _ := system.Getenv(key); filepath.IsAbs(v) {
 		return v
 	}
-	return e.getenv("HOME") + "/" + fallback
+	if home, _ := system.Getenv("HOME"); filepath.IsAbs(home) {
+		return filepath.Clean(home) + "/" + fallback
+	}
+	return ""
 }
 
 // realpath is path with every link resolved, or path when that fails.

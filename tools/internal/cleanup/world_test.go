@@ -154,7 +154,11 @@ func (w *world) Getenv(key string) (string, bool) {
 // Glob and Readlink answer for /proc, so no test reads the machine's.
 func (w *world) Glob(pattern string) ([]string, error) {
 	if pattern == "/proc/[0-9]*" {
-		return []string{fmt.Sprintf("/proc/%d", os.Getpid())}, nil
+		found := []string{fmt.Sprintf("/proc/%d", os.Getpid())}
+		for pid := range w.cwds {
+			found = append(found, fmt.Sprintf("/proc/%d", pid))
+		}
+		return found, nil
 	}
 	return w.Real.Glob(pattern)
 }
@@ -162,6 +166,11 @@ func (w *world) Glob(pattern string) ([]string, error) {
 func (w *world) Readlink(path string) (string, error) {
 	if path == fmt.Sprintf("/proc/%d/cwd", os.Getpid()) {
 		return w.base, nil
+	}
+	for pid, cwd := range w.cwds {
+		if path == fmt.Sprintf("/proc/%d/cwd", pid) {
+			return cwd, nil
+		}
 	}
 	return w.Real.Readlink(path)
 }
