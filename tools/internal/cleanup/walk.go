@@ -8,14 +8,14 @@ import (
 )
 
 const (
-	walkEntries = 500_000
-	walkTime    = 30 * time.Second
+	walkEntries = 5_000_000
+	walkTime    = 2 * time.Minute
 )
 
 // walk calls visit for everything below root, never through a link, and goes
 // into a folder when visit says so. It returns "" or why the walk is not
-// whole.
-func walk(system sys.System, root string, visit func(path string, info fs.FileInfo) bool) string {
+// whole. An entry's Info is a system call each: visit asks only when it must.
+func walk(system sys.System, root string, visit func(path string, entry fs.DirEntry) (bool, error)) string {
 	deadline := system.Now().Add(walkTime)
 	seen := 0
 	folders := []string{root}
@@ -31,11 +31,11 @@ func walk(system sys.System, root string, visit func(path string, info fs.FileIn
 				return "the walk of " + root + " hit its limit"
 			}
 			path := folder + "/" + entry.Name()
-			info, err := entry.Info()
+			enter, err := visit(path, entry)
 			if err != nil {
 				return "could not read " + path
 			}
-			if visit(path, info) && info.IsDir() {
+			if enter && entry.IsDir() {
 				folders = append(folders, path)
 			}
 		}

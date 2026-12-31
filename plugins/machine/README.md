@@ -90,7 +90,7 @@ a config file that differs from the primary checkout's, built assets or `tmp/` c
 - **Gone records:** pruning one also drops staged work and unreferenced commits held only there. If
   the directory was moved, run `git worktree repair` first.
 
-**Large clones:** a walk stops at 500,000 entries or 30 s, and what could not be checked is `keep`.
+**Large clones:** a walk stops at 5,000,000 entries or 2 minutes, and what could not be checked is `keep`.
 The primary checkout is walked for links, so when it is past the limit every worktree of that clone
 is kept. The report itself can take minutes on a machine with many large clones.
 

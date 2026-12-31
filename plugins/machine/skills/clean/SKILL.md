@@ -38,8 +38,9 @@ with no token.
 1. `machine-tools worktrees --size --json`. Nothing (`[]`) → say so and stop. Otherwise explain it by
    group: what each class holds, how much disk, and any note on stderr (`gh unavailable`: nothing in
    that repository is automatic).
-2. `machine-tools worktrees --auto --dry-run`, then `machine-tools worktrees --auto`: the `safe`
-   entries need no confirmation. Report each line.
+2. `machine-tools worktrees --auto --dry-run`. When a line names the worktree this session works in,
+   do not run `--auto`: the tool does not count the session that calls it. Say so and go on to step 3.
+   Otherwise `machine-tools worktrees --auto`: the `safe` entries need no confirmation. Report each line.
 3. Show every `ask` entry with all its reasons and all its ignored files (path, size, time): they are
    deleted with the worktree and may be the only copy. Wait for the user to choose. No choice, no
    removal.

@@ -31,6 +31,43 @@ func TestATrackedFolderIsNoBuildCache(t *testing.T) {
 	w.exists(path+"/src/coverage/.env", true)
 }
 
+// The allowlist's two-folder names are held to the same rule.
+func TestATrackedPairOfFoldersIsNoBuildCache(t *testing.T) {
+	for _, folder := range []string{"vendor/bundle", "tmp/cache"} {
+		t.Run(folder, func(t *testing.T) {
+			w := newWorld(t)
+			path := w.worktree("fix-a")
+			w.write(path+"/"+folder+"/policy.rb", "policy\n")
+			w.git(path, "add", "-f", folder+"/policy.rb")
+			w.commit(path, "policy")
+			w.pr(path, "MERGED")
+			w.write(path+"/"+folder+"/.env", "ONLY-COPY\n")
+			w.is(path, "ask", "ignored files: "+folder+"/.env")
+			w.run("--auto")
+			w.exists(path+"/"+folder+"/.env", true)
+		})
+	}
+}
+
+// The user confirmed the file as the report showed it, not a later one.
+func TestAListedIgnoredFileEditedAfterTheMoveStopsTheRemoval(t *testing.T) {
+	w := newWorld(t)
+	path := w.merged("fix-a")
+	w.write(path+"/.env", "KEY=1\n")
+	token := w.is(path, "ask", "ignored files: .env")["token"].(string)
+	w.after = func(argv []string) {
+		if slices.Contains(argv, "move") && strings.HasSuffix(argv[len(argv)-1], suffix) {
+			w.write(path+suffix+"/.env", "KEY=1\nLATE=2\n")
+		}
+	}
+	code, out, _ := w.run("--remove", token)
+	if code != 1 || out != "refused "+path+": its ignored files changed\n" {
+		t.Errorf("= %d %q", code, out)
+	}
+	w.exists(path+"/.env", true)
+	w.exists(path+suffix, false)
+}
+
 func TestEditsACleanFilterHidesAreKept(t *testing.T) {
 	for filter, class := range map[string]string{"blank": "keep", "lfs": "safe"} {
 		t.Run(filter, func(t *testing.T) {

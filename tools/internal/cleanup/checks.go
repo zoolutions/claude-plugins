@@ -34,7 +34,11 @@ func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 	}
 	folder(real, info)
 	fixed(real, info)
-	problem := walk(e.system, real, func(path string, info fs.FileInfo) bool {
+	problem := walk(e.system, real, func(path string, entry fs.DirEntry) (bool, error) {
+		info, err := entry.Info()
+		if err != nil {
+			return false, err
+		}
 		rel := strings.TrimPrefix(path, real+"/")
 		if nested == "" && info.Name() == ".git" && rel != ".git" && !dependency(rel) {
 			nested = rel
@@ -46,7 +50,7 @@ func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 		if info.IsDir() {
 			folder(path, info)
 		}
-		return true
+		return true, nil
 	})
 	if nested != "" {
 		keep = append(keep, "holds a nested repository: "+nested)
@@ -87,11 +91,11 @@ type link struct{ path, target string }
 // and .git left out.
 func (e *env) linksOf(clone string, worktrees map[string]bool) ([]link, string) {
 	var links []link
-	problem := walk(e.system, clone, func(path string, info fs.FileInfo) bool {
-		if info.Mode()&fs.ModeSymlink != 0 {
+	problem := walk(e.system, clone, func(path string, entry fs.DirEntry) (bool, error) {
+		if entry.Type()&fs.ModeSymlink != 0 {
 			links = append(links, link{path, e.leadsTo(path)})
 		}
-		return info.Name() != ".git" && path != clone+"/.claude/worktrees" && !worktrees[path]
+		return entry.Name() != ".git" && path != clone+"/.claude/worktrees" && !worktrees[path], nil
 	})
 	return links, problem
 }

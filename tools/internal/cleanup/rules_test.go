@@ -159,7 +159,7 @@ func TestEveryCommandHasATimeLimitAndNoPrompt(t *testing.T) {
 	}
 }
 
-// slow is a machine where every look at the clock is a minute later.
+// slow is a machine where every look at the clock is an hour later.
 type slow struct {
 	sys.Real
 	calls *int
@@ -167,7 +167,7 @@ type slow struct {
 
 func (s slow) Now() time.Time {
 	*s.calls++
-	return time.Unix(int64(*s.calls)*60, 0)
+	return time.Unix(int64(*s.calls)*3600, 0)
 }
 
 func TestAWalkPastItsTimeIsNotWhole(t *testing.T) {
@@ -175,9 +175,45 @@ func TestAWalkPastItsTimeIsNotWhole(t *testing.T) {
 	if err := os.WriteFile(dir+"/a", nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	visit := func(string, os.FileInfo) bool { return true }
+	visit := func(string, os.DirEntry) (bool, error) { return true, nil }
 	if got := walk(slow{calls: new(int)}, dir, visit); !strings.Contains(got, "hit its limit") {
 		t.Errorf("walk = %q", got)
+	}
+}
+
+// crowded is a machine where dir holds more files than a large clone does.
+type crowded struct {
+	sys.Real
+	dir string
+}
+
+func (c crowded) ReadDir(path string) ([]os.DirEntry, error) {
+	if path != c.dir {
+		return c.Real.ReadDir(path)
+	}
+	return slices.Repeat([]os.DirEntry{plain{}}, 1_000_000), nil
+}
+
+// plain is a file whose Info nobody may ask for: that is a system call each.
+type plain struct{ os.DirEntry }
+
+func (plain) Name() string               { return "a" }
+func (plain) IsDir() bool                { return false }
+func (plain) Type() os.FileMode          { return 0 }
+func (plain) Info() (os.FileInfo, error) { return nil, os.ErrPermission }
+
+func TestTheLinksOfALargeCloneAreAllRead(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(dir+"/public", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/elsewhere", dir+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	e := &env{system: crowded{dir: dir + "/public"}}
+	links, problem := e.linksOf(dir, nil)
+	if problem != "" || len(links) != 1 || links[0] != (link{dir + "/link", "/elsewhere"}) {
+		t.Errorf("= %v %q", links, problem)
 	}
 }
 
