@@ -1,6 +1,6 @@
 // Command machine-tools is the machine plugin's binary: machine.rb's
-// commands (report, reap, govern, status, run, log), each run under the
-// process name `machine <command>`.
+// commands (report, reap, govern, status, run, log) and worktrees
+// (internal/cleanup), each run under the process name `machine <command>`.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/zoolutions/claude-plugins/tools/internal/cleanup"
 	"github.com/zoolutions/claude-plugins/tools/internal/cli"
 	"github.com/zoolutions/claude-plugins/tools/internal/machine"
 	"github.com/zoolutions/claude-plugins/tools/internal/sys"
@@ -18,6 +19,10 @@ import (
 // the committed machine binaries are built without it, so their bytes
 // depend only on the source.
 var version = "dev"
+
+// worktreesCommand has its own command line, so it never reaches
+// machine.rb's parser.
+const worktreesCommand = "worktrees"
 
 // titlePrefix starts the argv[0] of the re-exec: `machine govern`.
 const titlePrefix = "machine "
@@ -30,10 +35,14 @@ func program() cli.Program {
 			return command(append([]string{name}, args...), out, errw)
 		}
 	}
+	tools[worktreesCommand] = cleanup.Run
 	return cli.Program{Name: "machine-tools", Version: version, Tools: tools}
 }
 
 func command(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == worktreesCommand {
+		return cleanup.Run(sys.Real{}, args[1:], nil, stdout, stderr)
+	}
 	ctx := machine.Default()
 	ctx.Out, ctx.Err = stdout, stderr
 	return machine.Main(args, ctx)

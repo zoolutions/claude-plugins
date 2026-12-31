@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/machine"
 )
 
 // TestMain lets the test binary stand in for machine-tools: with
@@ -22,8 +24,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestRegistersTheSixCommands(t *testing.T) {
-	if names := strings.Join(program().Names(), " "); names != "govern log reap report run status" {
+func TestRegistersTheSevenCommands(t *testing.T) {
+	if names := strings.Join(program().Names(), " "); names != "govern log reap report run status worktrees" {
 		t.Errorf("machine-tools registers %q", names)
 	}
 }
@@ -34,7 +36,7 @@ func TestVersionAndTools(t *testing.T) {
 		t.Errorf("--version = %d %q %q", code, stdout.String(), stderr.String())
 	}
 	stdout.Reset()
-	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "govern log reap report run status\n" {
+	if code := run([]string{"--tools"}, strings.NewReader(""), &stdout, &stderr); code != 0 || stdout.String() != "govern log reap report run status worktrees\n" {
 		t.Errorf("--tools = %d %q", code, stdout.String())
 	}
 	stderr.Reset()
@@ -152,5 +154,26 @@ func Test_the_command_line_takes_a_timeout_and_the_command_after_two_dashes(t *t
 	}
 	if code := exitCode(t, wrapper(t, "run", "--timeout", "0", "--", "sh", "-c", "exit 7")); code != 7 {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// Routing only, with a usage error: no mode ever runs on the real machine.
+func TestWorktreesHasItsOwnCommandLine(t *testing.T) {
+	for _, call := range []func([]string, *bytes.Buffer) int{
+		func(args []string, errw *bytes.Buffer) int {
+			return run(args, strings.NewReader(""), &bytes.Buffer{}, errw)
+		},
+		func(args []string, errw *bytes.Buffer) int {
+			return program().Tools[args[0]](nil, args[1:], nil, &bytes.Buffer{}, errw)
+		},
+	} {
+		var stderr bytes.Buffer
+		if code := call([]string{"worktrees", "--bogus"}, &stderr); code != 2 ||
+			!strings.Contains(stderr.String(), "usage: machine-tools worktrees") {
+			t.Errorf("= %d %q", code, stderr.String())
+		}
+	}
+	if strings.Contains(machine.Usage, "worktrees") {
+		t.Error("machine.rb's usage names worktrees")
 	}
 }
