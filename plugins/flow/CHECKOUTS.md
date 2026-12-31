@@ -53,10 +53,10 @@ Removal, in this order, stopping at the first step that fails:
 3. `git branch -D <branch>` for a named branch other than the default;
 4. `flow-tools snapshot prune`, then `git worktree prune`.
 
-Everything else is kept and named in the run's report with its reason. Removal goes by state, never
-by name: `follow-<N>`, `finish-<PR>`, `fix-<slug>`, `pr-<N>`, `review-<N>` and Claude Code's
-`agent-<hex>` are judged alike. Only a worktree under `.claude/worktrees/` gets commands; a finished
-one elsewhere is reported for a person to remove. **The sweep** runs `flow-tools worktrees --json`; for each
-entry with `commands` it runs the setup undo once (a `#` line only quotes it), then the other lines
-in order; then the repository's `commands` once. Orchestrators sweep at entry and close-out, so the
-next run sweeps what a crashed one left (`/flow:worktrees` only prints); their agents never sweep.
+Everything else is kept and named in the run's report with its reason. Removal goes by state, never by name:
+`follow-<N>`, `finish-<PR>`, `fix-<slug>`, `pr-<N>`, `review-<N>` and Claude Code's `agent-<hex>` are judged
+alike. Only a worktree under `.claude/worktrees/` gets commands; a finished one elsewhere is reported for a
+person to remove (`/machine:clean` can, once asked). **The sweep** runs `flow-tools worktrees --json`; for
+each entry with `commands` it runs the setup undo once (a `#` line only quotes it), then the other lines in
+order; then the repository's `commands` once. Orchestrators sweep at entry and close-out, so the next run
+sweeps what a crashed one left (`/flow:worktrees` only prints); their agents never sweep.

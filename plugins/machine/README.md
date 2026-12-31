@@ -3,24 +3,26 @@
 Care for the machine agents run on. Agent sessions leave processes behind — an orphaned script at a
 full core for days, wait loops polling for a state that already passed, test runners in a removed
 worktree, a recursive `grep` at 100% CPU for hours after its tool call timed out, `claude` processes with no terminal — and several sessions' suites compete with the desktop.
-This plugin finds them, kills the safest ones, and keeps test runs at background priority.
+This plugin finds them, kills the safest ones, and keeps test runs at background priority. Sessions
+leave git worktrees behind too: it reports them across clones and removes the finished ones.
 
 ```bash
 claude plugin install machine@zoolutions --scope user
 ```
 
 Enabled per machine: keep the `"machine@zoolutions": true` that `install --scope user` writes to
-`~/.claude/settings.json`, so `/machine:reap` is there in every repository.
+`~/.claude/settings.json`, so `/machine:reap` and `/machine:clean` are there in every repository.
 
 | Skill | For |
 |---|---|
 | `/machine:reap [--kill]` | Report what was left behind, explain each group, reap the auto classes, kill a report-only class only on confirmation; `govern` running suites |
+| `/machine:clean [--root DIR]` | Report every worktree, remove the ones whose work is merged, ask about the rest; see [Worktrees](#worktrees) |
 
 The tool is `bin/machine-tools`, a Go binary: a POSIX `sh` dispatcher that `exec`s the binary
 committed beside it for this machine, `machine-tools-<os>-<arch>`, for macOS and Linux on arm64 and
 amd64. Any other platform is unsupported. The binaries are built from `tools/cmd/machine-tools` in
 this repository, and CI fails when a committed one differs from a rebuild. Nothing is downloaded and
-nothing else is needed, so a schedule or a hook can call it on a machine that has just booted. While
+nothing else is needed (`worktrees` also runs `git` and `gh`), so a schedule or a hook can call it on a machine that has just booted. While
 the plugin is enabled, `bin/` is on `PATH`: `machine-tools <command>`.
 
 | Command | Does |
@@ -32,9 +34,71 @@ the plugin is enabled, `bin/` is on `PATH`: `machine-tools <command>`.
 | `log [--cpu PERCENT] [--keep MB]` | One load sample: CPU use, available memory, memory pressure (macOS), load average. When CPU is above `--cpu` (default 85), pressure is `warn` or `critical`, or under 10% of memory is available, it appends one JSON line (time in UTC, the readings, the top 10 processes by CPU with pid, %cpu, rss, elapsed time, command and working directory) to `$XDG_STATE_HOME/machine/load.jsonl` (default `~/.local/state/machine/load.jsonl`); otherwise it writes nothing. Past `--keep` MB (default 5) the file moves to `load.jsonl.1` |
 | `log --show [--since DUR]` | Busy samples per hour (UTC) and the commands (executable plus first argument) most often on top, with their share; `--since` defaults to 24 h |
 | `status` | One line for a SessionStart hook when there is something, nothing otherwise; exit 0, well under 300 ms |
+| `worktrees [--size] [--json]`, `worktrees --auto [--dry-run]`, `worktrees --remove TOKEN... [--dry-run]` | Report, and remove, the worktrees of every clone under `--root`; see [Worktrees](#worktrees) |
 
 Classes and their rules: [`skills/reap/SKILL.md`](skills/reap/SKILL.md). Never touched: the calling
 process's ancestors, PID 1's system daemons, anything another user owns.
+
+## Worktrees
+
+```
+machine-tools worktrees [--root DIR] [--older-than AGE] [--size] [--json]
+machine-tools worktrees --auto [--root DIR] [--older-than AGE] [--dry-run]
+machine-tools worktrees --remove TOKEN... [--root DIR] [--older-than AGE] [--dry-run]
+```
+
+Every worktree of the clones at depth 1-2 under `--root` (default `~/Code`). Without a mode it only
+reads. `--auto` removes the `safe` entries; `--remove` removes `ask` entries, named by the token the
+report printed and never by path. There is no `--force`, no branch is deleted and
+`git worktree prune` is never run. `--size` runs `du`. `--older-than` is how long a `safe` worktree
+has been idle (default `1d`, at least `1h`). Exit 0; 1 when anything was refused, failed or could not
+be checked; 2 for a usage error. `/machine:clean` is the guided pass; nothing is ever scheduled.
+
+| Class | Rule, first match | Removed by |
+|---|---|---|
+| `gone` | the directory is gone, git still has the record | nothing |
+| `keep` | uncommitted or untracked files, a stopped operation, a process inside or naming the path, the current directory, locked, made in the last hour, the process list unreadable, edits hidden by skip-worktree or assume-unchanged, a nested repository or registered worktree (not in `node_modules` or `vendor/bundle`), the primary checkout links into it, a symlinked path, submodules, a folder not writable or not yours, a check that could not finish | nothing |
+| `safe` | all of: on a branch; a PR merged into `origin`'s default branch with `HEAD` as its head, and no open PR; idle for `--older-than`; in an automatic folder; no setup undo declared; every ignored file in the list below or equal to the primary checkout's own copy; no agent session with its working directory in the clone; on Linux, PID 1 is `systemd` or `init` | `--auto` |
+| `ask` | everything else, with every reason: unpushed, open or closed PR, no merged PR, detached, ignored files of its own, outside the automatic folders, `gh` unavailable | `--remove TOKEN` |
+
+A directory under `.claude/worktrees/` that git does not know is listed as `unregistered`.
+
+`--auto` removes little, on purpose: a repository with a `Worktree setup` line, and a worktree with
+a config file that differs from the primary checkout's, built assets or `tmp/` contents beyond
+`tmp/cache/`, is always `ask`.
+
+- **Automatic folders:** a clone's `.claude/worktrees/`, the user cache directory, the temp roots, and
+  `clean_scratch_roots`.
+- **Ignored files deleted unread:** `node_modules/`, `vendor/bundle/`, `DerivedData/`, `coverage/`,
+  `.next/`, `tmp/cache/`, `*.log`, `.DS_Store`. Every other ignored file is listed on the entry.
+- **Tokens** are bound to the path, `HEAD`, branch, reasons and ignored files shown: a change makes
+  `--remove` refuse. Give it the same `--root` and `--older-than` as the report.
+- **Removal** moves the worktree to `<path>.machine-removing`, checks it again there and then runs
+  `git worktree remove`; a change moves it back. `partially removed` names what is left. A tree left
+  at that name by an interrupted run is `keep`, with the `git worktree move` command that restores it.
+- **Saved commits:** a commit only the worktree named (detached `HEAD`, its reflog,
+  `refs/worktree/*`) gets `refs/machine/kept/<sha>` in the clone. List them with
+  `git for-each-ref refs/machine/kept`; delete one you do not need with `git update-ref -d <ref>`.
+- **It refuses** to remove with `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR` or `GIT_INDEX_FILE` set,
+  while another run holds `~/.local/state/machine/clean.lock` (or `$XDG_STATE_HOME`), and anything at
+  all after a `git` or `gh` command timed out.
+- **Unknown default branch** (`origin/HEAD` unset): `ask`;
+  `git remote set-head origin --auto` sets it.
+- **Gone records:** pruning one also drops staged work and unreferenced commits held only there. If
+  the directory was moved, run `git worktree repair` first.
+
+**Large clones:** a walk stops at 500,000 entries or 30 s, and what could not be checked is `keep`.
+The primary checkout is walked for links, so when it is past the limit every worktree of that clone
+is kept. The report itself can take minutes on a machine with many large clones.
+
+What the checks cannot see:
+
+- A session started outside the clone that only reads a worktree for longer than the idle floor. It
+  loses a clean, merged checkout, which can be added again.
+- A process that holds a file open without having its working directory inside.
+- A symlink into a worktree from anywhere but the primary checkout.
+- The contents of the allowlisted folders, apart from registered worktrees there.
+- Other users' sessions.
 
 ## Configuration
 
@@ -50,6 +114,13 @@ that names it in an argument (`tail -f log/rspec.log`). `govern` remembers what 
 pid is demoted again). A suite that runs too slowly in the background to pass its own timeouts goes
 back with `taskpolicy -B -p <pid>` (Linux: the undo under "Keeping one run at normal QoS"), or leave its
 pattern out of the config. Workers it forked while demoted inherit the demotion: restore each pid.
+
+`clean_scratch_roots` in the same file adds folders where `worktrees --auto` may act: absolute paths
+only (`~` is not expanded); `/`, `$HOME`, `--root` and any folder above those are ignored.
+
+```json
+{ "clean_scratch_roots": ["/data/scratch"] }
+```
 
 ### Keeping one run at normal QoS
 

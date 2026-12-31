@@ -7,7 +7,7 @@ plugin's `bin/` (flow's from the release its bump PR pins, machine's rebuilt by 
 | Path | What |
 |---|---|
 | `cmd/flow-tools` | the flow plugin's binary: `flow-tools <tool> [args]`, run through `plugins/flow/bin/flow-tools` |
-| `cmd/machine-tools` | the machine plugin's binary: `machine-tools <command> [args]` (`report`, `reap`, `govern`, `status`, `run`, `log`), committed per platform under `plugins/machine/bin` and run through its dispatcher there |
+| `cmd/machine-tools` | the machine plugin's binary: `machine-tools <command> [args]` (`report`, `reap`, `govern`, `status`, `run`, `log`, `worktrees`), committed per platform under `plugins/machine/bin` and run through its dispatcher there |
 | `internal/cli` | the registry: a `Tool` per name, `--version`, `--tools`, usage and exit 2 for an unknown tool |
 | `internal/sys` | `System`, everything a tool asks of the machine (commands, files, clock, environment), and `Real` |
 | `internal/sys/sysfake` | `Fake`: scripted commands keyed by argv, in-memory files, a clock that moves on `Sleep`, every call recorded |
@@ -15,6 +15,7 @@ plugin's `bin/` (flow's from the release its bump PR pins, machine's rebuilt by 
 | `internal/rubyre` | Ruby (Onigmo) regexps translated to regexp2 with Ruby's meaning, or rejected with the construct named; the Unicode tables it needs are generated from Ruby 3.4 (`parity/gen_rubyre_classes.rb`) |
 | `internal/effort` | `effort.rb` (`flow-tools effort`), and the part budget shares: the `## Estimate` table, its ranges, the hours text, `Time.iso8601` |
 | `internal/effort/corpus` | effort's command-line corpus: synthetic transcript trees and the stub `git` and `gh` answers its parity job and golden replay run on |
+| `internal/cleanup` | `machine-tools worktrees`: classes, tokens and removal, on top of `internal/worktrees`' verdicts. Not a port: no Ruby script, no parity |
 | `internal/<tool>` | one package per ported tool |
 | `parity/<tool>` | the tool against its Ruby script on the same inputs (build tag `parity`) |
 
