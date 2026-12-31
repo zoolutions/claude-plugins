@@ -91,7 +91,7 @@ func (c *collector) remove(it *item) (string, bool) {
 	}
 	saved, err := c.save(it.Repo, tmp)
 	if err != nil {
-		return back("failed", err.Error())
+		return back("refused", err.Error())
 	}
 	if len(c.g.timeouts()) > 0 {
 		return back("refused", "a git or gh command timed out")
@@ -99,8 +99,8 @@ func (c *collector) remove(it *item) (string, bool) {
 	removed := c.g.Run(sys.RunOpts{Argv: []string{"git", "-c", "status.showUntrackedFiles=normal", "-C", it.Repo,
 		"worktree", "remove", tmp}})
 	if !removed.OK() {
-		listed, intact := c.state(it.Repo, tmp)
-		if listed && intact {
+		listed := c.listed(it.Repo, tmp)
+		if listed && c.untouched(it, tmp, removed) {
 			return back("failed", message(removed))
 		}
 		line := "partially removed " + path + ": left at " + visible(tmp)
@@ -165,6 +165,13 @@ func (c *collector) recheck(it *item, tmp string, made time.Time) string {
 	ignored, err := c.ignoredIn(c.g, it.Repo, tmp)
 	if err != nil || fingerprint(ignored) != fingerprint(it.Ignored) {
 		return "its ignored files changed"
+	}
+	// A copy of the primary checkout's may have become the only one since.
+	only := differing(it.Ignored)
+	for _, name := range differing(ignored) {
+		if !slices.Contains(only, name) {
+			return "the primary checkout no longer has a copy of " + visible(name)
+		}
 	}
 	if keep, _ := c.checkTree(real); len(keep) > 0 {
 		return keep[0]
@@ -253,18 +260,27 @@ func (c *collector) save(clone, tree string) ([]string, error) {
 	return saved, nil
 }
 
-// state is whether git still lists the worktree and its directory still is
-// one, after a removal that failed.
-func (c *collector) state(clone, tree string) (listed, intact bool) {
+// listed is whether git still lists the worktree.
+func (c *collector) listed(clone, tree string) bool {
 	list := git(c.g, clone, "worktree", "list", "--porcelain")
 	real := c.realpath(tree)
 	for _, line := range strings.Split(string(list.Stdout), "\n") {
 		if path, ok := strings.CutPrefix(line, "worktree "); ok && c.realpath(path) == real {
-			listed = true
+			return true
 		}
 	}
-	_, err := c.system.Stat(tree + "/.git")
-	return listed, err == nil
+	return false
+}
+
+// untouched is whether a removal that failed deleted nothing that matters. One
+// that was stopped is never taken to have.
+func (c *collector) untouched(it *item, tree string, removed sys.RunResult) bool {
+	if removed.TimedOut || removed.ExitCode < 0 {
+		return false
+	}
+	deleted := git(c.g, tree, "ls-files", "--deleted", "-z")
+	ignored, err := c.ignoredIn(c.g, it.Repo, tree)
+	return deleted.OK() && len(deleted.Stdout) == 0 && err == nil && fingerprint(ignored) == fingerprint(it.Ignored)
 }
 
 // message is git's own, on one line.

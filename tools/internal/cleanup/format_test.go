@@ -19,18 +19,18 @@ func golden() []*item {
 		{Class: "safe", Path: trees + "fix-a", Repo: "/code/acme/app", Branch: str("fix-a"), Head: str(head), Idle: num(3 * 86400),
 			SizeKB: num(2048), PR: &prInfo{Number: 12, State: "MERGED", Base: "main"},
 			Reasons: []string{"PR #12 merged into main; HEAD is its head"}},
-		{Class: "ask", Token: "4f1c09ab77d2", Path: trees + "fix-b", Idle: num(9 * 86400), Reasons: []string{"ignored files: .env.local, tmp/a\nb"},
+		{Class: "ask", Token: "4f1c09ab77d2", Path: trees + "fix-b", Idle: num(23 * 3600), Reasons: []string{"ignored files: .env.local, tmp/a\nb"},
 			Ignored: []ignoredFile{{Path: ".env.local", Size: 3, Mtime: time.Date(2026, 12, 1, 1, 2, 3, 0, time.UTC)}}, Setup: str("bin/teardown")},
 	}
 }
 
-const goldenText = `safe  -             3d  2M  /code/acme/app/.claude/worktrees/fix-a   PR #12 merged into main; HEAD is its head
-ask   90ad3e11c4b8  5d  -   /code/acme/app-spike                     no merged PR; outside the automatic folders
-ask   4f1c09ab77d2  9d  -   /code/acme/app/.claude/worktrees/fix-b   ignored files: .env.local, tmp/a\nb
-keep  -             2h  -   /code/acme/app/.claude/worktrees/fix-d   3 uncommitted or untracked files
-gone  -             -   -   /cache/scratch/1/fix-c                   directory is gone; record holds branch fix-c
+const goldenText = `safe  -             3d   2M  /code/acme/app/.claude/worktrees/fix-a   PR #12 merged into main; HEAD is its head
+ask   90ad3e11c4b8  5d   -   /code/acme/app-spike                     no merged PR; outside the automatic folders
+ask   4f1c09ab77d2  23h  -   /code/acme/app/.claude/worktrees/fix-b   ignored files: .env.local, tmp/a\nb
+keep  -             2h   -   /code/acme/app/.claude/worktrees/fix-d   3 uncommitted or untracked files
+gone  -             -    -   /cache/scratch/1/fix-c                   directory is gone; record holds branch fix-c
       pruning a gone record also drops staged work and unreferenced commits held only there; if the directory was moved, run git worktree repair first
-unregistered        -   -   /code/acme/app/.claude/worktrees/old     git does not know it
+unregistered        -    -   /code/acme/app/.claude/worktrees/old     git does not know it
 1 safe · 2 to ask · 1 kept · 1 gone · 1 unregistered
 other users' sessions are not visible to this check
 `

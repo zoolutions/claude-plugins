@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +33,10 @@ type world struct {
 	rows   []string       // extra ps lines
 	cwds   map[int]string // extra lsof working directories
 	argvs  [][]string
+	ran    []sys.RunOpts
+	linux  bool                                      // the platform; darwin otherwise
+	pid1   string                                    // PID 1's command line
+	env    map[string]string                         // variables set for the tool alone, not for the test's git
 	before func(argv []string)                       // runs before the command
 	after  func(argv []string)                       // runs after it
 	answer func(argv []string) (sys.RunResult, bool) // replaces it
@@ -43,7 +48,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, base: base, code: base + "/code", home: base + "/home", uid: os.Getuid(), cwds: map[int]string{}}
+	w := &world{t: t, base: base, code: base + "/code", home: base + "/home", uid: os.Getuid(), cwds: map[int]string{}, pid1: "/sbin/launchd"}
 	w.app = w.code + "/acme/app"
 	for key, value := range map[string]string{"HOME": w.home, "XDG_CONFIG_HOME": base + "/config", "XDG_STATE_HOME": base + "/state",
 		"XDG_CACHE_HOME": base + "/cache", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -132,13 +137,41 @@ func (w *world) Now() time.Time {
 	}
 	return time.Now().Add(10 * 24 * time.Hour)
 }
-func (w *world) Platform() string       { return "darwin" }
+func (w *world) Platform() string {
+	if w.linux {
+		return "linux"
+	}
+	return "darwin"
+}
+
+func (w *world) Getenv(key string) (string, bool) {
+	if v, ok := w.env[key]; ok {
+		return v, true
+	}
+	return w.Real.Getenv(key)
+}
+
+// Glob and Readlink answer for /proc, so no test reads the machine's.
+func (w *world) Glob(pattern string) ([]string, error) {
+	if pattern == "/proc/[0-9]*" {
+		return []string{fmt.Sprintf("/proc/%d", os.Getpid())}, nil
+	}
+	return w.Real.Glob(pattern)
+}
+
+func (w *world) Readlink(path string) (string, error) {
+	if path == fmt.Sprintf("/proc/%d/cwd", os.Getpid()) {
+		return w.base, nil
+	}
+	return w.Real.Readlink(path)
+}
 func (w *world) Getwd() (string, error) { return w.base, nil }
 
 func (w *world) Run(opts sys.RunOpts) sys.RunResult {
 	argv := opts.Argv
 	w.mu.Lock()
 	w.argvs = append(w.argvs, append([]string(nil), argv...))
+	w.ran = append(w.ran, opts)
 	before, after, answer := w.before, w.after, w.answer
 	w.mu.Unlock()
 	if before != nil {
@@ -194,7 +227,7 @@ func (w *world) gh(argv []string) sys.RunResult {
 func (w *world) ps() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	lines := []string{"1 0 1 0 01:00 ?? /sbin/launchd", fmt.Sprintf("%d 1 %d %d 00:01 ?? machine-tools", os.Getpid(), os.Getpid(), os.Getuid())}
+	lines := []string{"1 0 1 0 01:00 ?? " + w.pid1, fmt.Sprintf("%d 1 %d %d 00:01 ?? machine-tools", os.Getpid(), os.Getpid(), os.Getuid())}
 	return strings.Join(append(lines, w.rows...), "\n") + "\n"
 }
 
@@ -206,6 +239,31 @@ func (w *world) lsof() string {
 		out += fmt.Sprintf("p%d\nfcwd\nn%s\n", pid, cwd)
 	}
 	return out
+}
+
+// aged makes a merged worktree whose every file and commit is three days old,
+// under the real clock.
+func aged(t *testing.T) (w *world, path string, old time.Time) {
+	t.Helper()
+	old = time.Now().Add(-3 * 24 * time.Hour)
+	t.Setenv("GIT_COMMITTER_DATE", old.Format(time.RFC3339))
+	w = newWorld(t)
+	w.clock = time.Now
+	path = w.merged("fix-a")
+	return w, path, old
+}
+
+func (w *world) age(old time.Time) {
+	w.t.Helper()
+	err := filepath.WalkDir(w.base, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink != 0 {
+			return err
+		}
+		return os.Chtimes(p, old, old)
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
 }
 
 // run is one invocation, always against the world's own root.

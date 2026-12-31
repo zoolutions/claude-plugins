@@ -1,10 +1,14 @@
 package cleanup
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/zoolutions/claude-plugins/tools/internal/sys"
 )
 
 // checkTree is what on disk keeps the worktree at real: a repository inside
@@ -18,16 +22,27 @@ func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 			foreign = path
 		}
 	}
+	stuck := ""
+	fixed := func(path string, info fs.FileInfo) {
+		if stuck == "" && pinned(info) {
+			stuck = path
+		}
+	}
 	info, err := e.system.Lstat(real)
 	if err != nil {
 		return []string{"could not read " + real}, true
 	}
 	folder(real, info)
+	fixed(real, info)
 	problem := walk(e.system, real, func(path string, info fs.FileInfo) bool {
 		rel := strings.TrimPrefix(path, real+"/")
 		if nested == "" && info.Name() == ".git" && rel != ".git" && !dependency(rel) {
 			nested = rel
 		}
+		if nested == "" && info.Name() == "HEAD" && info.Mode().IsRegular() && !dependency(rel) && e.bare(filepath.Dir(path)) {
+			nested = filepath.Dir(rel)
+		}
+		fixed(path, info)
 		if info.IsDir() {
 			folder(path, info)
 		}
@@ -39,10 +54,23 @@ func (e *env) checkTree(real string) (keep []string, unchecked bool) {
 	if foreign != "" {
 		keep = append(keep, "a folder is not writable or not yours: "+foreign)
 	}
+	if stuck != "" {
+		keep = append(keep, "a file is immutable or append-only: "+stuck)
+	}
 	if problem != "" {
 		keep = append(keep, problem)
 	}
 	return keep, problem != ""
+}
+
+// bare is whether dir, which holds a HEAD, is a repository without a .git.
+func (e *env) bare(dir string) bool {
+	for _, name := range []string{"/objects", "/refs"} {
+		if info, err := e.system.Lstat(dir + name); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 // dependency is a path inside node_modules or vendor/bundle, where a
@@ -85,9 +113,9 @@ func (e *env) leadsTo(path string) string {
 
 var errUnread = errors.New("git could not read the index")
 
-// hiddenEdits is the files git status does not show a change of: flagged
-// skip-worktree or assume-unchanged and unlike their index blob. submodules
-// is whether the index holds one.
+// hiddenEdits is the files git status may not show a change of and which are
+// unlike their index blob: flagged skip-worktree or assume-unchanged, or
+// behind a clean filter. submodules is whether the index holds one.
 func (e *env) hiddenEdits(g *guard, path string) (differs []string, submodules bool, err error) {
 	tags := git(g, path, "ls-files", "-v", "-z")
 	staged := git(g, path, "ls-files", "-s", "-z")
@@ -121,7 +149,53 @@ func (e *env) hiddenEdits(g *guard, path string) (differs []string, submodules b
 			differs = append(differs, name)
 		}
 	}
-	return differs, submodules, nil
+	var regular []string
+	for name, b := range index {
+		if strings.HasPrefix(b.mode, "100") && !slices.Contains(differs, name) {
+			regular = append(regular, name)
+		}
+	}
+	slices.Sort(regular)
+	filtered, err := e.filtered(g, path, regular, func(name string) string { return index[name].id })
+	if err != nil {
+		return nil, false, err
+	}
+	return append(differs, filtered...), submodules, nil
+}
+
+// filtered is the files of names behind a filter attribute that are not what
+// checking their blob out writes: a clean filter that loses something hides it
+// from git status. lfs loses nothing, and its checkout may download.
+func (e *env) filtered(g *guard, tree string, names []string, id func(string) string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	attrs := g.Run(sys.RunOpts{Argv: []string{"git", "-C", tree, "check-attr", "-z", "--stdin", "filter"},
+		Stdin: []byte(strings.Join(names, "\x00") + "\x00")})
+	if !attrs.OK() {
+		return nil, errUnread
+	}
+	var differs []string
+	fields := strings.Split(string(attrs.Stdout), "\x00") // name, attribute, value
+	for i := 0; i+2 < len(fields); i += 3 {
+		name, value := fields[i], fields[i+2]
+		if slices.Contains([]string{"unspecified", "unset", "set", "lfs"}, value) {
+			continue
+		}
+		info, err := e.system.Lstat(tree + "/" + name)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+			continue // git status shows that
+		}
+		written := git(g, tree, "cat-file", "--filters", "--path="+name, id(name))
+		mine, errMine := e.system.ReadFile(tree + "/" + name)
+		if err != nil || errMine != nil || !written.OK() {
+			return nil, errUnread
+		}
+		if !bytes.Equal(mine, written.Stdout) {
+			differs = append(differs, name)
+		}
+	}
+	return differs, nil
 }
 
 func (e *env) sameAsBlob(g *guard, tree, name, mode, id string, skipped bool) (bool, error) {

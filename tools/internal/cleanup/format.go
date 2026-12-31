@@ -56,12 +56,20 @@ func sizeText(kb *int64) string {
 	return fmt.Sprintf("%dK", *kb)
 }
 
+func idleText(seconds *int64) string {
+	if seconds == nil {
+		return "-"
+	}
+	return machine.Age(*seconds)
+}
+
 func formatText(items []*item) string {
 	if len(items) == 0 {
 		return "no worktrees\n"
 	}
-	sizeWidth, pathWidth := 0, 0
+	idleWidth, sizeWidth, pathWidth := 0, 0, 0
 	for _, it := range items {
+		idleWidth = max(idleWidth, len(idleText(it.Idle)))
 		sizeWidth = max(sizeWidth, len(sizeText(it.SizeKB)))
 		pathWidth = max(pathWidth, len([]rune(visible(it.Path))))
 	}
@@ -69,12 +77,9 @@ func formatText(items []*item) string {
 	var b strings.Builder
 	for _, it := range items {
 		count[it.Class]++
-		token, idle := it.Token, "-"
+		token := it.Token
 		if token == "" {
 			token = "-"
-		}
-		if it.Idle != nil {
-			idle = machine.Age(*it.Idle)
 		}
 		lead := fmt.Sprintf("%-4s  %-12s  ", it.Class, token)
 		if it.Class == "unregistered" {
@@ -84,7 +89,7 @@ func formatText(items []*item) string {
 		if it.Class == "gone" && len(reasons) > 1 {
 			reasons, note = reasons[:1], reasons[1]
 		}
-		fmt.Fprintf(&b, "%s%-2s  %-*s  %-*s%s\n", lead, idle, sizeWidth, sizeText(it.SizeKB), pathWidth+3, visible(it.Path),
+		fmt.Fprintf(&b, "%s%-*s  %-*s  %-*s%s\n", lead, idleWidth, idleText(it.Idle), sizeWidth, sizeText(it.SizeKB), pathWidth+3, visible(it.Path),
 			visible(strings.Join(reasons, "; ")))
 		if note != "" {
 			b.WriteString("      " + note + "\n")

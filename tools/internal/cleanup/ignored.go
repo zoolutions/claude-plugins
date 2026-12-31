@@ -9,8 +9,9 @@ import (
 )
 
 // allowlisted is an ignored file --auto deletes unread: narrower than the
-// shared list of what a build makes again.
-func allowlisted(name string) bool {
+// shared list of what a build makes again. tracked is the folders that hold a
+// tracked file: one of those is source, whatever its name.
+func allowlisted(name string, tracked map[string]bool) bool {
 	parts := strings.Split(name, "/")
 	last := parts[len(parts)-1]
 	if last == ".DS_Store" || strings.HasSuffix(last, ".log") {
@@ -18,10 +19,12 @@ func allowlisted(name string) bool {
 	}
 	folders := parts[:len(parts)-1]
 	for i, part := range folders {
-		if slices.Contains([]string{"node_modules", "DerivedData", "coverage", ".next"}, part) {
+		cache := slices.Contains([]string{"node_modules", "DerivedData", "coverage", ".next"}, part)
+		if cache && !tracked[strings.Join(folders[:i+1], "/")] {
 			return true
 		}
-		if i+1 < len(folders) && (part == "vendor" && folders[i+1] == "bundle" || part == "tmp" && folders[i+1] == "cache") {
+		pair := i+1 < len(folders) && (part == "vendor" && folders[i+1] == "bundle" || part == "tmp" && folders[i+1] == "cache")
+		if pair && !tracked[strings.Join(folders[:i+2], "/")] {
 			return true
 		}
 	}
@@ -32,12 +35,21 @@ func allowlisted(name string) bool {
 // by file, each compared with the primary checkout's.
 func (e *env) ignoredIn(g *guard, clone, tree string) ([]ignoredFile, error) {
 	listing := git(g, tree, "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
-	if !listing.OK() {
+	index := git(g, tree, "ls-files", "-z")
+	if !listing.OK() || !index.OK() {
 		return nil, errors.New("git could not list the ignored files")
+	}
+	tracked := map[string]bool{}
+	for _, name := range strings.Split(string(index.Stdout), "\x00") {
+		for i := range name {
+			if name[i] == '/' {
+				tracked[name[:i]] = true
+			}
+		}
 	}
 	var files []ignoredFile
 	for _, name := range strings.Split(string(listing.Stdout), "\x00") {
-		if name == "" || allowlisted(name) {
+		if name == "" || allowlisted(name, tracked) {
 			continue
 		}
 		info, err := e.system.Lstat(tree + "/" + strings.TrimSuffix(name, "/"))

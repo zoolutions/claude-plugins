@@ -52,14 +52,14 @@ reads. `--auto` removes the `safe` entries; `--remove` removes `ask` entries, na
 report printed and never by path. There is no `--force`, no branch is deleted and
 `git worktree prune` is never run. `--size` runs `du`. `--older-than` is how long a `safe` worktree
 has been idle (default `1d`, at least `1h`). Exit 0; 1 when anything was refused, failed or could not
-be checked; 2 for a usage error. `/machine:clean` is the guided pass; nothing is ever scheduled.
+be checked, a `--root` that cannot be read included; 2 for a usage error. `/machine:clean` is the guided pass; nothing is ever scheduled.
 
 | Class | Rule, first match | Removed by |
 |---|---|---|
 | `gone` | the directory is gone, git still has the record | nothing |
-| `keep` | uncommitted or untracked files, a stopped operation, a process inside or naming the path, the current directory, locked, made in the last hour, the process list unreadable, edits hidden by skip-worktree or assume-unchanged, a nested repository or registered worktree (not in `node_modules` or `vendor/bundle`), the primary checkout links into it, a symlinked path, submodules, a folder not writable or not yours, a check that could not finish | nothing |
+| `keep` | uncommitted or untracked files, a stopped operation, a process inside or naming the path, the current directory, locked, made in the last hour, the process list unreadable, edits hidden by skip-worktree, assume-unchanged or a clean filter (other than `lfs`), a nested or bare repository or registered worktree (not in `node_modules` or `vendor/bundle`), the primary checkout links into it, a symlinked path, submodules, a folder not writable or not yours, an immutable or append-only file (macOS), a check that could not finish | nothing |
 | `safe` | all of: on a branch; a PR merged into `origin`'s default branch with `HEAD` as its head, and no open PR; idle for `--older-than`; in an automatic folder; no setup undo declared; every ignored file in the list below or equal to the primary checkout's own copy; no agent session with its working directory in the clone; on Linux, PID 1 is `systemd` or `init` | `--auto` |
-| `ask` | everything else, with every reason: unpushed, open or closed PR, no merged PR, detached, ignored files of its own, outside the automatic folders, `gh` unavailable | `--remove TOKEN` |
+| `ask` | everything else, with every reason: unpushed, open or closed PR, no merged PR, detached, ignored files of its own, outside the automatic folders, `gh` unavailable (with commits not on the default branch it is then `keep`) | `--remove TOKEN` |
 
 A directory under `.claude/worktrees/` that git does not know is listed as `unregistered`.
 
@@ -70,11 +70,14 @@ a config file that differs from the primary checkout's, built assets or `tmp/` c
 - **Automatic folders:** a clone's `.claude/worktrees/`, the user cache directory, the temp roots, and
   `clean_scratch_roots`.
 - **Ignored files deleted unread:** `node_modules/`, `vendor/bundle/`, `DerivedData/`, `coverage/`,
-  `.next/`, `tmp/cache/`, `*.log`, `.DS_Store`. Every other ignored file is listed on the entry.
+  `.next/`, `tmp/cache/`, `*.log`, `.DS_Store`. A folder that holds a tracked file is source, not one
+  of these: `src/coverage/` with code in it has its ignored files listed. Every other ignored file is
+  listed on the entry.
 - **Tokens** are bound to the path, `HEAD`, branch, reasons and ignored files shown: a change makes
   `--remove` refuse. Give it the same `--root` and `--older-than` as the report.
 - **Removal** moves the worktree to `<path>.machine-removing`, checks it again there and then runs
-  `git worktree remove`; a change moves it back. `partially removed` names what is left. A tree left
+  `git worktree remove`; a change moves it back. So does a removal git refuses that deleted nothing;
+  any other is `partially removed`, which names what is left. A tree left
   at that name by an interrupted run is `keep`, with the `git worktree move` command that restores it.
 - **Saved commits:** a commit only the worktree named (detached `HEAD`, its reflog,
   `refs/worktree/*`) gets `refs/machine/kept/<sha>` in the clone. List them with
@@ -97,6 +100,8 @@ What the checks cannot see:
   loses a clean, merged checkout, which can be added again.
 - A process that holds a file open without having its working directory inside.
 - A symlink into a worktree from anywhere but the primary checkout.
+- Linux's immutable and append-only attributes (`chattr`, which only root can set): a removal that
+  meets one is `partially removed`.
 - The contents of the allowlisted folders, apart from registered worktrees there.
 - Other users' sessions.
 

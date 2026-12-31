@@ -130,13 +130,13 @@ func TestC4ACommandLineNamingThePathKeeps(t *testing.T) {
 func TestC5TheAllowlist(t *testing.T) {
 	for _, name := range []string{"node_modules/a/b.js", "web/node_modules/x", "vendor/bundle/ruby/x.rb", "DerivedData/x",
 		"ios/DerivedData/x", "coverage/index.html", ".next/x", "tmp/cache/a", "log/development.log", "x.log", ".DS_Store", "a/.DS_Store"} {
-		if !allowlisted(name) {
+		if !allowlisted(name, nil) {
 			t.Errorf("%s is not allowlisted", name)
 		}
 	}
 	for _, name := range []string{"tmp/dev.sqlite3", "build/x.keystore", ".env", "node_modules", "coverage", "vendor/gems/x",
 		"tmp/cache.db", "log/dump.sql", "dist/app.js", ".bundle/config"} {
-		if allowlisted(name) {
+		if allowlisted(name, nil) {
 			t.Errorf("%s is allowlisted", name)
 		}
 	}

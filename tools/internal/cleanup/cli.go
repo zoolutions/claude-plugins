@@ -122,6 +122,11 @@ func (e *env) run(args []string) (code int) {
 		fmt.Fprintf(e.errw, "%s%s\n", warnPrefix, err)
 		return 1
 	}
+	// A root nothing can be read from is not one with no worktrees.
+	if _, err := e.system.ReadDir(opts.root); err != nil {
+		fmt.Fprintf(e.errw, "%scannot read --root %q\n", warnPrefix, opts.root)
+		return 1
+	}
 	acting := opts.auto || opts.remove
 	if acting {
 		// git obeys these over -C: the checks would read another repository.

@@ -1,9 +1,7 @@
 package cleanup
 
 import (
-	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -118,6 +116,12 @@ func TestR3NestedRepositoriesKeepTheOuterTree(t *testing.T) {
 	w.git(cloned+"/tmp/clone", "init", "-q")
 	deps := w.merged("fix-c")
 	w.mkdir(deps + "/node_modules/dep/.git")
+	w.write(w.app+"/.git/info/exclude", "vendor/\n")
+	w.mkdir(deps + "/vendor/bundle/gems/dep/.git")
+	// Registered, where the walk does not look for a .git.
+	holds := w.merged("fix-d")
+	w.git(w.app, "worktree", "add", "-q", "-b", "deep", holds+"/node_modules/inner")
+	w.is(holds, "keep", "registered worktree")
 	w.is(outer, "keep", "nested")
 	w.is(cloned, "keep", "nested")
 	w.is(deps, "safe", "")
@@ -433,22 +437,10 @@ func TestC8AFolderOfAnotherUserKeeps(t *testing.T) {
 // leave it looking so. Real clock, everything three days old, and the move
 // touches .git whatever git this is.
 func TestTheMoveDoesNotMakeATreeFresh(t *testing.T) {
-	old := time.Now().Add(-3 * 24 * time.Hour)
 	for name, refuse := range map[string]bool{"removed": false, "refused": true} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("GIT_COMMITTER_DATE", old.Format(time.RFC3339))
-			w := newWorld(t)
-			w.clock = time.Now
-			path := w.merged("fix-a")
-			err := filepath.WalkDir(w.base, func(p string, d fs.DirEntry, err error) error {
-				if err != nil || d.Type()&fs.ModeSymlink != 0 {
-					return err
-				}
-				return os.Chtimes(p, old, old)
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			w, path, old := aged(t)
+			w.age(old)
 			w.is(path, "safe", "")
 			w.after = func(argv []string) {
 				if !slices.Contains(argv, "move") {

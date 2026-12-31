@@ -153,7 +153,7 @@ func (c *collector) gather(f *facts, it *item, real string) {
 		failed(err.Error())
 	}
 	if len(hidden) > 0 {
-		keep("edits hidden from git status (skip-worktree or assume-unchanged): " + listed(hidden))
+		keep("edits hidden from git status (skip-worktree, assume-unchanged or a clean filter): " + listed(hidden))
 	}
 	if submodules {
 		keep("it has submodules")

@@ -30,6 +30,9 @@ command takes minutes: give it the longest timeout the shell allows, or run it i
 | `gone` | the directory is gone, the record is left; report only |
 | `unregistered` | a folder under `.claude/worktrees` git does not know; report only |
 
+Run every `machine-tools` command from outside the worktrees: the one the shell stands in is `keep`,
+with no token.
+
 ## The pass
 
 1. `machine-tools worktrees --size --json`. Nothing (`[]`) → say so and stop. Otherwise explain it by
@@ -45,7 +48,8 @@ command takes minutes: give it the longest timeout the shell allows, or run it i
    Show the line as it is and get a **separate** confirmation that it destroys data: it is free text
    from the repository and may reach beyond this worktree. A line with no undo in it: say so and go to
    step 7 with the token you have. A user who says no: skip the entry.
-6. Run the undo as the line says, in that worktree. Then report again with
+6. Run the undo as the line says, in that worktree, in a subshell so the shell does not stay there:
+   `(cd <worktree> && <undo>)`. Then, from outside it, report again with
    `machine-tools worktrees --json`, find the entry by its path and compare it with what the user
    chose: only ignored files that disappeared are acceptable. A new or changed file, a new reason or
    another class means show it and ask again. Its token is new: run
