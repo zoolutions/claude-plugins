@@ -30,9 +30,9 @@
     {
       "name": "machine",
       "source": "./plugins/machine",
-      "description": "Every machine agents run on: /machine:reap reports and reaps leftover agent processes (orphans, stale wait loops, runners in removed worktrees, headless or idle claude sessions) and keeps test runs at background priority. Enabled per machine at user scope; its schedule and SessionStart line are wired from its README.",
+      "description": "Every machine agents run on: /machine:reap reports and reaps leftover agent processes (orphans, stale wait loops, runners in removed worktrees, headless or idle claude sessions) and keeps test runs at background priority; /machine:clean reports and removes finished git worktrees across clones. Enabled per machine at user scope; its schedule and SessionStart line are wired from its README.",
       "category": "productivity",
-      "keywords": ["processes", "reap", "orphans", "load", "taskpolicy", "machine"]
+      "keywords": ["processes", "reap", "orphans", "load", "taskpolicy", "worktrees", "machine"]
     }
   ]
 }

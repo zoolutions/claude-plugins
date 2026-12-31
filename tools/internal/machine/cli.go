@@ -41,7 +41,9 @@ const Usage = "usage: machine.rb report [--json] [--older-than AGE] | reap (--au
 	"log [--cpu PERCENT] [--keep MB] | log --show [--since DUR]"
 
 // Commands are the words machine-tools takes, in usage order.
-var Commands = []string{"report", "reap", "govern", "status", "run", "log"}
+// worktrees is internal/cleanup's, with its own command line: the binary
+// routes it there before Main, and Usage stays machine.rb's.
+var Commands = []string{"report", "reap", "govern", "status", "run", "log", "worktrees"}
 
 var flagsOf = map[string][]string{
 	"report": {"json", "older-than"},
