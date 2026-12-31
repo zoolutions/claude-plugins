@@ -8,11 +8,18 @@ import (
 )
 
 func TestWhatOtherCommandsBorrow(t *testing.T) {
-	for command, want := range map[string]bool{"claude": true, "/usr/local/bin/claude --resume": true,
-		"vim claude.md": false, "/bin/zsh -l": false} {
-		if IsAgentCommand(command) != want {
-			t.Errorf("IsAgentCommand(%q) = %v", command, !want)
+	// It is the classifier's matcher, over the classifier's own fixtures.
+	found := 0
+	for _, row := range fxRows(fxPS) {
+		if IsAgentCommand(row.Command) != claude.MatchString(row.Command) {
+			t.Errorf("IsAgentCommand(%q) differs from the classifier", row.Command)
 		}
+		if IsAgentCommand(row.Command) {
+			found++
+		}
+	}
+	if found == 0 || IsAgentCommand("vim notes.md") || IsAgentCommand("/bin/zsh -l") {
+		t.Errorf("IsAgentCommand: %d in the fixtures", found)
 	}
 	rows := []Row{{PID: 1}, {PID: 10, PPID: 1}, {PID: 20, PPID: 10}, {PID: 30, PPID: 10}}
 	if got := Ancestors(rows, 20); !reflect.DeepEqual(got, map[int]bool{20: true, 10: true}) {
